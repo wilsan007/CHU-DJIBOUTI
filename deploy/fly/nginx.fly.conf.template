@@ -8,7 +8,7 @@ map $request_uri $login_key {
   ~^/auth/realms/[^/]+/protocol/openid-connect/token $http_fly_client_ip;
 }
 limit_req_zone $login_key zone=login:10m rate=30r/m;
-resolver 172.19.0.2 valid=10s ipv6=on; # résolveur interne de Fly : les noms .internal changent d'adresse
+resolver [fdaa::3] valid=10s ipv6=on; # résolveur interne de Fly : les noms .internal changent d'adresse
 server {
   listen 8080;
   # Redirection HTTP -> HTTPS (Fly indique le protocole d'origine).
