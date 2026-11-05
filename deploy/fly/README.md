@@ -1,6 +1,8 @@
 # Déploiement sur Fly.io (démonstration / recette)
 
-> **État : préparé, NON essayé.** Le réseau de l'environnement de développement refuse `fly.io` et `quay.io`, et les
+> **État : déployé et essayé le 2026-11-04 (voir « Premier déploiement réel » en bas).** Ce paragraphe d'origine décrit l'état avant l'essai :
+>
+> **Préparé, NON essayé.** Le réseau de l'environnement de développement refuse `fly.io` et `quay.io`, et les
 > images n'ont pas pu être construites ici (pas d'accès au registre npm depuis la construction). Les fichiers suivent
 > ce qui a été testé ailleurs (API, portail, Nginx, Keycloak 26.8.1 avec `--http-relative-path=/auth`) mais **le premier
 > déploiement réel fera apparaître des ajustements** (version de l'image Keycloak, noms internes, résolveur DNS de Nginx).
@@ -55,3 +57,28 @@ vérifier `https://chu-djibouti-edge.fly.dev/health`.
 - Sauvegardes : activer celles de la base Fly **et** appliquer `infra/backup/README.md` (copie hors de Fly, clé privée hors de Fly).
 - Imagerie DICOM, pont d'automates : hors de ce déploiement (matériel sur site).
 - Coût et région : à valider ; Fly facture chaque machine et volume.
+
+## Premier déploiement réel : ce qui a dû changer
+
+- **Postgres** : `fly postgres` (non géré), pas Managed Postgres. Managed Postgres refuse `GRANT` à un rôle de la base et
+  `REVOKE … FROM PUBLIC`, que les migrations exécutent (le journal d'audit ne doit être qu'en ajout). Machine de **1 Go** au moins
+  (256 Mo par défaut : le chargement des catalogues la fait tomber). Région `cdg`.
+- **Keycloak** : `KC_HTTP_RELATIVE_PATH=/auth` doit être fixé **à la construction** (`--optimized`) ; JDBC sans TLS vers
+  `chu-djibouti-pg.flycast` (`?sslmode=disable`, réseau privé de Fly) ; machine de **1 Go** ; une seule machine (`--ha=false`).
+  Le domaine n'est importé qu'au premier démarrage sur une base vide : l'adresse de retour de `chu-web` est inscrite dans l'image,
+  et se modifie ensuite par l'API d'administration.
+- **Nginx** : résolveur de Fly `[fdaa::3]` ; **API** : `HOST="::"` (le réseau `.internal` est en IPv6).
+
+## Données de démonstration et essai de bout en bout
+
+Depuis la racine du dépôt, avec les comptes `dev-*` et le client de test `chu-dev-cli` :
+
+```bash
+export KEYCLOAK_URL=https://chu-djibouti-edge.fly.dev/auth API_URL=https://chu-djibouti-edge.fly.dev CHU_DEV_USER_PASSWORD='…'
+node tools/dev-stack/demo-data.mjs   # 27 services, ~200 actes, 73 analyses, médicaments, diagnostics, stock, lits (rejouable)
+node tools/dev-stack/e2e.mjs         # parcours par rôle ; SKIP=3 saute le parcours de tous les actes (long)
+```
+
+Les catalogues (`tools/dev-stack/catalog-data.mjs`) sont des **exemples** : tarifs, plages de référence, posologies et seuils sont à
+faire valider. **Désactivez le client `chu-dev-cli`** (connexion directe par mot de passe) sur toute instance ouverte à d'autres :
+il ne sert qu'à ces deux scripts.
