@@ -1,76 +1,271 @@
-/* global process, fetch, URLSearchParams, console */
+/* global console */
 /* eslint-disable no-console */
-// Données d'exemple FICTIVES pour la recette en ligne : catalogues, plages de référence, quelques patients, caisse ouverte.
+// Données d'exemple FICTIVES pour la recette et la formation : services, payeurs, actes, analyses (avec plages de référence),
+// médicaments, diagnostics, articles de stock, recettes d'actes, lots en stock, lits et quelques patients.
+// Rejouable sans dommage (les imports mettent à jour, les créations déjà faites sont ignorées).
 // Sans dépendance : utilise seulement fetch. Variables : KEYCLOAK_URL (…/auth ou racine), API_URL, CHU_DEV_USER_PASSWORD.
-const KC = process.env.KEYCLOAK_URL ?? "http://localhost:8081/auth";
-const API = process.env.API_URL ?? "http://localhost:3100";
-const PASSWORD = process.env.CHU_DEV_USER_PASSWORD;
-if (!PASSWORD) throw new Error("CHU_DEV_USER_PASSWORD est obligatoire");
+import {
+  acts,
+  DATE,
+  depotByPrefix,
+  departments,
+  diagnoses,
+  dosages,
+  drugs,
+  interactions,
+  labTests,
+  payers,
+  recipes,
+  RESP,
+  stockItems,
+} from "./catalog-data.mjs";
+import { call } from "./lib.mjs";
 
-const token = async (user) =>
-  (
-    await (
-      await fetch(`${KC}/realms/chu/protocol/openid-connect/token`, {
-        method: "POST",
-        headers: { "content-type": "application/x-www-form-urlencoded" },
-        body: new URLSearchParams({
-          grant_type: "password",
-          client_id: "chu-dev-cli",
-          username: user,
-          password: PASSWORD,
-        }),
-      })
-    ).json()
-  ).access_token;
-const call = async (user, path, { method = "GET", body, csv } = {}) => {
-  const res = await fetch(`${API}${path}`, {
-    method,
-    headers: {
-      authorization: `Bearer ${await token(user)}`,
-      ...(csv
-        ? { "content-type": "text/csv" }
-        : body
-          ? { "content-type": "application/json" }
-          : {}),
-    },
-    body: csv ?? (body ? JSON.stringify(body) : undefined),
+const cell = (v) => (/[",\n]/.test(String(v)) ? `"${String(v).replace(/"/g, '""')}"` : String(v));
+const toCsv = (header, rows) => `${header}\n${rows.map((r) => r.map(cell).join(",")).join("\n")}\n`;
+
+const importCsv = async (user, path, csv, label) => {
+  const { data } = await call(user, path, { method: "POST", csv });
+  const rejected = data.rejected ?? [];
+  console.log(
+    `${label} : ${data.imported ?? (data.created ?? 0) + (data.updated ?? 0) + (data.unchanged ?? 0)} traités, ${rejected.length} rejetés`,
+  );
+  for (const r of rejected.slice(0, 5)) console.log("  rejeté :", JSON.stringify(r));
+  if (rejected.length) throw new Error(`${label} : lignes rejetées`);
+};
+
+// 1. Services
+for (const [code, nameFr, nameAr] of departments)
+  await call("dev-admin", "/api/catalog/departments", {
+    method: "POST",
+    body: { code, nameFr, nameAr },
+    allow: [409],
   });
-  const text = await res.text();
-  if (!res.ok) throw new Error(`${method} ${path} : ${res.status} ${text.slice(0, 200)}`);
-  return text ? JSON.parse(text) : null;
-};
+console.log(`Services : ${departments.length} ajoutés aux sept d'origine`);
 
-const R = "Responsable démo,2026-11-01";
-const csvs = {
-  "/api/catalog/payers/import": `code,libelle_fr,libelle_ar,part_patient,responsable,date_maj\nDIRECT,Paiement direct,دفع مباشر,1,${R}\nGRATUIT,Ministère (gratuité),الوزارة (مجاني),0,${R}\n`,
-  "/api/catalog/acts/import": `code,libelle_fr,libelle_ar,tarif_fdj,service,categorie,responsable,date_maj\nCONS-GEN,Consultation générale,استشارة عامة,2000,CONS,consultation,${R}\nLAB-GLY,Glycémie,سكر الدم,1500,LAB,laboratoire,${R}\nLAB-NFS,Hémogramme,تعداد الدم,2500,LAB,laboratoire,${R}\nIMG-RX,Radiographie,تصوير بالأشعة,6000,IMG,imagerie,${R}\nHOSP-1J,Hospitalisation par jour,إيواء ليوم واحد,10000,HOSP,hospitalisation,${R}\nHOSP-SOIN,Soins infirmiers du jour,رعاية تمريضية يومية,2000,HOSP,hospitalisation,${R}\nCHIR-INI,Opération initiale (exemple),عملية أولية,50000,HOSP,autre,${R}\n`,
-  "/api/catalog/diagnoses/import": `code,libelle_fr,libelle_ar\nE11,Diabète de type 2 (exemple),داء السكري من النوع 2 (مثال)\nJ06,Infection aiguë des voies respiratoires supérieures (exemple),التهاب الجهاز التنفسي العلوي (مثال)\nB50,Paludisme à Plasmodium falciparum (exemple),ملاريا المتصورة المنجلية (مثال)\n`,
-  "/api/catalog/drugs/import": `code,dci,forme,dosage,libelle_ar,classe_allergie,classe_interaction,responsable,date_maj\nAMO-500,Amoxicilline,Gélule,500 mg,أموكسيسيلين,penicillin,,Pharmacien démo,2026-11-01\nPAR-500,Paracétamol,Comprimé,500 mg,باراسيتامول,,,Pharmacien démo,2026-11-01\n`,
+// 2. Payeurs et actes (les analyses du laboratoire sont aussi des actes « LAB-… »)
+await importCsv(
+  "dev-admin",
+  "/api/catalog/payers/import",
+  toCsv(
+    "code,libelle_fr,libelle_ar,part_patient,responsable,date_maj",
+    payers.map(([c, fr, ar, share]) => [c, fr, ar, share, RESP, DATE]),
+  ),
+  "Payeurs",
+);
+const labActs = labTests.map(([code, , fr, ar, , , , tariff]) => [
+  `LAB-${code}`,
+  fr,
+  ar,
+  tariff,
+  "LAB",
+  "laboratoire",
+]);
+await importCsv(
+  "dev-admin",
+  "/api/catalog/acts/import",
+  toCsv(
+    "code,libelle_fr,libelle_ar,tarif_fdj,service,categorie,responsable,date_maj",
+    [...acts, ...labActs].map((a) => [...a, RESP, DATE]),
+  ),
+  "Actes",
+);
+
+// 3. Diagnostics, médicaments, interactions, posologies
+await importCsv(
+  "dev-admin",
+  "/api/catalog/diagnoses/import",
+  toCsv("code,libelle_fr,libelle_ar", diagnoses),
+  "Diagnostics",
+);
+await importCsv(
+  "dev-admin",
+  "/api/catalog/drugs/import",
+  toCsv(
+    "code,dci,forme,dosage,libelle_ar,classe_allergie,classe_interaction,responsable,date_maj",
+    drugs.map((d) => [...d, "Pharmacien démo (A-VALIDER)", DATE]),
+  ),
+  "Médicaments",
+);
+for (const [classA, classB, messageFr, messageAr] of interactions)
+  await call("dev-admin", "/api/catalog/interactions", {
+    method: "PUT",
+    body: { classA, classB, messageFr, messageAr, validatedBy: RESP, validatedOn: DATE },
+  });
+for (const [code, dose, perDay, days, route] of dosages) {
+  const known = (await call("dev-admin", `/api/catalog/drugs/${code}/standard-dosages`)).data
+    .dosages;
+  if (known.length) continue; // les posologies ne sont qu'ajoutées : ne pas les dupliquer à chaque chargement
+  await call("dev-admin", `/api/catalog/drugs/${code}/standard-dosages`, {
+    method: "POST",
+    body: { dose, perDay, days, route, validatedBy: RESP, validatedOn: DATE },
+  });
+}
+console.log(`Interactions : ${interactions.length} ; posologies : ${dosages.length}`);
+
+// 4. Analyses et plages de référence (adulte, tous sexes : EXEMPLES à valider par le biologiste)
+await importCsv(
+  "dev-biologist",
+  "/api/lab/tests/import",
+  toCsv(
+    "code,loinc,act_code,libelle_fr,libelle_ar,echantillon,unite,type_valeur,responsable,date_maj",
+    labTests.map(([code, loinc, fr, ar, specimen, unit, kind]) => [
+      code,
+      loinc,
+      `LAB-${code}`,
+      fr,
+      ar,
+      specimen,
+      unit,
+      kind,
+      "Biologiste démo (A-VALIDER)",
+      DATE,
+    ]),
+  ),
+  "Analyses",
+);
+for (const [code, , , , , , kind, , range] of labTests) {
+  if (kind !== "numeric" || !range) continue;
+  const [low, high, criticalLow, criticalHigh] = range;
+  await call("dev-biologist", `/api/lab/tests/${code}/ranges`, {
+    method: "PUT",
+    body: {
+      ranges: [
+        {
+          sex: "any",
+          ageMinDays: 6570,
+          ageMaxDays: 54750,
+          low,
+          high,
+          ...(criticalLow !== null ? { criticalLow } : {}),
+          ...(criticalHigh !== null ? { criticalHigh } : {}),
+        },
+      ],
+      validatedBy: "Biologiste démo (VALEURS D'EXEMPLE)",
+      validatedOn: DATE,
+    },
+  });
+}
+console.log("Plages de référence : posées pour les analyses numériques");
+
+// 5. Stock : articles, dépôts, recettes, lots
+await importCsv(
+  "dev-storekeeper",
+  "/api/stock/items/import",
+  toCsv(
+    "code,libelle_fr,libelle_ar,famille,unite,responsable,date_maj",
+    stockItems.map(([c, fr, ar, family, unit]) => [c, fr, ar, family, unit, RESP, DATE]),
+  ),
+  "Articles de stock",
+);
+const depots = (await call("dev-storekeeper", "/api/stock/depots")).data.depots;
+const hasDepot = new Set(depots.map((d) => d.code));
+for (const [code, name, kind, servesDepartment] of [
+  ["URG", "Réserve des urgences", "ward", "URG"],
+  ["MAT", "Réserve de la maternité", "ward", "MAT"],
+]) {
+  if (!hasDepot.has(code)) {
+    await call("dev-storekeeper", "/api/stock/depots", {
+      method: "POST",
+      body: { code, name, kind, servesDepartment },
+      allow: [409],
+    });
+    hasDepot.add(code);
+  }
+}
+for (const [actCode, items] of recipes)
+  await call("dev-storekeeper", `/api/stock/recipes/${actCode}`, {
+    method: "PUT",
+    body: {
+      items: items.map(([itemCode, quantity]) => ({ itemCode, quantity })),
+      responsible: RESP,
+      updatedOn: DATE,
+    },
+  });
+console.log(`Recettes d'actes : ${recipes.length}`);
+
+const stockedDepots = (await call("dev-storekeeper", "/api/stock/depots")).data.depots;
+const pharmacy = stockedDepots.find((d) => d.kind === "pharmacy");
+const receive = async (depot, lines, tag, user = "dev-storekeeper") => {
+  // Un lot déjà reçu (même article, même numéro, même dépôt) n'est pas reçu une seconde fois : le chargement est rejouable.
+  const have = new Set(
+    (await call("dev-storekeeper", `/api/stock/levels?depot=${depot}`)).data.lots.map(
+      (l) => `${l.itemCode}/${l.lotNumber}`,
+    ),
+  );
+  const fresh = lines.filter(([itemCode]) => !have.has(`${itemCode}/${tag}-2026`));
+  if (!fresh.length) return;
+  await call(user, "/api/stock/receipts", {
+    method: "POST",
+    body: {
+      depot,
+      lines: fresh.map(([itemCode, quantity]) => ({
+        itemCode,
+        lotNumber: `${tag}-2026`,
+        expiresOn: "2029-12-31",
+        quantity,
+      })),
+    },
+  });
 };
-for (const [path, csv] of Object.entries(csvs))
-  await call("dev-admin", path, { method: "POST", csv });
-await call("dev-biologist", "/api/lab/tests/import", {
-  method: "POST",
-  csv: `code,loinc,act_code,libelle_fr,libelle_ar,echantillon,unite,type_valeur,responsable,date_maj\nGLY,2345-7,LAB-GLY,Glycémie,سكر الدم,Sérum,mmol/L,numeric,Biologiste démo,2026-11-01\n`,
-});
-await call("dev-biologist", "/api/lab/tests/GLY/ranges", {
-  method: "PUT",
-  body: {
-    ranges: [
-      {
-        sex: "any",
-        ageMinDays: 6570,
-        ageMaxDays: 32850,
-        criticalLow: 2.2,
-        low: 3.9,
-        high: 6.1,
-        criticalHigh: 25,
-      },
-    ],
-    validatedBy: "Biologiste démo (VALEURS D'EXEMPLE)",
-    validatedOn: "2026-11-01",
-  },
-});
+if (pharmacy)
+  await receive(
+    pharmacy.code,
+    drugs.map((d) => [d[0], 500]),
+    "PH",
+    "dev-pharmacy",
+  );
+const supplyCodes = stockItems.map((i) => i[0]);
+for (const depot of ["MG", "LAB", "IMG", "HOSP", "URG", "MAT", "BLOC"]) {
+  if (!stockedDepots.some((d) => d.code === depot)) continue;
+  const wanted = supplyCodes.filter((c) => {
+    const rule = depotByPrefix.find(([prefix]) => c.startsWith(prefix));
+    if (depot === "MG") return true;
+    return rule ? rule[1] === depot : depot !== "LAB" && depot !== "IMG";
+  });
+  await receive(
+    depot,
+    wanted.map((c) => [c, 300]),
+    depot,
+  );
+}
+// Médicaments utilisés par des recettes (anesthésique local, ocytocine) dans les services concernés.
+for (const depot of ["URG", "MAT", "BLOC"])
+  if (stockedDepots.some((d) => d.code === depot))
+    await receive(
+      depot,
+      [
+        ["LIDOCAINE", 100],
+        ["OXYTO-10", 100],
+      ],
+      `${depot}-PH`,
+      "dev-pharmacy",
+    );
+console.log("Stock : lots reçus (pharmacie, magasin, services)");
+
+// 6. Lits et patients fictifs
+for (const [code, ward, label] of [
+  ["MED-04", "Médecine", "Médecine, lit 4"],
+  ["MED-05", "Médecine", "Médecine, lit 5"],
+  ["MED-06", "Médecine", "Médecine, lit 6"],
+  ["CHIR-03", "Chirurgie", "Chirurgie, lit 3"],
+  ["CHIR-04", "Chirurgie", "Chirurgie, lit 4"],
+  ["PED-01", "Pédiatrie", "Pédiatrie, lit 1"],
+  ["PED-02", "Pédiatrie", "Pédiatrie, lit 2"],
+  ["PED-03", "Pédiatrie", "Pédiatrie, lit 3"],
+  ["MAT-L01", "Maternité", "Maternité, lit 1"],
+  ["MAT-L02", "Maternité", "Maternité, lit 2"],
+  ["MAT-L03", "Maternité", "Maternité, lit 3"],
+  ["REA-01", "Réanimation", "Réanimation, lit 1"],
+  ["REA-02", "Réanimation", "Réanimation, lit 2"],
+  ["URG-01", "Urgences", "Urgences, lit 1"],
+  ["URG-02", "Urgences", "Urgences, lit 2"],
+])
+  await call("dev-admin", "/api/beds", {
+    method: "POST",
+    body: { code, ward, label },
+    allow: [409],
+  });
 const people = [
   ["Amina", "Hassan", "female", "1990-02-03"],
   ["Omar", "Youssouf", "male", "1985-07-21"],
@@ -81,5 +276,8 @@ for (const [givenName, familyName, sex, birthDate] of people)
   await call("dev-reception", "/api/patients", {
     method: "POST",
     body: { givenName, familyName, sex, birthDate, confirmNotDuplicate: true },
+    allow: [409],
   }).catch(() => {});
-console.log("Données d'exemple chargées : catalogues, plages de référence, 4 patients fictifs.");
+console.log(
+  "Données d'exemple chargées : services, catalogues, analyses, stock, lits, 4 patients fictifs.",
+);
