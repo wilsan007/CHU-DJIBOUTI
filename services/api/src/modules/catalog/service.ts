@@ -114,6 +114,91 @@ export async function listDepartments(db: Db): Promise<Department[]> {
   }));
 }
 
+const DEPARTMENT_CODE = /^[A-Z][A-Z0-9_-]{1,11}$/;
+
+/** Ajoute un service du CHU. Il reçoit un dépôt de consommation du même code pour ses recettes d'actes. */
+export async function createDepartment(
+  db: Db,
+  ctx: RequestContext,
+  input: { code: string; nameFr: string; nameAr: string },
+): Promise<Department> {
+  if (!DEPARTMENT_CODE.test(input.code)) {
+    throw new DomainError(
+      "invalid_department_code",
+      "Code de service : 2 à 12 caractères, majuscules, chiffres, tiret ou souligné, en commençant par une lettre.",
+      400,
+    );
+  }
+  return withTransaction(db, async (tx) => {
+    const dup = await tx.query("select 1 from catalog.departments where code = $1", [input.code]);
+    if (dup.rowCount) throw new DomainError("department_exists", "Ce service existe déjà.", 409);
+    await tx.query("insert into catalog.departments (code, name_fr, name_ar) values ($1, $2, $3)", [
+      input.code,
+      input.nameFr,
+      input.nameAr,
+    ]);
+    const depot = await tx.query("select 1 from stock.depots where code = $1", [input.code]);
+    if (!depot.rowCount) {
+      await tx.query(
+        "insert into stock.depots (code, name, kind, serves_department) values ($1, $2, 'ward', $1)",
+        [input.code, input.nameFr],
+      );
+    }
+    await writeAudit(tx, ctx, {
+      action: "catalog.department.create",
+      entityType: "department",
+      entityId: input.code,
+      detail: { nameFr: input.nameFr, nameAr: input.nameAr },
+    });
+    return { code: input.code, nameFr: input.nameFr, nameAr: input.nameAr, active: true };
+  });
+}
+
+/** Renomme ou désactive un service. Un service qui a encore des actes actifs ne peut pas être désactivé. */
+export async function updateDepartment(
+  db: Db,
+  ctx: RequestContext,
+  code: string,
+  patch: { nameFr?: string | undefined; nameAr?: string | undefined; active?: boolean | undefined },
+): Promise<Department> {
+  return withTransaction(db, async (tx) => {
+    const cur = await tx.query<{ name_fr: string; name_ar: string; active: boolean }>(
+      "select name_fr, name_ar, active from catalog.departments where code = $1 for update",
+      [code],
+    );
+    const row = cur.rows[0];
+    if (!row) throw notFound("Service");
+    if (patch.active === false && row.active) {
+      const acts = await tx.query(
+        "select 1 from catalog.acts where department_code = $1 and active limit 1",
+        [code],
+      );
+      if (acts.rowCount)
+        throw new DomainError(
+          "department_has_acts",
+          "Ce service a encore des actes actifs : désactivez ou déplacez-les d'abord.",
+          409,
+        );
+    }
+    const next = {
+      nameFr: patch.nameFr ?? row.name_fr,
+      nameAr: patch.nameAr ?? row.name_ar,
+      active: patch.active ?? row.active,
+    };
+    await tx.query(
+      "update catalog.departments set name_fr = $2, name_ar = $3, active = $4 where code = $1",
+      [code, next.nameFr, next.nameAr, next.active],
+    );
+    await writeAudit(tx, ctx, {
+      action: "catalog.department.update",
+      entityType: "department",
+      entityId: code,
+      detail: next,
+    });
+    return { code, ...next };
+  });
+}
+
 export async function listPayers(db: Db): Promise<Payer[]> {
   const res = await db.query<{
     code: string;

@@ -46,9 +46,13 @@ const Bed = z.object({
 
 export async function registerHospitalizationRoutes(app: FastifyInstance, db: Db): Promise<void> {
   const id = (request: { params: unknown }) => (request.params as { id: string }).id;
-  app.get("/api/beds", { preHandler: requirePermission("stay:read") }, async () => ({
-    beds: await listBeds(db),
-  }));
+  app.get(
+    "/api/beds",
+    { preHandler: requireAnyPermission("stay:read", "admin:manage") },
+    async () => ({
+      beds: await listBeds(db),
+    }),
+  );
   app.post("/api/beds", { preHandler: requirePermission("admin:manage") }, async (request, reply) =>
     reply.status(201).send(await createBed(db, contextOf(request), parseWith(Bed, request.body))),
   );

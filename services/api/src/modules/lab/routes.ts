@@ -1,7 +1,7 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import type { Db } from "../../db.ts";
-import { contextOf, parseWith, requirePermission } from "../../http.ts";
+import { contextOf, parseWith, requireAnyPermission, requirePermission } from "../../http.ts";
 import {
   acknowledge,
   biologicalValidation,
@@ -91,9 +91,11 @@ export async function registerLabRoutes(app: FastifyInstance, db: Db): Promise<v
       return importTests(db, contextOf(request), request.body);
     },
   );
-  app.get("/api/lab/tests", { preHandler: requirePermission("lab:read") }, async () => ({
-    tests: await listTests(db),
-  }));
+  app.get(
+    "/api/lab/tests",
+    { preHandler: requireAnyPermission("lab:read", "lab:configure") },
+    async () => ({ tests: await listTests(db) }),
+  );
   app.put(
     "/api/lab/tests/:code/ranges",
     { preHandler: requirePermission("lab:configure") },

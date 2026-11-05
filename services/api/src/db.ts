@@ -11,6 +11,9 @@ export function createPool(connectionString: string, max = 10): Db {
   // Une connexion inactive coupée par le serveur (redémarrage, arrêt) ne doit pas faire tomber le processus :
   // le pool la remplace à la requête suivante.
   pool.on("error", () => undefined);
+  // Idem pour une connexion en cours d'utilisation (transaction) : l'erreur remonte par la requête en cours, pas par un
+  // événement « error » sans écouteur qui ferait tomber le processus.
+  pool.on("connect", (client) => client.on("error", () => undefined));
   return pool;
 }
 
