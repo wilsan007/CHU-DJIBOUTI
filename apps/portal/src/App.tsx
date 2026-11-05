@@ -5,6 +5,7 @@ import { setLang, t, useLang } from "./i18n.ts";
 import { Cashier } from "./screens/Cashier.tsx";
 import { Doctor } from "./screens/Doctor.tsx";
 import { Admin } from "./screens/Admin.tsx";
+import { Catalog } from "./screens/Catalog.tsx";
 import { Direction } from "./screens/Direction.tsx";
 import { Hospitalization } from "./screens/Hospitalization.tsx";
 import { Imaging } from "./screens/Imaging.tsx";
@@ -74,6 +75,12 @@ const SCREENS: Screen[] = [
     label: "nav.direction",
     permission: "dashboard:read",
     render: () => <Direction />,
+  },
+  {
+    id: "catalog",
+    label: "nav.catalog",
+    permission: "catalog:manage",
+    render: (me) => <Catalog me={me} />,
   },
   { id: "admin", label: "nav.admin", permission: "admin:manage", render: () => <Admin /> },
 ];
