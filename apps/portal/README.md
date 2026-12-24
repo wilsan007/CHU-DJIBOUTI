@@ -16,10 +16,11 @@ Les écrans affichés dépendent des droits de la personne (`GET /api/me`). Écr
 | Mon espace       | tout agent                                | ma fiche, mes gardes, mes congés et ma demande de congé                                                                                                                                                                                                                                                                                                                          |
 | Hospitalisation  | médecin, infirmier                        | liste des séjours, plan des lits, nouveau séjour (forfait première nuit + acte initial payés d'abord), admission au lit après paiement, soins courants, acte lourd payé à part, ordre de sortie, facture finale, sortie                                                                                                                                                          |
 | Imagerie         | technicien d'imagerie                     | examens payés à réaliser, programmation, réalisation, images téléversées, compte rendu                                                                                                                                                                                                                                                                                           |
-| Direction        | direction                                 | tableau de bord de chiffres agrégés (activité, recettes, stocks, attente, hospitalisation, personnel), sans aucune donnée de patient                                                                                                                                                                                                                                             |
+| Direction        | direction                                 | tableau de bord de chiffres agrégés (activité, recettes, stocks, attente, hospitalisation, personnel) et évolution sur 14 jours, sans aucune donnée de patient                                                                                                                                                                                                                   |
 | Comptes          | administrateur                            | comptes connus, désactivation avec motif (accès coupé partout), réactivation, changement de rôle, création d'un compte Keycloak                                                                                                                                                                                                                                                  |
 
 Les textes viennent de `packages/i18n` (aucun texte en dur ; clé absente = la clé s'affiche). Français et arabe de droite à gauche.
+Thèmes, composants, palette de commandes (Ctrl/⌘ K) et règles d'usage : [docs/ux/design-system.md](../../docs/ux/design-system.md).
 
 ## Lancer la pile de développement
 
@@ -42,6 +43,7 @@ node apps/portal/e2e/stock.mjs          # stocks, recettes, consommation automat
 node apps/portal/e2e/staff.mjs          # personnel : fiche, licence, planning, congé, suspension
 node apps/portal/e2e/hosp-imaging.mjs   # hospitalisation (forfait, lit, soins, sortie) et imagerie (examen, image, compte rendu)
 apps/portal/e2e/run-all.sh                # tout rejouer d'un coup (lit les secrets de la pile de test)
+node apps/portal/e2e/interface.mjs      # palette, raccourcis, thème, session expirée sans perte, coupure réseau, espace patient simulé
 node apps/portal/e2e/responsive.mjs     # téléphone 360 px et tablette 768 px, français et arabe : aucun débordement
 node apps/portal/e2e/pacs.mjs           # imagerie DICOM avec un vrai Orthanc (voir infra/orthanc/README.md pour les variables)
 node apps/portal/e2e/lab-bridge.mjs     # automates ASTM/HL7 simulés → pont → API
@@ -53,5 +55,7 @@ node apps/portal/e2e/click-all.mjs        # clique tous les boutons activés de 
 node apps/portal/e2e/parcours-complet.mjs # parcours patient de A à Z, tous rôles (pile lancée avec PORTAL_JWT_SECRET, SMS_GATEWAY_URL=http://127.0.0.1:4599/sms, SMS_GATEWAY_AUTHORIZATION, PORTAL_RESULT_DELAY_HOURS=0)
 node apps/portal/e2e/direction-admin.mjs # tableau de bord de direction et administration des comptes
 ```
+
+Conteneur PostgreSQL d'un autre nom que `chu-pg` : définir `CHU_PG_CONTAINER`.
 
 Chaque script se rejoue sans nettoyage. Ils ne sont pas dans `pnpm run check` : ils demandent la pile complète.

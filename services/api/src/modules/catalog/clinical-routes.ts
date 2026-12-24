@@ -1,5 +1,6 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
+import { MAX_CSV_BYTES } from "../../common/csv.ts";
 import type { Db } from "../../db.ts";
 import { DomainError } from "../../errors.ts";
 import { contextOf, parseWith, requirePermission } from "../../http.ts";
@@ -14,7 +15,7 @@ import {
   vitalLimits,
 } from "./clinical.ts";
 
-const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+const day = z.iso.date();
 const Search = z.object({
   q: z.string().trim().min(1).max(100),
   limit: z.coerce.number().int().min(1).max(50).default(15),
@@ -82,12 +83,12 @@ export async function registerClinicalCatalogRoutes(app: FastifyInstance, db: Db
 
   app.post(
     "/api/catalog/diagnoses/import",
-    { preHandler: requirePermission("catalog:manage") },
+    { preHandler: requirePermission("catalog:manage"), bodyLimit: MAX_CSV_BYTES },
     (request) => importDiagnoses(db, contextOf(request), csv(request.body)),
   );
   app.post(
     "/api/catalog/drugs/import",
-    { preHandler: requirePermission("catalog:manage") },
+    { preHandler: requirePermission("catalog:manage"), bodyLimit: MAX_CSV_BYTES },
     (request) => importDrugs(db, contextOf(request), csv(request.body)),
   );
   app.post(

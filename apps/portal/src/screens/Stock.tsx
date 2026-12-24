@@ -1,7 +1,18 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { api, type Me } from "../api.ts";
-import { label, t } from "../i18n.ts";
-import { ErrorBox, Notice, ScrollTable, Btn } from "../ui.tsx";
+import { itemLabel, label, t } from "../i18n.ts";
+import {
+  Btn,
+  Empty,
+  ErrorBox,
+  Notice,
+  PageHead,
+  ScrollTable,
+  SearchBox,
+  Skeleton,
+  Tabs,
+  useLive,
+} from "../ui.tsx";
 
 export interface Item {
   code: string;
@@ -91,10 +102,9 @@ export function ItemPicker({
     return () => clearTimeout(timer);
   }, [q, kinds]);
   return (
-    <div>
-      <input
+    <div className="picker">
+      <SearchBox
         aria-label={t("stock.item.search")}
-        placeholder={t("stock.item.search")}
         value={q}
         onChange={(e) => setQ(e.target.value)}
       />
@@ -109,7 +119,10 @@ export function ItemPicker({
                 setQ("");
               }}
             >
-              <strong>{i.code}</strong> {label(i.labelFr, i.labelAr)}{" "}
+              <span className="row-top">
+                <strong>{itemLabel(i)}</strong>
+                <span className="code">{i.code}</span>
+              </span>
               <span className="muted">
                 {t(`stock.kind.${i.kind}`)} · {i.unit}
               </span>
@@ -133,19 +146,14 @@ export function Stock({ me }: { me: Me }): ReactNode {
   ];
   return (
     <section>
-      <h1>{t("stock.title")}</h1>
-      <nav aria-label="stocks" className="subtabs">
-        {tabs.map((x) => (
-          <button
-            key={x}
-            className={tab === x ? "tab active" : "tab"}
-            onClick={() => setTab(x)}
-            data-tab={x}
-          >
-            {t(`stock.tab.${x}`)}
-          </button>
-        ))}
-      </nav>
+      <PageHead title={t("stock.title")} />
+      <Tabs
+        name={t("stock.title")}
+        tabs={tabs}
+        current={tab}
+        onPick={setTab}
+        label={(x) => t(`stock.tab.${x}`)}
+      />
       {tab === "levels" && <Levels />}
       {tab === "receive" && <Receive />}
       {tab === "transfer" && <Transfer />}
@@ -169,30 +177,28 @@ function useDepots(): Depot[] {
 function Levels(): ReactNode {
   const depots = useDepots();
   const [depot, setDepot] = useState("");
-  const [lots, setLots] = useState<Lot[]>([]);
-  const [alerts, setAlerts] = useState<Alerts | null>(null);
+  const [filter, setFilter] = useState("");
   const [error, setError] = useState<unknown>(null);
   const [threshold, setThreshold] = useState<{ item: Item | null; minimum: string }>({
     item: null,
     minimum: "",
   });
   const [notice, setNotice] = useState("");
-
-  const load = useCallback(async () => {
-    try {
+  const live = useLive(
+    useCallback(async () => {
       const [s, a] = await Promise.all([
         api<{ lots: Lot[] }>(`/api/stock/levels${depot ? `?depot=${depot}` : ""}`),
         api<Alerts>("/api/stock/alerts"),
       ]);
-      setLots(s.lots);
-      setAlerts(a);
-    } catch (e) {
-      setError(e);
-    }
-  }, [depot]);
-  useEffect(() => {
-    void load();
-  }, [load]);
+      return { lots: s.lots, alerts: a };
+    }, [depot]),
+  );
+  const load = live.reload;
+  const alerts = live.data?.alerts;
+  const needle = filter.trim().toLowerCase();
+  const lots = (live.data?.lots ?? []).filter((l) =>
+    `${l.itemCode} ${l.labelFr} ${l.labelAr ?? ""} ${l.lotNumber}`.toLowerCase().includes(needle),
+  );
 
   const setMin = async (): Promise<void> => {
     if (!threshold.item) return;
@@ -202,7 +208,9 @@ function Levels(): ReactNode {
         method: "PUT",
         body: { minimum: Number(threshold.minimum) },
       });
-      setNotice(`${threshold.item.code} : ${threshold.minimum}`);
+      setNotice(
+        t("stock.threshold.done", { item: threshold.item.code, minimum: threshold.minimum }),
+      );
       setThreshold({ item: null, minimum: "" });
       await load();
     } catch (e) {
@@ -211,112 +219,155 @@ function Levels(): ReactNode {
   };
 
   return (
-    <div className="cols">
+    <div className="cols wide-first">
       <div className="card">
-        <h2>{t("stock.alerts")}</h2>
-        <ErrorBox error={error} />
-        <Notice>{notice}</Notice>
-        {alerts?.belowThreshold.map((b) => (
-          <p key={b.itemCode} className="warn" data-below={b.itemCode}>
-            {t("stock.belowThreshold", {
-              item: label(b.labelFr, b.labelAr),
-              total: b.total,
-              minimum: b.minimum,
-            })}
-          </p>
-        ))}
-        {alerts?.expiry.map((e) => (
-          <p key={`${e.lotId}-${e.depot}`} className={e.status === "expired" ? "error" : "warn"}>
-            {e.itemCode} · {t("stock.lot")} {e.lotNumber} · {t(`stock.expiry.${e.status}`)} (
-            {e.expiresOn})
-          </p>
-        ))}
-        {alerts && alerts.belowThreshold.length === 0 && alerts.expiry.length === 0 && (
-          <p className="muted">{t("common.none")}</p>
+        <div className="fields">
+          <label>
+            {t("stock.depot")}
+            <select
+              value={depot}
+              onChange={(e) => setDepot(e.target.value)}
+              aria-label={t("stock.depot")}
+            >
+              <option value="">{t("stock.allDepots")}</option>
+              {depots.map((d) => (
+                <option key={d.code} value={d.code}>
+                  {d.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <div className="bottom">
+            <SearchBox
+              type="search"
+              aria-label={t("stock.filter")}
+              value={filter}
+              onChange={(e) => setFilter(e.target.value)}
+            />
+          </div>
+        </div>
+        {!live.data && !live.error && <Skeleton rows={6} />}
+        {live.data && lots.length === 0 && (
+          <Empty icon="stock">
+            {needle ? t("common.noMatch", { q: filter.trim() }) : t("stock.empty")}
+          </Empty>
         )}
-        <h3>{t("stock.threshold")}</h3>
-        {threshold.item ? (
-          <p>
-            <strong>{threshold.item.code}</strong>
-          </p>
-        ) : (
-          <ItemPicker onPick={(item) => setThreshold({ ...threshold, item })} />
+        {lots.length > 0 && (
+          <ScrollTable>
+            <table className="table stacked">
+              <thead>
+                <tr>
+                  <th>{t("stock.item")}</th>
+                  <th>{t("stock.lot")}</th>
+                  <th>{t("stock.expires")}</th>
+                  <th className="num">{t("stock.quantity")}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {lots.map((l) => (
+                  <tr key={`${l.lotId}-${l.depot}`} data-lot={l.lotNumber} data-depot={l.depot}>
+                    <td>
+                      <strong>{itemLabel(l)}</strong>
+                      <br />
+                      <span className="muted">{t(`stock.kind.${l.kind}`)}</span>
+                    </td>
+                    <td data-label={t("stock.lot")}>
+                      <span className="code">{l.lotNumber}</span>{" "}
+                      <span className="muted">({l.depot})</span>
+                    </td>
+                    <td data-label={t("stock.expires")}>
+                      <span className="nowrap">{l.expiresOn}</span>{" "}
+                      <span
+                        className={
+                          l.status === "ok"
+                            ? "flag ok"
+                            : l.status === "expiring"
+                              ? "flag abnormal"
+                              : "flag critical"
+                        }
+                      >
+                        {t(`stock.expiry.${l.status}`)}
+                      </span>
+                    </td>
+                    <td className="num" data-label={t("stock.quantity")}>
+                      <strong>{l.quantity}</strong> {l.unit}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </ScrollTable>
         )}
-        <div className="inline">
-          <input
-            aria-label={t("stock.threshold")}
-            inputMode="numeric"
-            value={threshold.minimum}
-            onChange={(e) => setThreshold({ ...threshold, minimum: e.target.value })}
-          />
-          <Btn
-            why={!threshold.item || !threshold.minimum.trim() ? t("why.fields") : null}
-            onClick={() => void setMin()}
-          >
-            {t("stock.threshold.set")}
-          </Btn>
+      </div>
+      <div className="stack">
+        <div className="card">
+          <h2>{t("stock.alerts")}</h2>
+          <ErrorBox error={live.error} />
+          <div className="alert-list">
+            {alerts?.expiry
+              .filter((e) => e.status === "expired")
+              .map((e) => (
+                <ExpiryLine key={`${e.lotId}-${e.depot}`} lot={e} />
+              ))}
+            {alerts?.belowThreshold.map((b) => (
+              <p key={b.itemCode} className="warn" data-below={b.itemCode}>
+                {t("stock.belowThreshold", {
+                  item: itemLabel(b),
+                  total: b.total,
+                  minimum: b.minimum,
+                })}
+              </p>
+            ))}
+            {alerts?.expiry
+              .filter((e) => e.status !== "expired")
+              .map((e) => (
+                <ExpiryLine key={`${e.lotId}-${e.depot}`} lot={e} />
+              ))}
+          </div>
+          {alerts && alerts.belowThreshold.length === 0 && alerts.expiry.length === 0 && (
+            <Empty>{t("stock.noAlerts")}</Empty>
+          )}
+        </div>
+        <div className="card">
+          <h2>{t("stock.threshold")}</h2>
+          <Notice>{notice}</Notice>
+          {threshold.item ? (
+            <p>
+              <strong className="code">{threshold.item.code}</strong>
+            </p>
+          ) : (
+            <ItemPicker onPick={(item) => setThreshold({ ...threshold, item })} />
+          )}
+          <div className="inline">
+            <input
+              aria-label={t("stock.threshold")}
+              placeholder={t("stock.quantity")}
+              inputMode="numeric"
+              value={threshold.minimum}
+              onChange={(e) => setThreshold({ ...threshold, minimum: e.target.value })}
+            />
+            <Btn
+              why={!threshold.item || !threshold.minimum.trim() ? t("why.fields") : null}
+              onClick={() => void setMin()}
+            >
+              {t("stock.threshold.set")}
+            </Btn>
+          </div>
+          <ErrorBox error={error} />
         </div>
       </div>
-      <div className="card">
-        <label>
-          {t("stock.depot")}
-          <select
-            value={depot}
-            onChange={(e) => setDepot(e.target.value)}
-            aria-label={t("stock.depot")}
-          >
-            <option value="">{t("stock.allDepots")}</option>
-            {depots.map((d) => (
-              <option key={d.code} value={d.code}>
-                {d.name}
-              </option>
-            ))}
-          </select>
-        </label>
-        <ScrollTable>
-          <table className="table">
-            <thead>
-              <tr>
-                <th>{t("stock.item")}</th>
-                <th>{t("stock.lot")}</th>
-                <th>{t("stock.expires")}</th>
-                <th>{t("stock.quantity")}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {lots.map((l) => (
-                <tr key={`${l.lotId}-${l.depot}`} data-lot={l.lotNumber} data-depot={l.depot}>
-                  <td>
-                    {label(l.labelFr, l.labelAr)}{" "}
-                    <span className="muted">{t(`stock.kind.${l.kind}`)}</span>
-                  </td>
-                  <td>
-                    {l.lotNumber} ({l.depot})
-                  </td>
-                  <td>
-                    {l.expiresOn}{" "}
-                    <span
-                      className={
-                        l.status === "ok"
-                          ? "flag ok"
-                          : l.status === "expiring"
-                            ? "flag abnormal"
-                            : "flag critical"
-                      }
-                    >
-                      {t(`stock.expiry.${l.status}`)}
-                    </span>
-                  </td>
-                  <td>
-                    {l.quantity} {l.unit}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </ScrollTable>
-      </div>
     </div>
+  );
+}
+
+function ExpiryLine({ lot: e }: { lot: Alerts["expiry"][number] }): ReactNode {
+  return (
+    <p className={e.status === "expired" ? "warn critical-box" : "warn"}>
+      <span>
+        <strong>{e.itemCode}</strong> · {t("stock.lot")} {e.lotNumber} ·{" "}
+        {t(`stock.expiry.${e.status}`)} ({e.expiresOn})
+      </span>
+    </p>
   );
 }
 
@@ -362,7 +413,7 @@ function Receive(): ReactNode {
   };
 
   return (
-    <div className="card form">
+    <div className="card form narrow-form">
       <Notice>{notice}</Notice>
       <label>
         {t("stock.depot")}
@@ -379,9 +430,15 @@ function Receive(): ReactNode {
         </select>
       </label>
       {item ? (
-        <p data-picked={item.code}>
-          <strong>{item.code}</strong> {label(item.labelFr, item.labelAr)}{" "}
-          <button className="ghost" aria-label={t("common.remove")} onClick={() => setItem(null)}>
+        <p className="picked" data-picked={item.code}>
+          <span className="grow">
+            <strong className="code">{item.code}</strong> {itemLabel(item)}
+          </span>
+          <button
+            className="icon-btn"
+            aria-label={t("common.remove")}
+            onClick={() => setItem(null)}
+          >
             ×
           </button>
         </p>
@@ -455,7 +512,7 @@ function Transfer(): ReactNode {
     }
   };
   return (
-    <div className="card form">
+    <div className="card form narrow-form">
       <Notice>{notice}</Notice>
       <label>
         {t("stock.transfer.from")}
@@ -492,7 +549,7 @@ function Transfer(): ReactNode {
           value={lotId}
           onChange={(e) => setLotId(e.target.value)}
         >
-          <option value="" />
+          <option value="">{t("stock.lot.choose")}</option>
           {lots.map((l) => (
             <option key={l.lotId} value={l.lotId}>
               {l.itemCode} · {l.lotNumber} · {l.quantity} {l.unit} · {l.expiresOn}
@@ -562,7 +619,7 @@ function Recipes(): ReactNode {
   };
 
   return (
-    <div className="card form">
+    <div className="card form narrow-form">
       <p className="muted">{t("stock.recipes.hint")}</p>
       <Notice>{notice}</Notice>
       <label>
@@ -585,7 +642,7 @@ function Recipes(): ReactNode {
             {lines.map((l, i) => (
               <tr key={l.itemCode} data-line={l.itemCode}>
                 <td>
-                  {l.itemCode} {l.labelFr}
+                  <span className="code">{l.itemCode}</span> {l.labelFr}
                 </td>
                 <td>
                   <input
@@ -641,19 +698,16 @@ function Recipes(): ReactNode {
 }
 
 function Shortfalls(): ReactNode {
-  const [list, setList] = useState<Shortfall[]>([]);
   const [reasons, setReasons] = useState<Record<number, string>>({});
   const [error, setError] = useState<unknown>(null);
-  const load = useCallback(async () => {
-    try {
-      setList((await api<{ shortfalls: Shortfall[] }>("/api/stock/shortfalls")).shortfalls);
-    } catch (e) {
-      setError(e);
-    }
-  }, []);
-  useEffect(() => {
-    void load();
-  }, [load]);
+  const live = useLive(
+    useCallback(
+      async () => (await api<{ shortfalls: Shortfall[] }>("/api/stock/shortfalls")).shortfalls,
+      [],
+    ),
+  );
+  const list = live.data ?? [];
+  const load = live.reload;
   const resolve = async (id: number): Promise<void> => {
     setError(null);
     try {
@@ -669,13 +723,22 @@ function Shortfalls(): ReactNode {
   return (
     <div className="card">
       <p className="muted">{t("stock.shortfalls.hint")}</p>
-      <ErrorBox error={error} />
-      {list.length === 0 && <p className="muted">{t("common.none")}</p>}
+      <ErrorBox error={error ?? live.error} />
+      {!live.data && !live.error && <Skeleton />}
+      {live.data?.length === 0 && <Empty>{t("stock.shortfalls.empty")}</Empty>}
       {list.map((s) => (
         <div key={s.id} className="warn" data-shortfall={s.itemCode}>
-          <strong>{s.itemCode}</strong> {s.labelFr} ·{" "}
-          {t("stock.shortfalls.missing", { missing: s.missing })} · {s.depot} · {s.actCode}{" "}
-          {s.refId}
+          <p className="item">
+            <span className="grow">
+              <strong>{s.labelFr}</strong> <span className="code">{s.itemCode}</span>
+            </span>
+            <span className="flag abnormal">
+              {t("stock.shortfalls.missing", { missing: s.missing })}
+            </span>
+          </p>
+          <p>
+            {s.depot} · {s.actCode} {s.refId}
+          </p>
           <div className="inline">
             <input
               aria-label={t("stock.shortfalls.resolution")}
@@ -697,20 +760,13 @@ function Shortfalls(): ReactNode {
 }
 
 function Items(): ReactNode {
-  const [items, setItems] = useState<Item[]>([]);
   const [csv, setCsv] = useState("");
   const [error, setError] = useState<unknown>(null);
   const [notice, setNotice] = useState("");
-  const load = useCallback(async () => {
-    try {
-      setItems((await api<{ items: Item[] }>("/api/stock/items")).items);
-    } catch (e) {
-      setError(e);
-    }
-  }, []);
-  useEffect(() => {
-    void load();
-  }, [load]);
+  const live = useLive(
+    useCallback(async () => (await api<{ items: Item[] }>("/api/stock/items")).items, []),
+  );
+  const load = live.reload;
   const run = async (): Promise<void> => {
     setError(null);
     setNotice("");
@@ -745,13 +801,27 @@ function Items(): ReactNode {
         </Btn>
       </div>
       <div className="card">
+        <ErrorBox error={live.error} />
+        {!live.data && !live.error && <Skeleton rows={6} />}
         <ScrollTable>
           <table className="table">
+            <thead>
+              <tr>
+                <th>{t("cat.code")}</th>
+                <th>{t("stock.item")}</th>
+                <th>{t("stock.kind")}</th>
+                <th>{t("stock.unit")}</th>
+              </tr>
+            </thead>
             <tbody>
-              {items.map((i) => (
+              {live.data?.map((i) => (
                 <tr key={i.code}>
-                  <td>{i.code}</td>
-                  <td>{label(i.labelFr, i.labelAr)}</td>
+                  <td>
+                    <span className="code">{i.code}</span>
+                  </td>
+                  <td>
+                    <strong>{itemLabel(i)}</strong>
+                  </td>
                   <td>{t(`stock.kind.${i.kind}`)}</td>
                   <td>{i.unit}</td>
                 </tr>

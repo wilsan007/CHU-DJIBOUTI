@@ -54,7 +54,7 @@ const Ranges = z.object({
     )
     .max(40),
   validatedBy: z.string().trim().min(1),
-  validatedOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  validatedOn: z.iso.date(),
 });
 const Message = z.object({ message: z.string().min(1).max(20000) });
 const Mappings = z.object({
@@ -71,7 +71,7 @@ const QcTarget = z.object({
   level: z.string().min(1).max(20),
   mean: z.number().finite(),
   sd: z.number().positive(),
-  setOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  setOn: z.iso.date(),
 });
 const QcRun = z.object({
   testCode: z.string().min(1),

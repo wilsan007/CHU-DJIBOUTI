@@ -1,0 +1,145 @@
+/*
+ * Jetons du design system « Isobathe » (CHU de Djibouti).
+ * Abysse = la structure et le patient en cours ; lagon = l'action ; sel = les surfaces ;
+ * corail, sable et mangrove = les états (critique, à surveiller, correct), jamais décoratifs.
+ * Contrastes vérifiés AA dans les deux thèmes. Documentation : docs/ux/design-system.md
+ */
+:root {
+  /* Couleurs : surfaces de sel */
+  --bg: #edf2f3;
+  --card: #ffffff;
+  --sunken: #f4f7f8;
+  --line: #d2dcdf;
+  --line-strong: #768a92;
+  --ink: #0b2530;
+  --muted: #475f6a;
+
+  /* Lagon : action et sélection */
+  --brand: #0a6072;
+  --brand-hover: #084d5c;
+  --brand-ink: #ffffff;
+  --brand-soft: #dff0f3;
+  --focus: #0a6072;
+  --chart: #00859f;
+  --chart-soft: #d7ecf1;
+
+  /* Abysse : navigation, identité du patient, chiffres clés */
+  --abyss: #06222d;
+  --abyss-2: #0d3947;
+  --abyss-ink: #f1f8f9;
+  --abyss-muted: #a9c4cc;
+  --abyss-line: #28505d;
+  --abyss-accent: #62d3dc;
+
+  /* États : toujours accompagnés d'un mot ou d'une icône */
+  --crit: #a92a1a;
+  --crit-soft: #fdeae5;
+  --crit-line: #d4513c;
+  --crit-fill: #b93220;
+  --warn: #734700;
+  --warn-bg: #fcf0d6;
+  --warn-line: #c98a1b;
+  --ok: #0c5a38;
+  --ok-soft: #ddf2e6;
+  --ok-line: #3f9a6d;
+
+  /* Espacement : pas de 4 px */
+  --s1: 4px;
+  --s2: 8px;
+  --s3: 12px;
+  --s4: 16px;
+  --s5: 24px;
+  --s6: 32px;
+  --s7: 48px;
+
+  /* Rayons, élévation */
+  --r1: 6px;
+  --r2: 9px;
+  --r3: 14px;
+  --e1: 0 1px 2px rgb(6 34 45 / 0.06);
+  --e2: 0 6px 20px rgb(6 34 45 / 0.14);
+  --e3: 0 20px 60px rgb(6 34 45 / 0.32);
+
+  /* Échelle typographique (racine 16 px) */
+  --t-xs: 0.78rem;
+  --t-sm: 0.875rem;
+  --t-md: 1rem;
+  --t-lg: 1.125rem;
+  --t-xl: 1.5rem;
+  --t-2xl: 2.125rem;
+  --font:
+    "Segoe UI Variable Text", "Segoe UI", -apple-system, system-ui, Roboto, "Noto Sans",
+    "Noto Sans Arabic", sans-serif;
+  --font-display:
+    "Avenir Next", "Segoe UI Variable Display", "Segoe UI", -apple-system, system-ui, Roboto,
+    "Noto Sans", sans-serif;
+  --font-code: ui-monospace, "SF Mono", "Cascadia Mono", Consolas, "DejaVu Sans Mono", monospace;
+
+  /* Mouvement */
+  --fast: 120ms;
+  --slow: 220ms;
+  --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+
+  /* Gabarit */
+  --rail: 232px;
+  --bar: 60px;
+  --tap: 44px;
+
+  color-scheme: light;
+}
+
+:root[data-theme="dark"] {
+  --bg: #051720;
+  --card: #0b232d;
+  --sunken: #081c25;
+  --line: #20414e;
+  --line-strong: #64899a;
+  --ink: #e6f1f3;
+  --muted: #a5bec7;
+
+  --brand: #62cbd6;
+  --brand-hover: #8adfe7;
+  --brand-ink: #04222a;
+  --brand-soft: #113f4c;
+  --focus: #8adfe7;
+  --chart: #1fa3bb;
+  --chart-soft: #143c49;
+
+  --abyss: #03121a;
+  --abyss-2: #0f3a48;
+
+  --crit: #ffb5a7;
+  --crit-soft: #421a14;
+  --crit-line: #e2634d;
+  --crit-fill: #b93220;
+  --warn: #f6cf85;
+  --warn-bg: #392a0e;
+  --warn-line: #b98625;
+  --ok: #93e2b8;
+  --ok-soft: #103a29;
+  --ok-line: #3f9a6d;
+
+  --e1: 0 1px 2px rgb(0 0 0 / 0.3);
+  --e2: 0 6px 20px rgb(0 0 0 / 0.45);
+  --e3: 0 20px 60px rgb(0 0 0 / 0.6);
+
+  color-scheme: dark;
+}
+
+/* L'arabe demande plus d'interligne et ses propres polices ; jamais d'interlettrage. */
+:root:lang(ar) {
+  --font:
+    "Segoe UI", "SF Arabic", "Geeza Pro", "Noto Sans Arabic", "Noto Naskh Arabic", Tahoma,
+    sans-serif;
+  --font-display: var(--font);
+}
+
+/* Bande abysse : tout ce qui est posé dessus hérite de couleurs lisibles, dans les deux thèmes. */
+.abyss {
+  --ink: var(--abyss-ink);
+  --muted: var(--abyss-muted);
+  --line: var(--abyss-line);
+  --focus: var(--abyss-accent);
+  background: var(--abyss-2);
+  color: var(--abyss-ink);
+}

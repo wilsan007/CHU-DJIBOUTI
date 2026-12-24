@@ -1,5 +1,6 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
+import { MAX_CSV_BYTES } from "../../common/csv.ts";
 import { contextOf, parseWith, requirePermission } from "../../http.ts";
 import type { Db } from "../../db.ts";
 import { DomainError } from "../../errors.ts";
@@ -79,7 +80,7 @@ export async function registerCatalogRoutes(app: FastifyInstance, db: Db): Promi
 
   app.post(
     "/api/catalog/acts/import",
-    { preHandler: requirePermission("catalog:manage") },
+    { preHandler: requirePermission("catalog:manage"), bodyLimit: MAX_CSV_BYTES },
     (request) => {
       const strict = (request.query as { strict?: string }).strict === "true";
       return importActs(db, contextOf(request), csvBody(request.body), { strict });
@@ -87,7 +88,7 @@ export async function registerCatalogRoutes(app: FastifyInstance, db: Db): Promi
   );
   app.post(
     "/api/catalog/payers/import",
-    { preHandler: requirePermission("catalog:manage") },
+    { preHandler: requirePermission("catalog:manage"), bodyLimit: MAX_CSV_BYTES },
     (request) => {
       const strict = (request.query as { strict?: string }).strict === "true";
       return importPayers(db, contextOf(request), csvBody(request.body), { strict });

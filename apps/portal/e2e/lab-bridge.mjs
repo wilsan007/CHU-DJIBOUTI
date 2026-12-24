@@ -5,7 +5,7 @@ import { spawn } from "node:child_process";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { api, cardPayload, importCatalogs, KEYCLOAK, sleep } from "./lib.mjs";
+import { api, cardPayload, importCatalogs, KEYCLOAK, PORTAL, sleep } from "./lib.mjs";
 import { sendAstm, sendHl7 } from "../../../services/lab-bridge/src/simulator.ts";
 
 const secret = process.env.CHU_LAB_BRIDGE_SECRET;
@@ -171,7 +171,7 @@ try {
   );
   assert.equal(
     (
-      await fetch("http://localhost:8080/api/admin/users", {
+      await fetch(`${PORTAL}/api/admin/users`, {
         headers: { authorization: `Bearer ${tok.access_token}` },
       })
     ).status,

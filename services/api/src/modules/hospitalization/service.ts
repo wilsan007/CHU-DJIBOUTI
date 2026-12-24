@@ -7,7 +7,7 @@ import { DomainError, notFound } from "../../errors.ts";
 import { appendEvent } from "../../events/outbox.ts";
 import { getEncounter, getInvoice, issueInvoice } from "../billing/service.ts";
 import { getActs, requirePayer } from "../catalog/service.ts";
-import { patientSummaries, requireActivePatient } from "../identity/interface.ts";
+import { patientSummaries, requireActivePatient, survivingPatient } from "../identity/interface.ts";
 import { consumeForAct } from "../stock/service.ts";
 import {
   completeTicketIn,
@@ -164,6 +164,21 @@ export async function createStay(db: Db, ctx: RequestContext, input: CreateStayI
         400,
       );
     const patient = await requireActivePatient(tx, input.patientId);
+    // Un séjour dont le forfait a été annulé à la caisse (avoir) n'aura jamais lieu : il ne bloque plus le patient.
+    const abandoned = await tx.query<{ id: string }>(
+      `update hosp.stays s set status = 'cancelled' from orders.service_orders o
+        where o.id = s.initial_order_id and o.status = 'cancelled'
+          and s.patient_id = $1 and s.status = 'awaiting_payment' returning s.id`,
+      [patient.id],
+    );
+    for (const { id } of abandoned.rows)
+      await writeAudit(tx, ctx, {
+        action: "stay.cancel",
+        entityType: "stay",
+        entityId: id,
+        patientId: patient.id,
+        detail: { reason: "forfait initial annulé par un avoir" },
+      });
     const open = await tx.query(
       "select 1 from hosp.stays where patient_id = $1 and status in ('awaiting_payment', 'admitted', 'discharge_pending')",
       [patient.id],
@@ -285,7 +300,7 @@ export async function placeExtraOrder(
         400,
       );
     const order = await placeOrderIn(tx, ctx, {
-      patientId: stay.patient_id,
+      patientId: (await survivingPatient(tx, stay.patient_id)).id,
       encounterId: stay.encounter_id,
       items: input.items,
       ...(input.note ? { note: input.note } : {}),
@@ -543,7 +558,7 @@ export async function orderDischarge(db: Db, ctx: RequestContext, stayId: string
       }
       const acts = await getActs(tx, [...new Set([...grouped.values()].map((g) => g.actCode))]);
       const encounter = await getEncounter(tx, stay.encounter_id);
-      const payer = await requirePayer(tx, encounter.payerCode);
+      const payer = await requirePayer(tx, encounter.payerCode, { allowInactive: true });
       const invoice = await issueInvoice(tx, ctx, {
         encounterId: stay.encounter_id,
         orderId: null,

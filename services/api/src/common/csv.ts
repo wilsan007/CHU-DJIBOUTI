@@ -44,3 +44,6 @@ export function csvCell(value: string | number): string {
 export function toCsv(rows: readonly (readonly (string | number)[])[]): string {
   return `${rows.map((r) => r.map(csvCell).join(",")).join("\n")}\n`;
 }
+
+/** Taille maximale d'un fichier d'import (la CIM-10 bilingue complète dépasse la limite ordinaire de 1 Mo). */
+export const MAX_CSV_BYTES = 8 * 1024 * 1024;

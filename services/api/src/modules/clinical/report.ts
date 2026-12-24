@@ -1,3 +1,4 @@
+import { localDate } from "../../common/time.ts";
 import type { PatientSummary } from "../identity/interface.ts";
 import type { Consultation } from "./service.ts";
 
@@ -27,7 +28,7 @@ export function renderReport(input: {
   practitionerName: string;
 }): string {
   const c = input.consultation;
-  const date = c.openedAt.slice(0, 10);
+  const date = localDate(new Date(c.openedAt));
   const vitals = (c.vitals ?? []).map((v) => {
     const l = VITAL_LABELS[v.kind] ?? { fr: v.kind, ar: v.kind };
     return { fr: `${l.fr} : ${v.value} ${v.unit}`, ar: `${l.ar} : ${v.value} ${v.unit}` };

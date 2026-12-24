@@ -296,6 +296,74 @@ test("la boucle de fond traite les nouveaux événements sans intervention", asy
   assert.ok(seen.includes(id));
 });
 
+test("un événement validé après le suivant est traité quand même (identifiant attribué avant la validation)", async () => {
+  const seen: string[] = [];
+  const dispatcher = new Dispatcher({
+    db: db.app,
+    consumers: [
+      {
+        name: "temoin-retard",
+        types: ["PatientCreated"],
+        handle: async (e) => void seen.push(e.patientId ?? ""),
+      },
+      { name: "temoin-autre", types: ["PatientMerged"], handle: async () => {} },
+    ],
+  });
+  await emitPatientCreated();
+  await dispatcher.drain();
+  seen.length = 0;
+  // Une transaction longue réserve son identifiant, une autre plus récente est validée et traitée avant elle.
+  const slow = await db.app.connect();
+  try {
+    await slow.query("begin");
+    const late = await slow.query<{ patient_id: string }>(
+      `insert into events.outbox (event_id, type, version, occurred_at, patient_id, actor, payload)
+       select gen_random_uuid(), type, version, now(), patient_id, actor, payload from events.outbox
+        where type = 'PatientCreated' order by id limit 1 returning patient_id`,
+    );
+    const recent = await emitPatientCreated();
+    await dispatcher.drain();
+    assert.deepEqual(seen, [recent]);
+    await slow.query("commit");
+    await dispatcher.drain();
+    assert.deepEqual(seen, [recent, late.rows[0]?.patient_id], "le retardataire n'est pas perdu");
+  } finally {
+    slow.release();
+  }
+  assert.equal(await dispatcher.drain(), 0, "et une seule fois");
+  const cursors = await db.owner.query(
+    "select distinct last_id = (select max(id) from events.outbox) as ok from events.consumer_cursor where consumer like 'temoin-%'",
+  );
+  assert.deepEqual(cursors.rows, [{ ok: true }], "les curseurs ne reculent pas");
+});
+
+test("au repos, un passage ne coûte qu'une requête quel que soit le nombre de consommateurs", async () => {
+  await emitPatientCreated();
+  const dispatcher = new Dispatcher({
+    db: db.app,
+    consumers: Array.from({ length: 10 }, (_, i) => ({
+      name: `repos-${i}`,
+      types: ["PatientCreated"] as const,
+      handle: async () => {},
+    })),
+  });
+  await dispatcher.drain();
+  let queries = 0;
+  const original = db.app.query.bind(db.app);
+  const counted = db.app as unknown as { query: unknown };
+  counted.query = (...args: unknown[]) => {
+    queries += 1;
+    return (original as (...a: unknown[]) => unknown)(...args);
+  };
+  try {
+    await dispatcher.runOnce();
+  } finally {
+    counted.query = original;
+  }
+  assert.equal(queries, 1);
+  assert.equal(db.app.waitingCount, 0);
+});
+
 test("deux consommateurs du même nom sont refusés", () => {
   const c: Consumer = { name: "x", types: [], handle: async () => {} };
   assert.throws(() => new Dispatcher({ db: db.app, consumers: [c, c] }));

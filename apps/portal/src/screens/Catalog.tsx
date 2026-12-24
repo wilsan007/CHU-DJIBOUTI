@@ -1,7 +1,20 @@
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useCallback, useState, type ReactNode } from "react";
 import { api, type Me } from "../api.ts";
 import { label, t } from "../i18n.ts";
-import { Btn, ErrorBox, Notice, ScrollTable, fdj } from "../ui.tsx";
+import {
+  Btn,
+  Empty,
+  ErrorBox,
+  ErrorLine,
+  Notice,
+  PageHead,
+  ScrollTable,
+  SearchBox,
+  Skeleton,
+  Tabs,
+  fdj,
+  useLive,
+} from "../ui.tsx";
 
 type Tab = "departments" | "acts" | "tests" | "payers" | "diagnoses" | "drugs";
 
@@ -104,11 +117,7 @@ function Field({
 function Failure({ error }: { error: unknown }): ReactNode {
   if (!error) return null;
   if (error instanceof Error && error.constructor === Error)
-    return (
-      <p role="alert" className="error">
-        {error.message}
-      </p>
-    );
+    return <ErrorLine message={error.message} />;
   return <ErrorBox error={error} />;
 }
 
@@ -139,7 +148,7 @@ function BulkImport({
     }
   };
   return (
-    <details className="card">
+    <details className="bulk">
       <summary>{t("cat.bulk")}</summary>
       <div className="form">
         <label>
@@ -161,16 +170,47 @@ function BulkImport({
   );
 }
 
-function useDepartments(): [Department[], () => Promise<void>] {
-  const [list, setList] = useState<Department[]>([]);
-  const load = useCallback(async () => {
-    const r = await api<Department[] | { departments: Department[] }>("/api/catalog/departments");
-    setList(Array.isArray(r) ? r : r.departments);
-  }, []);
-  useEffect(() => {
-    void load();
-  }, [load]);
-  return [list, load];
+const loadDepartments = async (): Promise<Department[]> => {
+  const r = await api<Department[] | { departments: Department[] }>("/api/catalog/departments");
+  return Array.isArray(r) ? r : r.departments;
+};
+
+/** Lignes du catalogue : en-têtes, attente, liste vide. */
+function Rows<T>({
+  live,
+  rows,
+  heads,
+  empty = t("cat.empty"),
+  children,
+}: {
+  live: { data: unknown; error: unknown };
+  rows: T[];
+  heads: string[];
+  empty?: string;
+  children: ReactNode;
+}): ReactNode {
+  if (!live.data) return live.error ? <ErrorBox error={live.error} /> : <Skeleton rows={6} />;
+  return (
+    <>
+      <ErrorBox error={live.error} />
+      {rows.length === 0 ? (
+        <Empty icon="catalog">{empty}</Empty>
+      ) : (
+        <ScrollTable>
+          <table className="table">
+            <thead>
+              <tr>
+                {heads.map((h) => (
+                  <th key={h}>{t(h)}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>{children}</tbody>
+          </table>
+        </ScrollTable>
+      )}
+    </>
+  );
 }
 
 /** Formulaire + liste d'une entité du catalogue : l'action produit un message de réussite ou lève une erreur. */
@@ -195,7 +235,9 @@ function useAction(reload: () => Promise<void> | void): {
 }
 
 function Departments(): ReactNode {
-  const [list, load] = useDepartments();
+  const live = useLive(loadDepartments);
+  const list = live.data ?? [];
+  const load = live.reload;
   const [form, setForm] = useState({ code: "", nameFr: "", nameAr: "" });
   const { error, notice, run } = useAction(load);
   const missing = !form.code.trim() || !form.nameFr.trim() || !form.nameAr.trim();
@@ -234,38 +276,37 @@ function Departments(): ReactNode {
         >
           {t("cat.departments.create")}
         </Btn>
-        <small>{t("cat.departments.help")}</small>
+        <p className="muted">{t("cat.departments.help")}</p>
       </div>
       <div className="card">
-        <ScrollTable>
-          <table className="table">
-            <tbody>
-              {list.map((d) => (
-                <tr key={d.code} data-department={d.code}>
-                  <td>
-                    <strong>{d.code}</strong>
-                  </td>
-                  <td>{label(d.nameFr, d.nameAr)}</td>
-                  <td>
-                    <button
-                      onClick={() =>
-                        void run(async () => {
-                          await api(`/api/catalog/departments/${d.code}`, {
-                            method: "PUT",
-                            body: { active: !d.active },
-                          });
-                          return t("cat.saved");
-                        })
-                      }
-                    >
-                      {d.active ? t("cat.deactivate") : t("cat.activate")}
-                    </button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </ScrollTable>
+        <Rows live={live} rows={list} heads={["cat.code", "cat.name", "cat.state"]}>
+          {list.map((d) => (
+            <tr key={d.code} data-department={d.code}>
+              <td>
+                <strong className="code">{d.code}</strong>
+              </td>
+              <td>
+                {label(d.nameFr, d.nameAr)}{" "}
+                {!d.active && <span className="flag abnormal">{t("cat.inactive")}</span>}
+              </td>
+              <td>
+                <button
+                  onClick={() =>
+                    void run(async () => {
+                      await api(`/api/catalog/departments/${d.code}`, {
+                        method: "PUT",
+                        body: { active: !d.active },
+                      });
+                      return t("cat.saved");
+                    })
+                  }
+                >
+                  {d.active ? t("cat.deactivate") : t("cat.activate")}
+                </button>
+              </td>
+            </tr>
+          ))}
+        </Rows>
       </div>
     </div>
   );
@@ -274,8 +315,7 @@ function Departments(): ReactNode {
 const ACT_HEADER = "code,libelle_fr,libelle_ar,tarif_fdj,service,categorie,responsable,date_maj";
 
 function Acts({ me }: { me: Me }): ReactNode {
-  const [departments] = useDepartments();
-  const [acts, setActs] = useState<Act[]>([]);
+  const departments = useLive(loadDepartments).data ?? [];
   const [q, setQ] = useState("");
   const [form, setForm] = useState({
     code: "",
@@ -285,13 +325,14 @@ function Acts({ me }: { me: Me }): ReactNode {
     service: "CONS",
     category: "consultation",
   });
-  const load = useCallback(async () => {
-    const r = await api<Act[] | { acts: Act[] }>("/api/catalog/acts");
-    setActs(Array.isArray(r) ? r : r.acts);
-  }, []);
-  useEffect(() => {
-    void load();
-  }, [load]);
+  const live = useLive(
+    useCallback(async () => {
+      const r = await api<Act[] | { acts: Act[] }>("/api/catalog/acts");
+      return Array.isArray(r) ? r : r.acts;
+    }, []),
+  );
+  const acts = live.data ?? [];
+  const load = live.reload;
   const { error, notice, run } = useAction(load);
   const missing =
     !form.code.trim() ||
@@ -388,7 +429,7 @@ function Acts({ me }: { me: Me }): ReactNode {
         >
           {t("cat.save")}
         </Btn>
-        <small>{t("cat.acts.help")}</small>
+        <p className="muted">{t("cat.acts.help")}</p>
         <BulkImport
           path="/api/catalog/acts/import"
           header={ACT_HEADER}
@@ -396,53 +437,54 @@ function Acts({ me }: { me: Me }): ReactNode {
         />
       </div>
       <div className="card">
-        <input
+        <SearchBox
           aria-label={t("common.search")}
-          placeholder={t("common.search")}
           value={q}
           onChange={(e) => setQ(e.target.value)}
         />
-        <ScrollTable>
-          <table className="table">
-            <tbody>
-              {shown.map((a) => (
-                <tr key={a.code} data-act={a.code}>
-                  <td>
-                    <strong>{a.code}</strong>
-                  </td>
-                  <td>{label(a.labelFr, a.labelAr)}</td>
-                  <td>{a.departmentCode}</td>
-                  <td>{fdj(a.tariff)}</td>
-                  <td>
-                    <button
-                      onClick={() =>
-                        setForm({
-                          code: a.code,
-                          labelFr: a.labelFr,
-                          labelAr: a.labelAr,
-                          tariff: String(a.tariff),
-                          service: a.departmentCode,
-                          category:
-                            a.category === "laboratory"
-                              ? "laboratoire"
-                              : a.category === "imaging"
-                                ? "imagerie"
-                                : a.category === "hospitalization"
-                                  ? "hospitalisation"
-                                  : a.category === "other"
-                                    ? "autre"
-                                    : a.category,
-                        })
-                      }
-                    >
-                      {t("cat.edit")}
-                    </button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </ScrollTable>
+        <Rows
+          live={live}
+          rows={shown}
+          heads={["cat.code", "cat.name", "cat.department", "cat.tariff", "cat.action"]}
+          empty={q.trim() ? t("common.noMatch", { q: q.trim() }) : t("cat.empty")}
+        >
+          {shown.map((a) => (
+            <tr key={a.code} data-act={a.code}>
+              <td>
+                <strong className="code">{a.code}</strong>
+              </td>
+              <td>{label(a.labelFr, a.labelAr)}</td>
+              <td>{a.departmentCode}</td>
+              <td className="nowrap">{fdj(a.tariff)}</td>
+              <td>
+                <button
+                  className="ghost"
+                  onClick={() =>
+                    setForm({
+                      code: a.code,
+                      labelFr: a.labelFr,
+                      labelAr: a.labelAr,
+                      tariff: String(a.tariff),
+                      service: a.departmentCode,
+                      category:
+                        a.category === "laboratory"
+                          ? "laboratoire"
+                          : a.category === "imaging"
+                            ? "imagerie"
+                            : a.category === "hospitalization"
+                              ? "hospitalisation"
+                              : a.category === "other"
+                                ? "autre"
+                                : a.category,
+                    })
+                  }
+                >
+                  {t("cat.edit")}
+                </button>
+              </td>
+            </tr>
+          ))}
+        </Rows>
       </div>
     </div>
   );
@@ -453,7 +495,6 @@ const TEST_HEADER =
 
 /** Une analyse nouvelle = un acte du laboratoire (le tarif, pour la caisse) + sa fiche d'analyse (pour le laboratoire). */
 function Tests({ me }: { me: Me }): ReactNode {
-  const [tests, setTests] = useState<LabTest[]>([]);
   const [q, setQ] = useState("");
   const blank = {
     code: "",
@@ -470,12 +511,11 @@ function Tests({ me }: { me: Me }): ReactNode {
     criticalHigh: "",
   };
   const [form, setForm] = useState(blank);
-  const load = useCallback(async () => {
-    setTests((await api<{ tests: LabTest[] }>("/api/lab/tests")).tests);
-  }, []);
-  useEffect(() => {
-    void load();
-  }, [load]);
+  const live = useLive(
+    useCallback(async () => (await api<{ tests: LabTest[] }>("/api/lab/tests")).tests, []),
+  );
+  const tests = live.data ?? [];
+  const load = live.reload;
   const { error, notice, run } = useAction(load);
   const num = (v: string): number | undefined => (v.trim() === "" ? undefined : Number(v));
   const missing =
@@ -630,32 +670,32 @@ function Tests({ me }: { me: Me }): ReactNode {
         >
           {t("cat.save")}
         </Btn>
-        <small>{t("cat.tests.help")}</small>
+        <p className="muted">{t("cat.tests.help")}</p>
         <BulkImport path="/api/lab/tests/import" header={TEST_HEADER} onDone={() => void load()} />
       </div>
       <div className="card">
-        <input
+        <SearchBox
           aria-label={t("common.search")}
-          placeholder={t("common.search")}
           value={q}
           onChange={(e) => setQ(e.target.value)}
         />
-        <ScrollTable>
-          <table className="table">
-            <tbody>
-              {shown.map((x) => (
-                <tr key={x.code} data-test={x.code}>
-                  <td>
-                    <strong>{x.code}</strong>
-                  </td>
-                  <td>{label(x.labelFr, x.labelAr)}</td>
-                  <td>{x.specimenType}</td>
-                  <td>{x.unit}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </ScrollTable>
+        <Rows
+          live={live}
+          rows={shown}
+          heads={["cat.code", "cat.name", "cat.specimen", "cat.unit"]}
+          empty={q.trim() ? t("common.noMatch", { q: q.trim() }) : t("cat.empty")}
+        >
+          {shown.map((x) => (
+            <tr key={x.code} data-test={x.code}>
+              <td>
+                <strong className="code">{x.code}</strong>
+              </td>
+              <td>{label(x.labelFr, x.labelAr)}</td>
+              <td>{x.specimenType}</td>
+              <td>{x.unit}</td>
+            </tr>
+          ))}
+        </Rows>
       </div>
     </div>
   );
@@ -664,15 +704,15 @@ function Tests({ me }: { me: Me }): ReactNode {
 const PAYER_HEADER = "code,libelle_fr,libelle_ar,part_patient,responsable,date_maj";
 
 function Payers({ me }: { me: Me }): ReactNode {
-  const [payers, setPayers] = useState<Payer[]>([]);
   const [form, setForm] = useState({ code: "", nameFr: "", nameAr: "", share: "100" });
-  const load = useCallback(async () => {
-    const r = await api<Payer[] | { payers: Payer[] }>("/api/catalog/payers");
-    setPayers(Array.isArray(r) ? r : r.payers);
-  }, []);
-  useEffect(() => {
-    void load();
-  }, [load]);
+  const live = useLive(
+    useCallback(async () => {
+      const r = await api<Payer[] | { payers: Payer[] }>("/api/catalog/payers");
+      return Array.isArray(r) ? r : r.payers;
+    }, []),
+  );
+  const payers = live.data ?? [];
+  const load = live.reload;
   const { error, notice, run } = useAction(load);
   const share = Number(form.share);
   const missing =
@@ -742,21 +782,17 @@ function Payers({ me }: { me: Me }): ReactNode {
         />
       </div>
       <div className="card">
-        <ScrollTable>
-          <table className="table">
-            <tbody>
-              {payers.map((p) => (
-                <tr key={p.code} data-payer={p.code}>
-                  <td>
-                    <strong>{p.code}</strong>
-                  </td>
-                  <td>{label(p.nameFr, p.nameAr)}</td>
-                  <td>{t("cat.share.value", { n: Math.round(p.patientShare * 100) })}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </ScrollTable>
+        <Rows live={live} rows={payers} heads={["cat.code", "cat.name", "cat.share"]}>
+          {payers.map((p) => (
+            <tr key={p.code} data-payer={p.code}>
+              <td>
+                <strong className="code">{p.code}</strong>
+              </td>
+              <td>{label(p.nameFr, p.nameAr)}</td>
+              <td>{t("cat.share.value", { n: Math.round(p.patientShare * 100) })}</td>
+            </tr>
+          ))}
+        </Rows>
       </div>
     </div>
   );
@@ -767,23 +803,21 @@ const DIAG_HEADER = "code,libelle_fr,libelle_ar";
 function Diagnoses(): ReactNode {
   const [form, setForm] = useState({ code: "", nameFr: "", nameAr: "" });
   const [q, setQ] = useState("");
-  const [found, setFound] = useState<Diagnosis[]>([]);
-  const search = useCallback(async () => {
-    if (!q.trim()) {
-      setFound([]);
-      return;
-    }
-    setFound(
-      (
-        await api<{ diagnoses: Diagnosis[] }>(
-          `/api/catalog/diagnoses?q=${encodeURIComponent(q.trim())}&limit=50`,
-        )
-      ).diagnoses,
-    );
-  }, [q]);
-  useEffect(() => {
-    void search();
-  }, [search]);
+  const live = useLive(
+    useCallback(
+      async () =>
+        q.trim()
+          ? (
+              await api<{ diagnoses: Diagnosis[] }>(
+                `/api/catalog/diagnoses?q=${encodeURIComponent(q.trim())}&limit=50`,
+              )
+            ).diagnoses
+          : [],
+      [q],
+    ),
+  );
+  const found = live.data ?? [];
+  const search = live.reload;
   const { error, notice, run } = useAction(search);
   const missing = !form.code.trim() || !form.nameFr.trim() || !form.nameAr.trim();
   return (
@@ -831,26 +865,26 @@ function Diagnoses(): ReactNode {
         />
       </div>
       <div className="card">
-        <input
+        <SearchBox
           aria-label={t("common.search")}
-          placeholder={t("common.search")}
           value={q}
           onChange={(e) => setQ(e.target.value)}
         />
-        <ScrollTable>
-          <table className="table">
-            <tbody>
-              {found.map((d) => (
-                <tr key={d.code} data-diagnosis={d.code}>
-                  <td>
-                    <strong>{d.code}</strong>
-                  </td>
-                  <td>{label(d.labelFr, d.labelAr)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </ScrollTable>
+        <Rows
+          live={live}
+          rows={found}
+          heads={["cat.code", "cat.name"]}
+          empty={q.trim() ? t("common.noMatch", { q: q.trim() }) : t("cat.typeToSearch")}
+        >
+          {found.map((d) => (
+            <tr key={d.code} data-diagnosis={d.code}>
+              <td>
+                <strong className="code">{d.code}</strong>
+              </td>
+              <td>{label(d.labelFr, d.labelAr)}</td>
+            </tr>
+          ))}
+        </Rows>
       </div>
     </div>
   );
@@ -871,23 +905,21 @@ function Drugs({ me }: { me: Me }): ReactNode {
   };
   const [form, setForm] = useState(blank);
   const [q, setQ] = useState("");
-  const [found, setFound] = useState<Drug[]>([]);
-  const search = useCallback(async () => {
-    if (!q.trim()) {
-      setFound([]);
-      return;
-    }
-    setFound(
-      (
-        await api<{ drugs: Drug[] }>(
-          `/api/catalog/drugs?q=${encodeURIComponent(q.trim())}&limit=50`,
-        )
-      ).drugs,
-    );
-  }, [q]);
-  useEffect(() => {
-    void search();
-  }, [search]);
+  const live = useLive(
+    useCallback(
+      async () =>
+        q.trim()
+          ? (
+              await api<{ drugs: Drug[] }>(
+                `/api/catalog/drugs?q=${encodeURIComponent(q.trim())}&limit=50`,
+              )
+            ).drugs
+          : [],
+      [q],
+    ),
+  );
+  const found = live.data ?? [];
+  const search = live.reload;
   const { error, notice, run } = useAction(search);
   const missing =
     !form.code.trim() || !form.dci.trim() || !form.form.trim() || !form.strength.trim();
@@ -956,7 +988,7 @@ function Drugs({ me }: { me: Me }): ReactNode {
         >
           {t("cat.save")}
         </Btn>
-        <small>{t("cat.drugs.help")}</small>
+        <p className="muted">{t("cat.drugs.help")}</p>
         <BulkImport
           path="/api/catalog/drugs/import"
           header={DRUG_HEADER}
@@ -964,28 +996,28 @@ function Drugs({ me }: { me: Me }): ReactNode {
         />
       </div>
       <div className="card">
-        <input
+        <SearchBox
           aria-label={t("common.search")}
-          placeholder={t("common.search")}
           value={q}
           onChange={(e) => setQ(e.target.value)}
         />
-        <ScrollTable>
-          <table className="table">
-            <tbody>
-              {found.map((d) => (
-                <tr key={d.code} data-drug={d.code}>
-                  <td>
-                    <strong>{d.code}</strong>
-                  </td>
-                  <td>
-                    {d.dci} {d.strength} ({d.form})
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </ScrollTable>
+        <Rows
+          live={live}
+          rows={found}
+          heads={["cat.code", "cat.dci"]}
+          empty={q.trim() ? t("common.noMatch", { q: q.trim() }) : t("cat.typeToSearch")}
+        >
+          {found.map((d) => (
+            <tr key={d.code} data-drug={d.code}>
+              <td>
+                <strong className="code">{d.code}</strong>
+              </td>
+              <td>
+                {d.dci} {d.strength} ({d.form})
+              </td>
+            </tr>
+          ))}
+        </Rows>
       </div>
     </div>
   );
@@ -1004,20 +1036,14 @@ export function Catalog({ me }: { me: Me }): ReactNode {
   ];
   return (
     <section>
-      <h1>{t("cat.title")}</h1>
-      <p>{t("cat.intro")}</p>
-      <nav aria-label="catalogues" className="subtabs">
-        {tabs.map((x) => (
-          <button
-            key={x}
-            className={tab === x ? "tab active" : "tab"}
-            onClick={() => setTab(x)}
-            data-tab={x}
-          >
-            {t(`cat.tab.${x}`)}
-          </button>
-        ))}
-      </nav>
+      <PageHead title={t("cat.title")} sub={t("cat.intro")} />
+      <Tabs
+        name={t("cat.title")}
+        tabs={tabs}
+        current={tab}
+        onPick={setTab}
+        label={(x) => t(`cat.tab.${x}`)}
+      />
       {tab === "departments" && <Departments />}
       {tab === "acts" && <Acts me={me} />}
       {tab === "tests" && <Tests me={me} />}

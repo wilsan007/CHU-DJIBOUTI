@@ -1,5 +1,6 @@
 import { writeAudit, type RequestContext } from "../../audit/audit.ts";
 import { can } from "../../auth/permissions.ts";
+import { isCalendarDate, localDate } from "../../common/time.ts";
 import { withTransaction, type Db, type Tx } from "../../db.ts";
 import { DomainError, notFound } from "../../errors.ts";
 import { appendEvent } from "../../events/outbox.ts";
@@ -21,7 +22,10 @@ function birthFromAge(estimatedAge: number): string {
   const d = new Date();
   d.setUTCFullYear(d.getUTCFullYear() - estimatedAge);
   // Au 1er juillet : milieu d'année, pour limiter l'erreur d'une année d'âge estimé.
-  return `${d.getUTCFullYear()}-07-01`;
+  // Un nourrisson vu avant juillet ne peut pas être né dans le futur : la date du jour est alors la borne.
+  const middle = `${d.getUTCFullYear()}-07-01`;
+  const today = localDate(new Date());
+  return middle < today ? middle : today;
 }
 
 /* ------------------------------------------------------------------ doublons */
@@ -272,6 +276,7 @@ export async function searchPatients(db: Db, query: string, limit = 20): Promise
   try {
     const date = toIsoDate(q);
     if (date) {
+      if (!isCalendarDate(date)) return []; // 31/02/2026 : aucune naissance possible, pas une erreur
       const res = await client.query<PatientRow>(
         `select ${PATIENT_COLUMNS} from identity.patients
           where status = 'active' and birth_date = $1::date order by family_name, given_name limit $2`,

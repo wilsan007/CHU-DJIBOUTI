@@ -273,7 +273,9 @@ export async function bookMine(
   requestId: string,
 ) {
   const mine = await listAppointments(db, { patientId: s.patientId, status: "booked" });
-  if (mine.length >= MAX_ACTIVE_APPOINTMENTS)
+  // Un rendez-vous passé que personne n'a clôturé ne compte pas : il bloquerait le patient pour toujours.
+  const upcoming = mine.filter((a) => new Date(a.startsAt) > new Date());
+  if (upcoming.length >= MAX_ACTIVE_APPOINTMENTS)
     throw new DomainError(
       "too_many_appointments",
       `Vous avez déjà ${MAX_ACTIVE_APPOINTMENTS} rendez-vous à venir. Annulez-en un ou contactez l'accueil.`,
@@ -350,7 +352,7 @@ export async function myResults(
 }
 
 export async function myInvoices(db: Db, s: PatientSession, requestId: string) {
-  const list = await listInvoices(db, { patientId: s.patientId, limit: 50 });
+  const list = await listInvoices(db, { patientId: s.patientId, limit: 50, newest: true });
   await writeAudit(db as unknown as Tx, patientCtx(s.patientId, requestId), {
     action: "portal.invoices.read",
     entityType: "patient",

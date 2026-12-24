@@ -22,12 +22,26 @@ export interface KeycloakAdminOptions {
   clientSecret: string;
 }
 
+/** Appel à Keycloak borné dans le temps : un annuaire muet ne laisse pas l'écran d'administration suspendu. */
+async function call(url: string, init: RequestInit): Promise<Response> {
+  try {
+    return await fetch(url, { ...init, signal: AbortSignal.timeout(10_000) });
+  } catch (error) {
+    console.error(`Keycloak injoignable : ${String(error)}`);
+    throw new DomainError(
+      "directory_unreachable",
+      "L'annuaire des comptes ne répond pas. Réessayez ; si cela continue, prévenez la DSI.",
+      502,
+    );
+  }
+}
+
 /** Implémentation par l'API d'administration de Keycloak (compte de service limité à la gestion des utilisateurs). */
 export function keycloakDirectory(o: KeycloakAdminOptions): UserDirectory {
   let cached: { token: string; until: number } | null = null;
   const token = async (): Promise<string> => {
     if (cached && cached.until > Date.now() + 10_000) return cached.token;
-    const res = await fetch(`${o.baseUrl}/realms/${o.realm}/protocol/openid-connect/token`, {
+    const res = await call(`${o.baseUrl}/realms/${o.realm}/protocol/openid-connect/token`, {
       method: "POST",
       headers: { "content-type": "application/x-www-form-urlencoded" },
       body: new URLSearchParams({
@@ -42,7 +56,7 @@ export function keycloakDirectory(o: KeycloakAdminOptions): UserDirectory {
     return cached.token;
   };
   const admin = async (path: string, init: RequestInit = {}): Promise<Response> => {
-    const res = await fetch(`${o.baseUrl}/admin/realms/${o.realm}${path}`, {
+    const res = await call(`${o.baseUrl}/admin/realms/${o.realm}${path}`, {
       ...init,
       headers: {
         authorization: `Bearer ${await token()}`,
@@ -87,10 +101,16 @@ export function keycloakDirectory(o: KeycloakAdminOptions): UserDirectory {
       });
       const id = res.headers.get("location")?.split("/").pop();
       if (!id) throw new Error("Keycloak : identifiant du compte créé introuvable");
-      await admin(`/users/${id}/role-mappings/realm`, {
-        method: "POST",
-        body: JSON.stringify([await realmRole(input.role)]),
-      });
+      try {
+        await admin(`/users/${id}/role-mappings/realm`, {
+          method: "POST",
+          body: JSON.stringify([await realmRole(input.role)]),
+        });
+      } catch (error) {
+        // Un compte sans rôle bloquerait le nom d'utilisateur : on le retire pour que la création puisse être refaite.
+        await admin(`/users/${id}`, { method: "DELETE" }).catch(() => undefined);
+        throw error;
+      }
       return { id };
     },
     async setEnabled(id, enabled) {

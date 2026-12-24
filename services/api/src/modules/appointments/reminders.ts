@@ -85,6 +85,11 @@ export async function sendDueReminders(
         await finish("skipped", "numéro ou créneau absent");
         continue;
       }
+      // Service arrêté ou base indisponible : un rappel reçu après l'heure du rendez-vous désoriente le patient.
+      if (when <= now) {
+        await finish("skipped", "le créneau est déjà passé");
+        continue;
+      }
       try {
         await provider.send({ to: contact.phone, text: reminderText(when, r.kind) });
         await finish("sent", null);

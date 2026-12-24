@@ -2,7 +2,7 @@
 // d'échantillon et l'ordonnance portent un QR que ce test PHOTOGRAPHIE puis DÉCODE avec un lecteur de QR (jsQR).
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
-import { api, cardPayload, chromium, importCatalogs, login, shot } from "./lib.mjs";
+import { api, cardPayload, chromium, confirmed, importCatalogs, login, shot } from "./lib.mjs";
 
 const require = createRequire(import.meta.url);
 const jsQR = require("jsqr");
@@ -117,7 +117,11 @@ try {
   await cash.locator("[data-credit-section] summary").click();
   await paidRow.waitFor();
   await paidRow.locator("input").fill("Facture émise au mauvais patient");
-  await paidRow.locator('button:has-text("Créer l\'avoir")').click();
+  await confirmed(
+    cash,
+    () => paidRow.locator('button:has-text("Créer l\'avoir")').click(),
+    /Créer un avoir/,
+  );
   await cash.locator("[role=status]:has-text('Avoir A-')").waitFor();
   assert.equal(
     (await api("dev-cashier", `/api/billing/invoices?status=credited`)).data.invoices.some(
@@ -130,7 +134,11 @@ try {
   const session = (await api("dev-cashier", "/api/billing/cash-sessions/current")).data.session;
   await cash.locator("[data-close-session] summary").click();
   await cash.fill("input[aria-label^='Espèces comptées']", "1234");
-  await cash.click("button:has-text('Clôturer la caisse')");
+  await confirmed(
+    cash,
+    () => cash.click("[data-close-session] button:has-text('Clôturer la caisse')"),
+    /ne se rouvre pas/,
+  );
   await cash.locator("[role=status]:has-text('Caisse clôturée')").waitFor();
   const text = await cash.locator("[role=status]").textContent();
   assert.match(text, /écart/);

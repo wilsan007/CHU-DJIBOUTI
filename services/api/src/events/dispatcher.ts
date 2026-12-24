@@ -1,6 +1,6 @@
 import { parseEvent, type DomainEvent, type EventType } from "@chu/events";
 import type { RequestContext } from "../audit/audit.ts";
-import type { Db, Tx } from "../db.ts";
+import { withTransaction, type Db, type Tx } from "../db.ts";
 
 /**
  * Distributeur d'événements (plan, étapes 6.3 à 6.5).
@@ -8,6 +8,7 @@ import type { Db, Tx } from "../db.ts";
  * - Chaque consommateur a son curseur : un consommateur lent ou en panne ne bloque pas les autres.
  * - L'effet du consommateur, la marque « déjà traité » et l'avancement du curseur sont validés dans
  *   la même transaction : un événement n'a jamais un effet à moitié.
+ * - Un événement validé en retard (transaction plus longue que la suivante) est rattrapé, jamais perdu.
  * - Idempotence : un événement déjà traité par un consommateur n'est jamais rejoué, même si le
  *   curseur est remis à zéro.
  * - En cas d'échec : nouvel essai avec des délais croissants ; après `maxAttempts`, l'événement est
@@ -70,6 +71,23 @@ function toEvent(row: OutboxRow): DomainEvent {
   });
 }
 
+/**
+ * Nombre d'identifiants relus derrière le curseur. Un identifiant est attribué avant la validation de sa transaction :
+ * l'événement 41 peut donc devenir visible APRÈS le 42. Sans cette relecture, un curseur passé à 42 ignorerait le 41 à
+ * jamais (une demande payée resterait sans ticket). L'idempotence est garantie par `events.processed`.
+ */
+const LATE_WINDOW = 1000;
+
+/**
+ * Condition SQL « cet événement `o` reste à traiter » : au-delà du curseur, ou arrivé en retard derrière lui (moins de
+ * 24 heures, ni traité ni abandonné). Les arguments sont des fragments SQL fixes, jamais des données.
+ */
+const pendingFor = (consumer: string, lastId: string): string =>
+  `(o.id > ${lastId} - ${LATE_WINDOW} and (o.id > ${lastId} or (
+      o.created_at > now() - interval '24 hours'
+      and not exists (select 1 from events.processed p where p.consumer = ${consumer} and p.event_id = o.event_id)
+      and not exists (select 1 from events.failures d where d.consumer = ${consumer} and d.event_id = o.event_id and d.dead))))`;
+
 export class Dispatcher {
   private readonly db: Db;
   private readonly consumers: readonly Consumer[];
@@ -96,9 +114,50 @@ export class Dispatcher {
     }
   }
 
+  /**
+   * Un seul aller-retour par passage : dit quels consommateurs ont du travail et avance le curseur des autres jusqu'au
+   * dernier événement lu. Au repos, le distributeur ne coûte ainsi qu'une requête, quel que soit le nombre de consommateurs.
+   */
+  private async consumersWithWork(): Promise<Consumer[]> {
+    const wanted = Object.fromEntries(this.consumers.map((c) => [c.name, c.types]));
+    const res = await this.db.query<{
+      consumer: string;
+      last_id: string | null;
+      max_id: string;
+      work: boolean;
+    }>(
+      `with wanted as (
+         select w.key as consumer, array(select jsonb_array_elements_text(w.value)) as types
+           from jsonb_each($1::jsonb) w)
+       select w.consumer, c.last_id, coalesce((select max(id) from events.outbox), 0) as max_id,
+              exists (select 1 from events.outbox o
+                       where o.type = any(w.types) and ${pendingFor("w.consumer", "coalesce(c.last_id, 0)")}) as work
+         from wanted w left join events.consumer_cursor c on c.consumer = w.consumer`,
+      [JSON.stringify(wanted)],
+    );
+    const idle = res.rows.filter((r) => !r.work && Number(r.last_id ?? 0) < Number(r.max_id));
+    if (idle.length) {
+      // « seen » : si le curseur a bougé entre-temps (autre exemplaire, remise en file), on n'y touche pas.
+      await this.db.query(
+        `insert into events.consumer_cursor as cur (consumer, last_id)
+         select u.consumer, $3::bigint from unnest($1::text[], $2::bigint[]) as u(consumer, seen)
+         on conflict (consumer) do update set last_id = excluded.last_id, updated_at = now()
+          where cur.last_id = ($2::bigint[])[array_position($1::text[], cur.consumer)]`,
+        [
+          idle.map((r) => r.consumer),
+          idle.map((r) => r.last_id ?? "0"),
+          (idle[0] as { max_id: string }).max_id,
+        ],
+      );
+    }
+    const busy = new Set(res.rows.filter((r) => r.work).map((r) => r.consumer));
+    return this.consumers.filter((c) => busy.has(c.name));
+  }
+
   /** Traite au plus un événement pour un consommateur. */
   private async step(consumer: Consumer): Promise<StepResult> {
     const tx = await this.db.connect();
+    let broken = false;
     try {
       await tx.query("begin");
       // Un seul exemplaire du distributeur travaille sur un consommateur à la fois.
@@ -110,48 +169,38 @@ export class Dispatcher {
         await tx.query("rollback");
         return "blocked";
       }
-      await tx.query(
-        "insert into events.consumer_cursor (consumer, last_id) values ($1, 0) on conflict do nothing",
-        [consumer.name],
-      );
-      const cursor = await tx.query<{ last_id: string }>(
-        "select last_id from events.consumer_cursor where consumer = $1",
-        [consumer.name],
-      );
-      const lastId = cursor.rows[0]?.last_id ?? "0";
-      const next = await tx.query<OutboxRow>(
-        `select id, event_id, type, version, occurred_at, patient_id, actor, payload
-           from events.outbox where id > $1 order by id limit 1`,
-        [lastId],
+      const next = await tx.query<
+        OutboxRow & { attempts: number | null; next_attempt_at: Date | null; dead: boolean | null }
+      >(
+        `with cur as (
+           select coalesce((select last_id from events.consumer_cursor where consumer = $1), 0) as last_id)
+         select o.id, o.event_id, o.type, o.version, o.occurred_at, o.patient_id, o.actor, o.payload,
+                f.attempts, f.next_attempt_at, f.dead
+           from cur join events.outbox o on ${pendingFor("$1::text", "cur.last_id")}
+           left join events.failures f on f.consumer = $1 and f.event_id = o.event_id
+          where o.type = any($2::text[]) order by o.id limit 1`,
+        [consumer.name, consumer.types],
       );
       const row = next.rows[0];
       if (!row) {
         await tx.query("rollback");
         return "idle";
       }
+      // Le curseur ne recule jamais : un événement arrivé en retard se traite sans le ramener en arrière.
       const advance = () =>
         tx.query(
-          "update events.consumer_cursor set last_id = $2, updated_at = now() where consumer = $1",
+          `insert into events.consumer_cursor as cur (consumer, last_id) values ($1, $2)
+           on conflict (consumer) do update
+             set last_id = greatest(cur.last_id, excluded.last_id), updated_at = now()`,
           [consumer.name, row.id],
         );
 
-      if (!(consumer.types as readonly string[]).includes(row.type)) {
+      if (row.dead) {
         await advance();
         await tx.query("commit");
         return "skipped";
       }
-
-      const failure = await tx.query<{ attempts: number; dead: boolean; next_attempt_at: Date }>(
-        "select attempts, dead, next_attempt_at from events.failures where consumer = $1 and event_id = $2",
-        [consumer.name, row.event_id],
-      );
-      const failed = failure.rows[0];
-      if (failed?.dead) {
-        await advance();
-        await tx.query("commit");
-        return "skipped";
-      }
-      if (failed && failed.next_attempt_at > this.now()) {
+      if (row.next_attempt_at && row.next_attempt_at > this.now()) {
         await tx.query("rollback");
         return "blocked"; // on attend l'heure du prochain essai ; l'ordre est conservé
       }
@@ -166,16 +215,18 @@ export class Dispatcher {
           const event = toEvent(row);
           await consumer.handle(event, tx, systemContext(consumer.name, event));
         }
-        await tx.query("delete from events.failures where consumer = $1 and event_id = $2", [
-          consumer.name,
-          row.event_id,
-        ]);
+        if (row.attempts !== null) {
+          await tx.query("delete from events.failures where consumer = $1 and event_id = $2", [
+            consumer.name,
+            row.event_id,
+          ]);
+        }
         await advance();
         await tx.query("commit");
         return "processed";
       } catch (error) {
         await tx.query("rollback to savepoint handling");
-        const attempts = (failed?.attempts ?? 0) + 1;
+        const attempts = (row.attempts ?? 0) + 1;
         const dead = attempts >= this.maxAttempts;
         const message = error instanceof Error ? error.message : String(error);
         const delay = this.baseDelayMs * 2 ** (attempts - 1);
@@ -205,11 +256,11 @@ export class Dispatcher {
       try {
         await tx.query("rollback");
       } catch {
-        // connexion perdue
+        broken = true; // connexion perdue : elle ne retourne pas dans le pool
       }
       throw error;
     } finally {
-      tx.release();
+      tx.release(broken);
     }
   }
 
@@ -223,9 +274,10 @@ export class Dispatcher {
     }
   }
 
-  /** Un passage : chaque consommateur avance de son côté, en parallèle. */
+  /** Un passage : chaque consommateur qui a du travail avance de son côté, en parallèle. */
   async runOnce(): Promise<number> {
-    const counts = await Promise.all(this.consumers.map((c) => this.runConsumer(c)));
+    const busy = await this.consumersWithWork();
+    const counts = await Promise.all(busy.map((c) => this.runConsumer(c)));
     return counts.reduce((a, b) => a + b, 0);
   }
 
@@ -282,17 +334,19 @@ export async function listDeadLetters(db: Db): Promise<DeadLetterInfo[]> {
 
 /** Remet un événement abandonné en file pour un nouvel essai, après correction de la cause. */
 export async function retryDeadLetter(db: Db, consumer: string, eventId: string): Promise<boolean> {
-  const res = await db.query(
-    `update events.failures set dead = false, attempts = 0, next_attempt_at = now(), updated_at = now()
-      where consumer = $1 and event_id = $2 and dead`,
-    [consumer, eventId],
-  );
-  if (!res.rowCount) return false;
-  // Le curseur avait dépassé l'événement : on le ramène juste avant pour qu'il soit relu.
-  await db.query(
-    `update events.consumer_cursor set last_id = least(last_id, (select id - 1 from events.outbox where event_id = $2))
-      where consumer = $1`,
-    [consumer, eventId],
-  );
-  return true;
+  return withTransaction(db, async (tx) => {
+    const res = await tx.query(
+      `update events.failures set dead = false, attempts = 0, next_attempt_at = now(), updated_at = now()
+        where consumer = $1 and event_id = $2 and dead`,
+      [consumer, eventId],
+    );
+    if (!res.rowCount) return false;
+    // Le curseur avait dépassé l'événement : on le ramène juste avant pour qu'il soit relu.
+    await tx.query(
+      `update events.consumer_cursor set last_id = least(last_id, (select id - 1 from events.outbox where event_id = $2))
+        where consumer = $1`,
+      [consumer, eventId],
+    );
+    return true;
+  });
 }

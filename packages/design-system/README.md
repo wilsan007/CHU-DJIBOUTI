@@ -1,3 +1,4 @@
 # Design system
 
-Composants communs, phase 3 (étapes 7.2 à 7.5).
+`tokens.css` : couleurs, polices, espacements et thèmes clair et sombre du portail. Règles d'usage :
+[docs/ux/design-system.md](../../docs/ux/design-system.md). Les composants React sont dans `apps/portal/src/ui.tsx`.

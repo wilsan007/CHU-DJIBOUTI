@@ -1,7 +1,7 @@
 import { writeAudit, type RequestContext } from "../../audit/audit.ts";
 import { parseCsv } from "../../common/csv.ts";
 import { nextNumber } from "../../common/numbering.ts";
-import { localDate } from "../../common/time.ts";
+import { isCalendarDate, localDate } from "../../common/time.ts";
 import { withTransaction, type Db, type Tx } from "../../db.ts";
 import { DomainError, notFound } from "../../errors.ts";
 import { appendEvent } from "../../events/outbox.ts";
@@ -440,26 +440,21 @@ export async function receiveStock(db: Db, ctx: RequestContext, input: ReceiptIn
 /* ------------------------------------------------------------------ alertes (F6-3) */
 
 export async function alerts(db: Db) {
-  const th = await db.query<{
+  const below = await db.query<{
     item_code: string;
     minimum: number;
+    total: number;
     label_fr: string;
     label_ar: string | null;
   }>(
-    `select t.item_code, t.minimum, i.label_fr, i.label_ar from stock.thresholds t join stock.items i on i.code = t.item_code order by t.item_code`,
+    `select t.item_code, t.minimum, i.label_fr, i.label_ar, u.total
+       from stock.thresholds t join stock.items i on i.code = t.item_code
+      cross join lateral (
+        select coalesce(sum(s.quantity), 0)::int as total from stock.stock_levels s join stock.lots l on l.id = s.lot_id
+         where l.item_code = t.item_code and l.expires_on >= $1::date) u
+      where u.total < t.minimum order by t.item_code`,
+    [today()],
   );
-  const below = [];
-  for (const t of th.rows) {
-    const total = await usableTotal(db, t.item_code);
-    if (total < t.minimum)
-      below.push({
-        itemCode: t.item_code,
-        labelFr: t.label_fr,
-        labelAr: t.label_ar,
-        total,
-        minimum: t.minimum,
-      });
-  }
   const limit = addDays(today(), EXPIRY_WARNING_DAYS);
   const exp = await db.query<{
     lot_id: string;
@@ -475,7 +470,13 @@ export async function alerts(db: Db) {
     [limit],
   );
   return {
-    belowThreshold: below,
+    belowThreshold: below.rows.map((t) => ({
+      itemCode: t.item_code,
+      labelFr: t.label_fr,
+      labelAr: t.label_ar,
+      total: t.total,
+      minimum: t.minimum,
+    })),
     expiry: exp.rows.map((r) => ({
       lotId: r.lot_id,
       itemCode: r.item_code,
@@ -719,8 +720,7 @@ export async function importItems(db: Db, ctx: RequestContext, csv: string): Pro
       if (!kind) errors.push("famille : consommable, reactif ou fourniture");
       if (!unit) errors.push("unité manquante (ex. seringue, flacon, boîte)");
       if (!responsible) errors.push("responsable manquant");
-      if (!updatedOn || !/^\d{4}-\d{2}-\d{2}$/.test(updatedOn))
-        errors.push("date de mise à jour invalide");
+      if (!updatedOn || !isCalendarDate(updatedOn)) errors.push("date de mise à jour invalide");
       if (code) {
         const existing = await tx.query<{ kind: string }>(
           "select kind from stock.items where code = $1",

@@ -1,5 +1,6 @@
 import { writeAudit, type RequestContext } from "../../audit/audit.ts";
 import { can, canServeDepartment } from "../../auth/permissions.ts";
+import { groupBy } from "../../common/group.ts";
 import { nextNumber } from "../../common/numbering.ts";
 import { withTransaction, type Db, type Tx } from "../../db.ts";
 import { DomainError, notFound } from "../../errors.ts";
@@ -169,8 +170,14 @@ const actorOf = (ctx: RequestContext): Actor => ({
   role: ctx.user.roles[0] ?? null,
 });
 
-async function itemsOf(tx: Tx | Db, orderId: string): Promise<OrderItem[]> {
+/** Prestations de plusieurs demandes en une seule requête. */
+async function itemsByOrder(
+  tx: Tx | Db,
+  orderIds: readonly string[],
+): Promise<Map<string, OrderItem[]>> {
+  if (orderIds.length === 0) return new Map();
   const res = await tx.query<{
+    order_id: string;
     act_code: string;
     label_fr: string;
     label_ar: string;
@@ -178,19 +185,28 @@ async function itemsOf(tx: Tx | Db, orderId: string): Promise<OrderItem[]> {
     unit_price: number;
     department_code: string;
   }>(
-    `select act_code, label_fr, label_ar, quantity, unit_price, department_code
-       from orders.service_order_items where order_id = $1 order by id`,
-    [orderId],
+    `select order_id, act_code, label_fr, label_ar, quantity, unit_price, department_code
+       from orders.service_order_items where order_id = any($1::uuid[]) order by id`,
+    [[...new Set(orderIds)]],
   );
-  return res.rows.map((r) => ({
-    actCode: r.act_code,
-    labelFr: r.label_fr,
-    labelAr: r.label_ar,
-    quantity: r.quantity,
-    unitPrice: r.unit_price,
-    departmentCode: r.department_code,
-  }));
+  const grouped = groupBy(res.rows, (r) => r.order_id);
+  return new Map(
+    [...grouped].map(([orderId, rows]) => [
+      orderId,
+      rows.map((r) => ({
+        actCode: r.act_code,
+        labelFr: r.label_fr,
+        labelAr: r.label_ar,
+        quantity: r.quantity,
+        unitPrice: r.unit_price,
+        departmentCode: r.department_code,
+      })),
+    ]),
+  );
 }
+
+const itemsOf = async (tx: Tx | Db, orderId: string): Promise<OrderItem[]> =>
+  (await itemsByOrder(tx, [orderId])).get(orderId) ?? [];
 
 /* ------------------------------------------------------------------ demande du médecin */
 
@@ -552,17 +568,19 @@ export async function getVoucher(db: Db, ctx: RequestContext, orderId: string) {
 /* ------------------------------------------------------------------ travail des services */
 
 async function lockTicket(tx: Tx, id: string): Promise<{ ticket: TicketRow; order: OrderRow }> {
+  // La demande d'abord, le ticket ensuite : même ordre que l'annulation par avoir, sinon les deux s'interbloquent.
+  const o = await tx.query<OrderRow>(
+    `select ${ORDER_COLUMNS} from orders.service_orders
+      where id = (select order_id from orders.department_tickets where id = $1) for update`,
+    [id],
+  );
+  const order = o.rows[0];
+  if (!order) throw notFound("Ticket");
   const t = await tx.query<TicketRow>(
     `select ${TICKET_COLUMNS} from orders.department_tickets where id = $1 for update`,
     [id],
   );
-  const ticket = t.rows[0];
-  if (!ticket) throw notFound("Ticket");
-  const o = await tx.query<OrderRow>(
-    `select ${ORDER_COLUMNS} from orders.service_orders where id = $1 for update`,
-    [ticket.order_id],
-  );
-  return { ticket, order: o.rows[0] as OrderRow };
+  return { ticket: t.rows[0] as TicketRow, order };
 }
 
 function requireDepartmentAccess(ctx: RequestContext, department: string): void {
@@ -570,6 +588,9 @@ function requireDepartmentAccess(ctx: RequestContext, department: string): void 
     throw new DomainError("wrong_department", "Ce ticket concerne un autre service.", 403);
   }
 }
+
+/** Tickets terminés ou annulés gardés dans la liste de travail d'un service ; ceux à faire y sont tous. */
+const FINISHED_TICKETS_SHOWN = 200;
 
 /** Tickets reçus par un service : seuls ceux libérés par la caisse existent. */
 export async function listTickets(
@@ -586,26 +607,27 @@ export async function listTickets(
       .join(", ")}, o.number as order_number, o.patient_id
        from orders.department_tickets t join orders.service_orders o on o.id = t.order_id
       where t.department_code = $1 and ($2::text is null or t.status = $2)
+        and (t.status in ('sent', 'in_progress') or t.id in (
+          select f.id from orders.department_tickets f
+           where f.department_code = $1 and f.status in ('completed', 'cancelled') and ($2::text is null or f.status = $2)
+           order by f.released_at desc limit ${FINISHED_TICKETS_SHOWN}))
       order by t.released_at, t.code`,
     [filter.department, filter.status ?? null],
+  );
+  const items = await itemsByOrder(
+    db,
+    res.rows.map((r) => r.order_id),
   );
   const people = await patientSummaries(
     db,
     res.rows.map((r) => r.patient_id),
   );
-  const out = [];
-  for (const r of res.rows) {
-    const items = (await itemsOf(db, r.order_id)).filter(
-      (i) => i.departmentCode === r.department_code,
-    );
-    out.push({
-      ...toTicket(r),
-      orderNumber: r.order_number,
-      patient: people.get(r.patient_id) ?? null,
-      items,
-    });
-  }
-  return out;
+  return res.rows.map((r) => ({
+    ...toTicket(r),
+    orderNumber: r.order_number,
+    patient: people.get(r.patient_id) ?? null,
+    items: (items.get(r.order_id) ?? []).filter((i) => i.departmentCode === r.department_code),
+  }));
 }
 
 /** Le service active la prestation : possible seulement avec un ticket libéré par la caisse. */
@@ -663,7 +685,40 @@ export async function completeTicket(
   ctx: RequestContext,
   ticketId: string,
 ): Promise<Ticket> {
-  return withTransaction(db, (tx) => completeTicketIn(tx, ctx, ticketId));
+  return withTransaction(db, async (tx) => {
+    const { ticket } = await lockTicket(tx, ticketId);
+    requireDepartmentAccess(ctx, ticket.department_code);
+    if (ticket.status === "in_progress") await refuseWithoutResult(tx, ticketId);
+    return completeTicketIn(tx, ctx, ticketId);
+  });
+}
+
+/**
+ * Un ticket de laboratoire ou d'imagerie se termine tout seul, à la validation biologique ou au compte rendu. Le terminer à
+ * la main ferait croire au médecin que le résultat existe. Seul cas admis : un acte de laboratoire sans analyse au
+ * catalogue, qui ne peut pas recevoir de résultat (son ticket resterait sinon ouvert pour toujours).
+ */
+async function refuseWithoutResult(tx: Tx, ticketId: string): Promise<void> {
+  const res = await tx.query<{ lab: boolean; imaging: boolean }>(
+    `select exists (
+              select 1 from lab.requests q join lab.request_tests rt on rt.request_id = q.id
+                left join lab.results r on r.request_test_id = rt.id and r.status = 'validated'
+               where q.ticket_id = $1 and rt.test_code is not null and r.id is null) as lab,
+            exists (select 1 from imaging.requests where ticket_id = $1 and status <> 'reported') as imaging`,
+    [ticketId],
+  );
+  if (res.rows[0]?.lab)
+    throw new DomainError(
+      "result_missing",
+      "Des analyses n'ont pas encore de résultat validé. Le ticket se terminera tout seul à la validation biologique.",
+      409,
+    );
+  if (res.rows[0]?.imaging)
+    throw new DomainError(
+      "result_missing",
+      "Un examen n'a pas encore de compte rendu. Le ticket se terminera tout seul quand il sera rédigé.",
+      409,
+    );
 }
 
 export async function completeTicketIn(

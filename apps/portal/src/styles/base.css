@@ -1,0 +1,309 @@
+/* Éléments HTML nus : typographie, champs, boutons, focus. */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+html {
+  background: var(--bg);
+  scroll-padding-top: calc(var(--bar) + 12px);
+}
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font: var(--t-md) / 1.5 var(--font);
+  -webkit-text-size-adjust: 100%;
+}
+:root:lang(ar) body {
+  line-height: 1.7;
+}
+h1,
+h2,
+h3,
+h4 {
+  font-family: var(--font-display);
+  line-height: 1.25;
+  margin: 0;
+  text-wrap: balance;
+}
+h1 {
+  font-size: var(--t-xl);
+  font-weight: 700;
+}
+h2 {
+  font-size: var(--t-lg);
+  font-weight: 700;
+}
+h3 {
+  font-size: var(--t-md);
+  font-weight: 700;
+}
+h4 {
+  font-size: var(--t-sm);
+  font-weight: 700;
+}
+p {
+  margin: 0;
+}
+small {
+  font-size: var(--t-xs);
+}
+strong,
+b {
+  font-weight: 650;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+  max-width: 100%;
+  min-width: 0;
+  border-radius: var(--r2);
+  transition:
+    transform var(--fast),
+    border-color var(--fast);
+}
+button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--s2);
+  min-height: var(--tap);
+  padding: 6px 16px;
+  border: 1px solid var(--line-strong);
+  background: var(--card);
+  color: var(--ink);
+  font-weight: 600;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+button:not(:disabled):hover {
+  border-color: var(--brand);
+  background: var(--brand-soft);
+}
+button:not(:disabled):active {
+  transform: translateY(1px);
+}
+button.primary {
+  background: var(--brand);
+  border-color: var(--brand);
+  color: var(--brand-ink);
+}
+button.primary:not(:disabled):hover {
+  background: var(--brand-hover);
+  border-color: var(--brand-hover);
+}
+button.danger {
+  background: var(--crit-fill);
+  border-color: var(--crit-fill);
+  color: #fff;
+}
+button.danger:not(:disabled):hover {
+  background: #96220f;
+  border-color: #96220f;
+}
+button.ghost {
+  border-color: transparent;
+  background: transparent;
+  color: var(--brand);
+  padding-inline: 10px;
+}
+button.ghost:not(:disabled):hover {
+  background: var(--brand-soft);
+}
+/* Inactif : encore lisible, sans relief. La raison s'affiche dessous (.why). */
+button:disabled {
+  cursor: not-allowed;
+  background: var(--sunken);
+  border: 1px dashed var(--line-strong);
+  color: var(--muted);
+}
+.icon-btn {
+  width: var(--tap);
+  padding: 0;
+  border-color: transparent;
+  background: transparent;
+  flex: none;
+}
+
+input,
+select,
+textarea {
+  border: 1px solid var(--line-strong);
+  background: var(--card);
+  color: var(--ink);
+  font-size: 1rem;
+}
+input,
+select {
+  min-height: var(--tap);
+  padding: 6px 12px;
+}
+textarea {
+  width: 100%;
+  padding: 10px 12px;
+  resize: vertical;
+  line-height: 1.5;
+}
+input::placeholder,
+textarea::placeholder {
+  color: var(--muted);
+  opacity: 1;
+}
+input:hover:not(:disabled),
+select:hover:not(:disabled),
+textarea:hover:not(:disabled) {
+  border-color: var(--brand);
+}
+input:disabled,
+select:disabled,
+textarea:disabled {
+  background: var(--sunken);
+  border-color: var(--line);
+  color: var(--ink);
+  opacity: 1;
+}
+[aria-invalid="true"] {
+  border-color: var(--crit-line);
+  box-shadow: 0 0 0 1px var(--crit-line);
+}
+input[type="checkbox"],
+input[type="radio"] {
+  width: 22px;
+  height: 22px;
+  min-height: 22px;
+  accent-color: var(--brand);
+  flex: none;
+  margin: 0;
+}
+input[type="file"] {
+  padding: 5px;
+}
+input[type="file"]::file-selector-button {
+  font: inherit;
+  font-weight: 600;
+  min-height: 32px;
+  margin-inline-end: 12px;
+  border: 0;
+  border-radius: var(--r1);
+  background: var(--brand-soft);
+  color: var(--brand);
+  cursor: pointer;
+}
+label {
+  display: grid;
+  gap: 6px;
+  align-content: start;
+  font-size: var(--t-sm);
+  font-weight: 600;
+  color: var(--muted);
+}
+label > input:not([type="checkbox"], [type="radio"]),
+label > select,
+label > textarea {
+  width: 100%;
+  font-weight: 400;
+}
+
+:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+main:focus {
+  outline: none;
+}
+
+details > summary {
+  list-style: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: fit-content;
+  min-height: var(--tap);
+  padding: 6px 4px;
+  border-radius: var(--r2);
+  font-weight: 600;
+  color: var(--brand);
+  cursor: pointer;
+}
+details > summary::-webkit-details-marker {
+  display: none;
+}
+details > summary::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-block-end: 2px solid currentcolor;
+  border-inline-end: 2px solid currentcolor;
+  transform: rotate(-45deg);
+  transition: transform var(--fast);
+}
+:dir(rtl) details > summary::before,
+:dir(rtl) > summary::before {
+  transform: rotate(45deg);
+}
+details[open] > summary::before,
+:dir(rtl) details[open] > summary::before {
+  transform: rotate(45deg) translate(-2px, -2px);
+}
+details > summary:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+/* En-têtes de fichier CSV sans espace : reviennent à la ligne au lieu d'élargir la page sur téléphone. */
+details label {
+  overflow-wrap: anywhere;
+}
+
+kbd {
+  display: inline-block;
+  min-width: 24px;
+  padding: 1px 7px;
+  border: 1px solid var(--line-strong);
+  border-block-end-width: 2px;
+  border-radius: var(--r1);
+  font: 600 var(--t-xs) / 1.5 var(--font);
+  color: var(--muted);
+  text-align: center;
+  white-space: nowrap;
+}
+.icon {
+  flex: none;
+}
+/* Flèches et sens de lecture : elles se retournent en arabe. */
+:dir(rtl) .icon-back,
+:dir(rtl) .icon-forward,
+:dir(rtl) .icon-logout,
+:dir(rtl) .icon-panel {
+  transform: scaleX(-1);
+}
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+/* Identifiants (dossier, facture, échantillon) : toujours de gauche à droite et alignés. */
+.code {
+  font-family: var(--font-code);
+  font-size: 0.92em;
+  font-weight: 500;
+  unicode-bidi: isolate;
+  overflow-wrap: anywhere;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+}

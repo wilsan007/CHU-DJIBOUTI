@@ -2,7 +2,6 @@ import { writeAudit, type RequestContext } from "../../audit/audit.ts";
 import { localDate } from "../../common/time.ts";
 import { withTransaction, type Db, type Tx } from "../../db.ts";
 import { DomainError, notFound } from "../../errors.ts";
-import { admissionSettled } from "../billing/service.ts";
 import { patientSummaries, relatedPatientIds, type PatientSummary } from "../identity/interface.ts";
 import { todaysAppointment } from "./service.ts";
 
@@ -100,18 +99,31 @@ export async function enqueueArrival(
   return toEntry(res.rows[0] as Row, now);
 }
 
+/**
+ * File du jour, plus les patients arrivés la veille depuis moins de 12 heures : aux urgences, ouvertes la nuit, un patient
+ * arrivé à 23 h 50 ne doit pas disparaître de la liste à minuit.
+ */
+const CARRY_OVER_HOURS = 12;
+const inQueueNow = (day: string, now: string): string =>
+  `(queue_date = ${day}::date or (queue_date = ${day}::date - 1 and arrived_at > ${now}::timestamptz - interval '${CARRY_OVER_HOURS} hours'))`;
+
 export async function listQueue(
   db: Db,
   department: string,
   now: Date = new Date(),
 ): Promise<QueueEntry[]> {
-  const res = await db.query<Row>(
-    `select ${COLUMNS} from appointments.queue_entries
-      where department_code = $1 and queue_date = $2 and status in ('waiting', 'called', 'in_consultation')
+  // Payé à la caisse ? (les urgences ne sont jamais bloquées par le paiement ; même règle que admissionSettled)
+  const res = await db.query<Row & { settled: boolean }>(
+    `select ${COLUMNS},
+            (department_code = 'URG' or encounter_id is null or exists (
+              select 1 from billing.invoices i where i.encounter_id = queue_entries.encounter_id
+                 and i.kind = 'invoice' and i.order_id is null and i.status = 'paid')) as settled
+       from appointments.queue_entries
+      where department_code = $1 and ${inQueueNow("$2", "$3")} and status in ('waiting', 'called', 'in_consultation')
       order by (status = 'waiting') desc, priority, arrived_at, number`,
-    [department, localDate(now)],
+    [department, localDate(now), now],
   );
-  const entries = res.rows.map((r) => toEntry(r, now));
+  const entries = res.rows.map((r) => ({ ...toEntry(r, now), settled: r.settled }) as QueueEntry);
   const people = await patientSummaries(
     db,
     entries.map((e) => e.patientId),
@@ -119,9 +131,6 @@ export async function listQueue(
   for (const e of entries) {
     const p = people.get(e.patientId);
     if (p) e.patient = p;
-    // Payé à la caisse ? (les urgences ne sont jamais bloquées par le paiement)
-    e.settled =
-      e.departmentCode === "URG" || !e.encounterId || (await admissionSettled(db, e.encounterId));
   }
   return entries;
 }
@@ -130,18 +139,26 @@ export async function listQueue(
 export async function displayBoard(db: Db, department: string, now: Date = new Date()) {
   const res = await db.query<{ ticket: string; status: string }>(
     `select ticket, status from appointments.queue_entries
-      where department_code = $1 and queue_date = $2 and status in ('called', 'in_consultation')
+      where department_code = $1 and ${inQueueNow("$2", "$3")} and status in ('called', 'in_consultation')
       order by called_at desc nulls last limit 10`,
-    [department, localDate(now)],
+    [department, localDate(now), now],
   );
   const next = await db.query<{ ticket: string }>(
     `select ticket from appointments.queue_entries
-      where department_code = $1 and queue_date = $2 and status = 'waiting'
+      where department_code = $1 and ${inQueueNow("$2", "$3")} and status = 'waiting'
       order by priority, arrived_at limit 5`,
-    [department, localDate(now)],
+    [department, localDate(now), now],
   );
   return { called: res.rows.map((r) => r.ticket), next: next.rows.map((r) => r.ticket) };
 }
+
+const STATUS_LABEL: Record<QueueEntry["status"], string> = {
+  waiting: "en attente",
+  called: "appelé",
+  in_consultation: "en consultation",
+  done: "sorti",
+  left: "parti",
+};
 
 const TRANSITIONS: Record<string, { from: QueueEntry["status"][]; to: QueueEntry["status"] }> = {
   call: { from: ["waiting"], to: "called" },
@@ -168,7 +185,7 @@ export async function moveQueueEntry(
     if (!rule.from.includes(row.status)) {
       throw new DomainError(
         "invalid_transition",
-        `Action impossible : le patient est « ${row.status} ».`,
+        `Action impossible : le patient est « ${STATUS_LABEL[row.status]} ».`,
         409,
       );
     }

@@ -1,7 +1,19 @@
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useCallback, useState, type ReactNode } from "react";
 import { api, type Me } from "../api.ts";
 import { label, t } from "../i18n.ts";
-import { ErrorBox, Notice, Btn } from "../ui.tsx";
+import { Icon } from "../icons.tsx";
+import {
+  Btn,
+  Empty,
+  ErrorBox,
+  Lane,
+  Notice,
+  PageHead,
+  SearchBox,
+  Skeleton,
+  useDraft,
+  useLive,
+} from "../ui.tsx";
 
 interface Patient {
   name: string;
@@ -52,75 +64,82 @@ const FLAG_CLASS: Record<string, string> = {
 };
 
 export function Lab({ me }: { me: Me }): ReactNode {
-  const [requests, setRequests] = useState<LabRequest[]>([]);
-  const [specimens, setSpecimens] = useState<Specimen[]>([]);
-  const [error, setError] = useState<unknown>(null);
+  const [filter, setFilter] = useState("");
   const [notice, setNotice] = useState("");
-
-  const load = useCallback(async () => {
-    try {
+  const live = useLive(
+    useCallback(async () => {
       const [r, s] = await Promise.all([
         api<{ requests: LabRequest[] }>("/api/lab/requests"),
         api<{ specimens: Specimen[] }>("/api/lab/specimens"),
       ]);
-      setRequests(r.requests);
-      setSpecimens(s.specimens);
-    } catch (e) {
-      setError(e);
-    }
-  }, []);
-  useEffect(() => {
-    void load();
-    const timer = setInterval(() => void load(), 5000);
-    return () => clearInterval(timer);
-  }, [load]);
+      return { requests: r.requests, specimens: s.specimens };
+    }, []),
+    5000,
+  );
+  const done = (message?: string): void => {
+    if (message) setNotice(message);
+    void live.reload();
+  };
+  const needle = filter.trim().toLowerCase();
+  const found = (...parts: (string | undefined)[]): boolean =>
+    parts.join(" ").toLowerCase().includes(needle);
 
-  const toCollect = requests.filter(
+  const toCollect = (live.data?.requests ?? []).filter(
     (r) =>
       r.status !== "completed" &&
       r.status !== "cancelled" &&
-      r.tests.some((x) => x.specimenId === null),
+      r.tests.some((x) => x.specimenId === null) &&
+      found(r.number, r.patient?.name, r.patient?.identifier),
   );
+  const specimens = (live.data?.specimens ?? []).filter((s) =>
+    found(s.number, s.requestNumber, s.patient?.name, s.patient?.identifier),
+  );
+  const toReceive = specimens.filter((s) => s.status === "collected");
   // Liste de travail : les échantillons dont tous les résultats sont validés sortent de la liste.
-  const active = specimens.filter(
-    (s) =>
-      s.status === "collected" ||
-      (s.status === "received" && s.tests.some((x) => x.resultStatus !== "validated")),
+  const toAnalyse = specimens.filter(
+    (s) => s.status === "received" && s.tests.some((x) => x.resultStatus !== "validated"),
+  );
+  const none = (text: string): ReactNode => (
+    <Empty icon="lab">{needle ? t("common.noMatch", { q: filter.trim() }) : text}</Empty>
   );
 
   return (
     <section>
-      <h1>{t("lab.title")}</h1>
-      <ErrorBox error={error} />
-      <Notice>{notice}</Notice>
-      <h2>{t("lab.toCollect")}</h2>
-      {toCollect.length === 0 && <p className="muted empty">{t("lab.emptyCollect")}</p>}
-      <div className="grid">
-        {toCollect.map((r) => (
-          <CollectCard
-            key={r.id}
-            request={r}
-            onDone={(m) => {
-              setNotice(m);
-              void load();
-            }}
-          />
-        ))}
-      </div>
-      <h2>{t("lab.specimens")}</h2>
-      {active.length === 0 && <p className="muted empty">{t("lab.emptySpecimens")}</p>}
-      <div className="grid">
-        {active.map((s) => (
-          <SpecimenCard
-            key={s.id}
-            specimen={s}
-            me={me}
-            onDone={(m) => {
-              if (m) setNotice(m);
-              void load();
-            }}
-          />
-        ))}
+      <PageHead title={t("lab.title")}>
+        <SearchBox
+          type="search"
+          aria-label={t("lab.filter")}
+          value={filter}
+          onChange={(e) => setFilter(e.target.value)}
+        />
+      </PageHead>
+      <div className="stack">
+        <ErrorBox error={live.error} />
+        <Notice>{notice}</Notice>
+        {!live.data && !live.error && <Skeleton />}
+        {live.data && (
+          <div className="lanes">
+            <Lane title={t("lab.toCollect")} count={toCollect.length}>
+              {toCollect.length === 0 && none(t("lab.emptyCollect"))}
+              {toCollect.length > 0 && <p className="muted">{t("lab.scanPatient.hint")}</p>}
+              {toCollect.map((r) => (
+                <CollectCard key={r.id} request={r} onDone={done} />
+              ))}
+            </Lane>
+            <Lane title={t("lab.lane.receive")} count={toReceive.length}>
+              {toReceive.length === 0 && none(t("lab.lane.receiveEmpty"))}
+              {toReceive.map((s) => (
+                <SpecimenCard key={s.id} specimen={s} me={me} onDone={done} />
+              ))}
+            </Lane>
+            <Lane title={t("lab.lane.results")} count={toAnalyse.length}>
+              {toAnalyse.length === 0 && none(t("lab.emptySpecimens"))}
+              {toAnalyse.map((s) => (
+                <SpecimenCard key={s.id} specimen={s} me={me} onDone={done} />
+              ))}
+            </Lane>
+          </div>
+        )}
       </div>
     </section>
   );
@@ -164,18 +183,18 @@ function CollectCard({
 
   return (
     <article className="card" data-request={request.number}>
-      <h3>{t("lab.request", { number: request.number })}</h3>
-      <p>
-        <strong>{request.patient?.name}</strong>{" "}
-        <span className="muted">{request.patient?.identifier}</span>
-      </p>
-      <ul className="plain">
+      <div className="card-head">
+        <h3>{request.patient?.name}</h3>
+        <span className="muted code">{request.patient?.identifier}</span>
+      </div>
+      <p className="muted">{t("lab.request", { number: request.number })}</p>
+      <ul className="chips">
         {waiting.map((x) => (
-          <li key={x.id}>
+          <li key={x.id} className="chip">
             {x.testCode ? (
               (x.labelFr ?? x.testCode)
             ) : (
-              <span className="error">{t("lab.notConfigured")}</span>
+              <span className="warn">{t("lab.notConfigured")}</span>
             )}
           </li>
         ))}
@@ -201,7 +220,6 @@ function CollectCard({
               autoComplete="off"
             />
           </label>
-          <p className="muted">{t("lab.scanPatient.hint")}</p>
           <ErrorBox error={error} />
           <Btn
             className="primary"
@@ -216,6 +234,20 @@ function CollectCard({
   );
 }
 
+/** Où en est l'échantillon, de la réception à la validation par le biologiste. */
+function Steps({ now }: { now: 1 | 2 | 3 | 4 }): ReactNode {
+  return (
+    <p className="steps">
+      <span aria-hidden="true">
+        {[1, 2, 3, 4].map((n) => (
+          <i key={n} className={n < now ? "past" : n === now ? "now" : undefined} />
+        ))}
+      </span>
+      <small>{t("lab.step", { n: now, what: t(`lab.step.${now}`) })}</small>
+    </p>
+  );
+}
+
 function SpecimenCard({
   specimen,
   me,
@@ -227,7 +259,10 @@ function SpecimenCard({
 }): ReactNode {
   const [scan, setScan] = useState("");
   const [reason, setReason] = useState("");
-  const [values, setValues] = useState<Record<string, string>>({});
+  const [draft, setDraft] = useDraft<Record<string, string>>(`lab:${specimen.id}`);
+  const values = draft ?? {};
+  const setValues = (next: Record<string, string>): void =>
+    setDraft(Object.values(next).some(Boolean) ? next : null);
   const [error, setError] = useState<unknown>(null);
   const can = (p: string): boolean => me.permissions.includes(p);
 
@@ -247,18 +282,25 @@ function SpecimenCard({
 
   return (
     <article className="card" data-specimen={specimen.number}>
-      <h3>
-        {specimen.number} <span className="badge">{t(`lab.status.${specimen.status}`)}</span>
-      </h3>
-      <p>
-        <strong>{specimen.patient?.name}</strong>{" "}
-        <span className="muted">
-          {specimen.patient?.identifier} · {specimen.specimenType} · {specimen.requestNumber}
-        </span>
-      </p>
-      <button className="ghost" onClick={() => void openLabel(specimen.id)}>
-        {t("lab.label")}
-      </button>
+      <div className="card-head">
+        <h3>{specimen.patient?.name}</h3>
+        <span className="badge">{t(`lab.status.${specimen.status}`)}</span>
+        <span className="muted code">{specimen.patient?.identifier}</span>
+      </div>
+      <div className="item">
+        <p className="grow">
+          <strong className="code">{specimen.number}</strong>
+          <br />
+          <span className="muted">
+            {specimen.specimenType} · {specimen.requestNumber}
+          </span>
+        </p>
+        <button className="ghost" onClick={() => void openLabel(specimen.id).catch(setError)}>
+          <Icon name="print" size={18} />
+          {t("lab.label")}
+        </button>
+      </div>
+      <Steps now={specimen.status === "collected" ? 1 : toBio ? 4 : toTech ? 3 : 2} />
 
       {specimen.status === "collected" && (
         <div className="form">
@@ -282,11 +324,13 @@ function SpecimenCard({
           >
             {t("lab.receive")}
           </Btn>
+          <hr />
           <label>
             {t("lab.rejectReason")}
             <input value={reason} onChange={(e) => setReason(e.target.value)} />
           </label>
           <Btn
+            className="quiet-danger"
             why={reason.trim().length < 5 ? t("why.reason", { n: 5 }) : null}
             onClick={() =>
               void run(
@@ -312,12 +356,13 @@ function SpecimenCard({
               <div key={x.testCode} className="result" data-test={x.testCode}>
                 <strong>{label(x.labelFr, x.labelAr)}</strong>
                 {x.value !== null && (
-                  <span>
-                    {" "}
-                    <b>{x.value}</b> {x.unit}{" "}
+                  <span className="item">
+                    <span>
+                      <b className="reading">{x.value}</b> <span className="muted">{x.unit}</span>
+                    </span>
                     <span className={FLAG_CLASS[x.flag ?? "none"]}>
                       {t(`lab.flag.${x.flag ?? "none"}`)}
-                    </span>{" "}
+                    </span>
                     <span className="muted">
                       {x.resultStatus ? t(`lab.resultStatus.${x.resultStatus}`) : ""}
                     </span>
@@ -327,7 +372,8 @@ function SpecimenCard({
                   <div className="inline">
                     <input
                       aria-label={`${t("lab.result")} ${x.testCode}`}
-                      inputMode="decimal"
+                      inputMode={x.valueKind === "text" ? "text" : "decimal"}
+                      placeholder={x.unit ?? undefined}
                       value={values[x.testCode] ?? ""}
                       onChange={(e) => setValues({ ...values, [x.testCode]: e.target.value })}
                     />

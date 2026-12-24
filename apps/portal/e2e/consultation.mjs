@@ -5,6 +5,7 @@ import {
   api,
   cardPayload,
   chromium,
+  confirmed,
   clearCriticalNotifications,
   importCatalogs,
   login,
@@ -310,7 +311,11 @@ try {
   );
 
   // Clôture : impossible sans diagnostic (déjà posé ici), puis plus aucune modification.
-  await panel.locator("button:has-text('Clôturer la consultation')").click();
+  await confirmed(
+    doc,
+    () => panel.locator("button:has-text('Clôturer la consultation')").click(),
+    /ne se modifiera plus/,
+  );
   await doc.locator("[role=status]:has-text('clôturée')").waitFor();
   await panel.locator("label:has-text('Motif de consultation') textarea[disabled]").waitFor();
   assert.equal(await panel.locator("[data-prescription]").count(), 0);

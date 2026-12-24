@@ -284,7 +284,7 @@ export async function setStatus(
     let removedShifts = 0;
     if (input.status === "suspended" || leaving) {
       const rm = await tx.query(
-        "delete from staff.shifts where member_id = $1 and starts_at > now() and starts_at >= $2::date",
+        "delete from staff.shifts where member_id = $1 and starts_at > now() and starts_at >= ($2::date::timestamp - interval '3 hours') at time zone 'UTC'",
         [id, input.effectiveOn],
       );
       removedShifts = rm.rowCount ?? 0;
@@ -662,7 +662,8 @@ async function memberOfUser(tx: Tx | Db, userId: string): Promise<MemberRow> {
 
 export async function requestLeave(db: Db, ctx: RequestContext, input: LeaveInput) {
   return withTransaction(db, async (tx) => {
-    const m = await memberOfUser(tx, ctx.user.id);
+    // Verrou sur la fiche : deux demandes envoyées en même temps ne peuvent pas se chevaucher.
+    const m = await lockMember(tx, (await memberOfUser(tx, ctx.user.id)).id);
     if (m.status === "left" || m.status === "suspended")
       throw new DomainError(
         "member_not_active",
@@ -762,6 +763,8 @@ export async function decideLeave(
         403,
       );
     if (input.approve) {
+      // Même verrou que la création d'une garde : pas de garde ajoutée pendant l'approbation.
+      await lockMember(tx, l.member_id);
       // Des gardes sur la période doivent être retirées ou réaffectées d'abord : le congé ne laisse pas de service sans personne.
       const shifts = await tx.query<{ id: string; department_code: string; starts_at: Date }>(
         `select id, department_code, starts_at from staff.shifts where member_id = $1
@@ -841,23 +844,30 @@ export async function myRecord(db: Db, ctx: RequestContext) {
 /* ------------------------------------------------------------------ effectifs (tableau de bord) */
 
 export async function headcount(db: Db, day: string) {
-  const byCat = await db.query<{ category: string; n: string }>(
-    "select category, count(*) as n from staff.members where status = 'active' group by category order by category",
-  );
-  const leave = await db.query<{ n: string }>(
-    "select count(distinct member_id) as n from staff.leaves where status = 'approved' and starts_on <= $1::date and ends_on >= $1::date",
+  const res = await db.query<{
+    by_category: Record<string, number>;
+    on_leave: number;
+    on_duty: Record<string, number>;
+  }>(
+    `select
+       (select coalesce(json_object_agg(c.category, c.n order by c.category), '{}')
+          from (select category, count(*) as n from staff.members where status = 'active' group by category) c) as by_category,
+       (select count(distinct member_id) from staff.leaves
+         where status = 'approved' and starts_on <= $1::date and ends_on >= $1::date)::int as on_leave,
+       (select coalesce(json_object_agg(d.department_code, d.n order by d.department_code), '{}')
+          from (select department_code, count(*) as n from staff.shifts
+                 where starts_at <= now() and ends_at > now() group by department_code) d) as on_duty`,
     [day],
   );
-  const duty = await db.query<{ department_code: string; n: string }>(
-    "select s.department_code, count(*) as n from staff.shifts s where s.starts_at <= now() and s.ends_at > now() group by s.department_code order by s.department_code",
-  );
+  const r = res.rows[0] as (typeof res.rows)[number];
+  const categories = Object.entries(r.by_category);
   return {
-    active: byCat.rows.reduce((n, r) => n + Number(r.n), 0),
-    byCategory: Object.fromEntries(byCat.rows.map((r) => [r.category, Number(r.n)])),
-    onLeaveToday: Number(leave.rows[0]?.n ?? 0),
-    onDutyNow: Object.fromEntries(duty.rows.map((r) => [r.department_code, Number(r.n)])),
-    patientContact: byCat.rows
-      .filter((r) => hasPatientContact(r.category as Category))
-      .reduce((n, r) => n + Number(r.n), 0),
+    active: categories.reduce((n, [, count]) => n + count, 0),
+    byCategory: r.by_category,
+    onLeaveToday: r.on_leave,
+    onDutyNow: r.on_duty,
+    patientContact: categories
+      .filter(([category]) => hasPatientContact(category as Category))
+      .reduce((n, [, count]) => n + count, 0),
   };
 }

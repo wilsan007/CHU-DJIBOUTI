@@ -10,7 +10,7 @@ import { requireDiagnosis, vitalLimits } from "../catalog/clinical.ts";
 import {
   relatedPatientIds,
   requireActivePatient,
-  type PatientSummary,
+  survivingPatient,
 } from "../identity/interface.ts";
 import { getPatient } from "../identity/service.ts";
 import { renderReport } from "./report.ts";
@@ -607,9 +607,8 @@ export async function closeConsultation(
         409,
       );
     }
-    const patient = (await requireActivePatient(tx, row.patient_id).catch(
-      () => null,
-    )) as PatientSummary | null;
+    // Dossier fusionné pendant la consultation : le compte rendu porte l'identité du dossier conservé.
+    const patient = await survivingPatient(tx, row.patient_id);
     const html = renderReport({
       consultation: before,
       patient,

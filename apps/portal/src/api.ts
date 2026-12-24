@@ -1,4 +1,5 @@
 import { accessToken } from "./auth.ts";
+import { t } from "./i18n.ts";
 
 export class ApiError extends Error {
   readonly code: string;
@@ -59,7 +60,9 @@ async function rawCall<T>(
   path: string,
   options: { method?: string; body?: unknown; csv?: string },
 ): Promise<T> {
-  const token = await accessToken();
+  const write = (options.method ?? "GET") !== "GET";
+  const token = await accessToken(write);
+  if (write && !token) throw new ApiError(401, "session_expired", t("session.retry"), undefined);
   const res = await fetch(path, {
     method: options.method ?? "GET",
     headers: {
@@ -70,14 +73,40 @@ async function rawCall<T>(
     ...(options.body !== undefined ? { body: JSON.stringify(options.body) } : {}),
     ...(options.csv !== undefined ? { body: options.csv } : {}),
   });
+  return readAnswer<T>(res);
+}
+
+/**
+ * Réponse de l'API. En cas de refus, le message en français de l'API est affiché tel quel ; si la réponse vient d'ailleurs
+ * (serveur web, relais : page HTML), un message utile selon le code remplace le texte technique.
+ */
+export async function readAnswer<T>(res: Response): Promise<T> {
   const text = await res.text();
-  const data: unknown = text ? JSON.parse(text) : null;
+  let data: unknown = null;
+  try {
+    data = text ? JSON.parse(text) : null;
+  } catch {
+    if (res.ok) throw new ApiError(502, "error", t("error.unavailable"), undefined);
+  }
   if (!res.ok) {
     const e = (data as { error?: { code?: string; message?: string; details?: unknown } } | null)
       ?.error;
-    throw new ApiError(res.status, e?.code ?? "error", e?.message ?? res.statusText, e?.details);
+    const fallback =
+      res.status === 413
+        ? t("error.tooLarge")
+        : [502, 503, 504].includes(res.status)
+          ? t("error.unavailable")
+          : t("error.generic");
+    throw new ApiError(res.status, e?.code ?? "error", e?.message ?? fallback, e?.details);
   }
   return data as T;
+}
+
+/** Champs refusés par l'API (`validation_error`) : chemin du champ → message à afficher près de lui. */
+export function invalidFields(error: unknown): Record<string, string> {
+  if (!(error instanceof ApiError) || error.code !== "validation_error") return {};
+  const issues = (error.details as { issues?: { path: string }[] } | undefined)?.issues ?? [];
+  return Object.fromEntries(issues.map((i) => [i.path, t("error.field")]));
 }
 
 let currentMe: Me | null = null;

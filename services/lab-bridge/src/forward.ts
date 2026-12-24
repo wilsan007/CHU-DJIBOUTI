@@ -80,7 +80,15 @@ export function createForwarder(o: ForwarderOptions) {
       .sort();
 
   async function sendOne(file: string): Promise<"sent" | "retry"> {
-    const item = JSON.parse(readFileSync(join(pending, file), "utf8")) as Spooled;
+    let item: Spooled;
+    try {
+      item = JSON.parse(readFileSync(join(pending, file), "utf8")) as Spooled;
+    } catch (error) {
+      // Fichier tronqué par une coupure de courant : mis de côté, il ne doit pas arrêter le pont ni bloquer les suivants.
+      renameSync(join(pending, file), join(rejected, `${file}.unreadable`));
+      log({ event: "spool_unreadable", file, error: String(error) });
+      return "sent";
+    }
     const url = `${o.apiUrl}/api/lab/analyzers/${encodeURIComponent(item.message.analyzer)}/messages`;
     for (let attempt = 0; attempt < 2; attempt += 1) {
       let res: Response;
@@ -138,11 +146,17 @@ export function createForwarder(o: ForwarderOptions) {
   }
 
   async function runFlush(): Promise<void> {
-    for (const file of files()) {
-      if ((await sendOne(file)) === "retry") {
-        schedule();
-        return;
+    try {
+      // La file est relue à chaque tour : un résultat reçu pendant un envoi part dans la foulée, sans attendre le suivant.
+      for (let file = files()[0]; file; file = files()[0]) {
+        if ((await sendOne(file)) === "retry") {
+          schedule();
+          return;
+        }
       }
+    } catch (error) {
+      log({ event: "flush_failed", error: String(error) }); // disque plein, droits… : on réessaie, le pont reste en service
+      schedule();
     }
   }
   function schedule(): void {
@@ -166,8 +180,9 @@ export function createForwarder(o: ForwarderOptions) {
       const id = randomUUID();
       seq += 1;
       const file = `${Date.now().toString().padStart(14, "0")}-${String(seq).padStart(6, "0")}-${id}.json`;
-      const path = join(pending, file);
-      const fd = openSync(path, "w");
+      // Écrit sous un nom temporaire puis renommé : la file ne contient jamais de message à moitié écrit.
+      const temporary = join(pending, `${file}.tmp`);
+      const fd = openSync(temporary, "w");
       try {
         writeFileSync(
           fd,
@@ -177,6 +192,7 @@ export function createForwarder(o: ForwarderOptions) {
       } finally {
         closeSync(fd);
       }
+      renameSync(temporary, join(pending, file));
       void flush();
       return id;
     },

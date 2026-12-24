@@ -76,6 +76,10 @@ interface Row {
 const COLS =
   "id, number, ticket_id, ticket_code, order_id, patient_id, prescriber_id, prescriber_name, act_code, label_fr, label_ar, status, scheduled_for, accession, created_at";
 
+/** L'examen `q` n'a pas été annulé : son ticket l'est quand la caisse émet un avoir avant tout début d'examen. */
+export const NOT_CANCELLED = `not (q.status in ('pending', 'scheduled') and exists (
+  select 1 from orders.department_tickets t where t.id = q.ticket_id and t.status = 'cancelled'))`;
+
 const view = (r: Row) => ({
   id: r.id,
   number: r.number,
@@ -96,7 +100,13 @@ export async function listRequests(
 ) {
   const ids = filter.patientId ? await relatedPatientIds(db, filter.patientId) : null;
   const res = await db.query<Row>(
-    `select ${COLS} from imaging.requests where ($1::text is null or status = $1) and ($2::uuid[] is null or patient_id = any($2)) order by coalesce(scheduled_for, created_at), number limit 200`,
+    // Examens à faire d'abord puis les plus récents (une liste du plus ancien au plus récent se figerait une fois la limite
+    // atteinte) ; ceux dont le ticket a été annulé par un avoir avant l'examen ne sont plus à faire.
+    `select * from (
+       select ${COLS} from imaging.requests q
+        where ($1::text is null or status = $1) and ($2::uuid[] is null or patient_id = any($2)) and ${NOT_CANCELLED}
+        order by (status <> 'reported') desc, coalesce(scheduled_for, created_at) desc limit 300) work
+      order by coalesce(scheduled_for, created_at), number`,
     [filter.status ?? null, ids],
   );
   const people = await patientSummaries(
@@ -124,7 +134,8 @@ export async function schedule(db: Db, ctx: RequestContext, id: string, schedule
     if (new Date(scheduledFor).getTime() < Date.now() - 60_000)
       throw new DomainError("past_date", "La date de l'examen est déjà passée.", 400);
     await tx.query(
-      "update imaging.requests set status = 'scheduled', scheduled_for = $2, scheduled_by = $3 where id = $1",
+      // La liste de travail de l'appareil est réécrite avec la nouvelle date (worklist_state remis à zéro).
+      "update imaging.requests set status = 'scheduled', scheduled_for = $2, scheduled_by = $3, worklist_state = null where id = $1",
       [id, scheduledFor, ctx.user.id],
     );
     await writeAudit(tx, ctx, {

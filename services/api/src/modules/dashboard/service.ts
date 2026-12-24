@@ -1,152 +1,224 @@
 import type { RequestContext } from "../../audit/audit.ts";
 import { writeAudit } from "../../audit/audit.ts";
+import { LOCAL_OFFSET_HOURS } from "../../common/money.ts";
 import { localDate } from "../../common/time.ts";
-import { withTransaction, type Db } from "../../db.ts";
+import type { Db } from "../../db.ts";
 import { headcount } from "../staff/service.ts";
 import { alerts } from "../stock/service.ts";
 
-/** Jour local de Djibouti (UTC+3) d'un horodatage SQL. */
-const DAY = (column: string): string =>
-  `((${column} at time zone 'UTC') + interval '3 hours')::date`;
+/**
+ * Condition « cet horodatage tombe le jour local $1 » (Djibouti, UTC+3). Écrite en bornes sur la colonne brute, et non en
+ * transformant la colonne : les index sur les dates restent utilisables.
+ */
+const DAY_START = (day: string): string =>
+  `((${day})::timestamp - interval '${LOCAL_OFFSET_HOURS} hours') at time zone 'UTC'`;
+const ON_DAY = (column: string): string =>
+  `${column} >= ${DAY_START("$1::date")} and ${column} < ${DAY_START("$1::date + 1")}`;
+/** Jour local de Djibouti d'un horodatage (pour regrouper par jour). */
+const LOCAL_DAY = (column: string): string =>
+  `((${column} at time zone 'UTC') + interval '${LOCAL_OFFSET_HOURS} hours')::date`;
 
-const minutes = (v: string | null): number | null =>
-  v === null ? null : Math.round(Number(v) * 10) / 10;
+const minutes = (v: number | null): number | null => (v === null ? null : Math.round(v * 10) / 10);
+
+/** Demandes de laboratoire terminées, avec l'instant de leur dernière validation biologique. */
+const LAB_COMPLETED = `select q.created_at, max(r.bio_at) as done
+  from lab.requests q join lab.specimens s on s.request_id = q.id join lab.results r on r.specimen_id = s.id
+ where q.status = 'completed' group by q.id`;
+
+interface DashboardRow {
+  admissions: number;
+  closed: number;
+  placed: number;
+  released: number;
+  emergency_unpaid: number;
+  dispensations: number;
+  lab_created: number;
+  by_method: Record<string, { count: number; amount: number }>;
+  credit_notes: { count: number; amount: number };
+  shortfalls: number;
+  total_beds: number;
+  occupied_beds: number;
+  admitted_today: number;
+  discharged_today: number;
+  waiting_now: number;
+  avg_wait: number | null;
+  waits: { department: string; called: number; avg: number | null }[];
+  pending: number;
+  oldest_pending: number | null;
+  completed: number;
+  avg_turnaround: number | null;
+}
+
+/**
+ * Avoir qui rend de l'argent : sa facture d'origine avait été encaissée. L'annulation d'une facture jamais payée ne retire
+ * rien aux recettes (même règle que `credited` dans le rapport de recettes).
+ */
+const REFUND = `kind = 'credit_note' and exists (select 1 from billing.payments p where p.invoice_id = invoices.credit_of)`;
 
 /**
  * Tableau de bord de direction (F13-1) : uniquement des chiffres agrégés, jamais un dossier.
  * Chaque chiffre est calculé directement dans les tables sources, sans copie intermédiaire :
  * il est donc identique aux sources (un test le recompte indépendamment).
+ * Une seule requête SQL pour l'essentiel : la base peut être distante, chaque aller-retour compte.
  */
 export async function dashboard(db: Db, ctx: RequestContext, date?: string) {
   const day = date ?? localDate(new Date());
-  const one = async (sql: string, params: unknown[] = [day]) =>
-    (await db.query<Record<string, string | null>>(sql, params)).rows[0] ?? {};
-
-  const admissions = await one(
-    `select count(*) as n from billing.encounters where ${DAY("opened_at")} = $1::date`,
-  );
-  const closed = await one(
-    `select count(*) as n from clinical.consultations where status = 'closed' and ${DAY("closed_at")} = $1::date`,
-  );
-  const placed = await one(
-    `select count(*) as n from orders.service_orders where ${DAY("placed_at")} = $1::date`,
-  );
-  const released = await one(
-    `select count(*) as n from orders.service_orders where released_at is not null and ${DAY("released_at")} = $1::date`,
-  );
-  const disp = await one(
-    `select count(*) as n from pharmacy.dispensations where ${DAY("created_at")} = $1::date`,
-  );
-  const labCreated = await one(
-    `select count(*) as n from lab.requests where ${DAY("created_at")} = $1::date`,
-  );
-
-  const pay = await db.query<{ method: string; n: string; amount: string }>(
-    `select method, count(*) as n, coalesce(sum(amount), 0) as amount from billing.payments where ${DAY("paid_at")} = $1::date group by method`,
+  const main = db.query<DashboardRow>(
+    `select
+       (select count(*) from billing.encounters where ${ON_DAY("opened_at")})::int as admissions,
+       (select count(*) from clinical.consultations where status = 'closed' and ${ON_DAY("closed_at")})::int as closed,
+       (select count(*) from orders.service_orders where ${ON_DAY("placed_at")})::int as placed,
+       (select count(*) from orders.service_orders where ${ON_DAY("released_at")})::int as released,
+       (select count(*) from orders.service_orders o join billing.invoices i on i.order_id = o.id and i.kind = 'invoice'
+         where o.emergency and i.status = 'pending')::int as emergency_unpaid,
+       (select count(*) from pharmacy.dispensations where ${ON_DAY("created_at")})::int as dispensations,
+       (select count(*) from lab.requests where ${ON_DAY("created_at")})::int as lab_created,
+       (select coalesce(json_object_agg(m.method, json_build_object('count', m.n, 'amount', m.amount) order by m.method), '{}')
+          from (select method, count(*) as n, sum(amount) as amount from billing.payments
+                 where ${ON_DAY("paid_at")} group by method) m) as by_method,
+       (select json_build_object('count', count(*), 'amount', coalesce(sum(patient_amount), 0)) from billing.invoices
+         where ${REFUND} and ${ON_DAY("issued_at")}) as credit_notes,
+       (select count(*) from stock.shortfalls where resolved_at is null)::int as shortfalls,
+       (select count(*) from hosp.beds where active)::int as total_beds,
+       (select count(*) from hosp.stays where status in ('admitted', 'discharge_pending'))::int as occupied_beds,
+       (select count(*) from hosp.stays where ${ON_DAY("admitted_at")})::int as admitted_today,
+       (select count(*) from hosp.stays where ${ON_DAY("exited_at")})::int as discharged_today,
+       (select count(*) from appointments.queue_entries where queue_date = $1::date and status = 'waiting')::int as waiting_now,
+       (select avg(extract(epoch from (called_at - arrived_at)) / 60) from appointments.queue_entries
+         where queue_date = $1::date and called_at is not null)::float8 as avg_wait,
+       (select coalesce(json_agg(json_build_object('department', w.department_code, 'called', w.n, 'avg', w.avg_min)
+                 order by w.department_code), '[]')
+          from (select department_code, count(*) as n, avg(extract(epoch from (called_at - arrived_at)) / 60) as avg_min
+                  from appointments.queue_entries where queue_date = $1::date and called_at is not null
+                 group by department_code) w) as waits,
+       pending.n::int as pending, pending.oldest::float8 as oldest_pending,
+       done.n::int as completed, done.avg_min::float8 as avg_turnaround
+     from
+       (select count(*) as n, max(extract(epoch from (now() - created_at)) / 60) as oldest
+          from lab.requests where status in ('pending', 'in_progress')) pending,
+       (select count(*) as n, avg(extract(epoch from (c.done - c.created_at)) / 60) as avg_min
+          from (${LAB_COMPLETED}) c where ${ON_DAY("c.done")}) done`,
     [day],
   );
-  const credits = await one(
-    `select coalesce(sum(patient_amount), 0) as amount, count(*) as n from billing.invoices where kind = 'credit_note' and ${DAY("issued_at")} = $1::date`,
-  );
-  const byMethod: Record<string, { count: number; amount: number }> = {};
-  for (const r of pay.rows) byMethod[r.method] = { count: Number(r.n), amount: Number(r.amount) };
-  const collected = Object.values(byMethod).reduce((n, m) => n + m.amount, 0);
-  const creditAmount = Number(credits.amount ?? 0);
-
-  const stock = await alerts(db);
-  const shortfalls = await one(
-    `select count(*) as n from stock.shortfalls where resolved_at is null`,
-    [],
-  );
-  const beds = await one(
-    `select (select count(*) from hosp.beds where active) as total, (select count(*) from hosp.stays where status in ('admitted', 'discharge_pending')) as occupied`,
-    [],
-  );
-  const admittedToday = await one(
-    `select count(*) as n from hosp.stays where admitted_at is not null and ${DAY("admitted_at")} = $1::date`,
-  );
-  const dischargedToday = await one(
-    `select count(*) as n from hosp.stays where exited_at is not null and ${DAY("exited_at")} = $1::date`,
-  );
-  const waitingNow = await one(
-    `select count(*) as n from appointments.queue_entries where queue_date = $1::date and status = 'waiting'`,
-  );
-  const waits = await db.query<{ department_code: string; n: string; avg_min: string | null }>(
-    `select department_code, count(*) as n, avg(extract(epoch from (called_at - arrived_at)) / 60) as avg_min
-       from appointments.queue_entries where queue_date = $1::date and called_at is not null group by department_code order by department_code`,
-    [day],
-  );
-  const overall = await one(
-    `select avg(extract(epoch from (called_at - arrived_at)) / 60) as avg_min from appointments.queue_entries where queue_date = $1::date and called_at is not null`,
-  );
-
-  const pending = await one(
-    `select count(*) as n, max(extract(epoch from (now() - created_at)) / 60) as oldest from lab.requests where status in ('pending', 'in_progress')`,
-    [],
-  );
-  const turnaround = await one(
-    `select count(*) as n, avg(extract(epoch from (done - created_at)) / 60) as avg_min from (
-       select q.created_at, max(r.bio_at) as done from lab.requests q join lab.specimens s on s.request_id = q.id join lab.results r on r.specimen_id = s.id
-        where q.status = 'completed' group by q.id) t where ${DAY("done")} = $1::date`,
-  );
-
-  await withTransaction(db, (tx) =>
-    writeAudit(tx, ctx, {
+  // Indépendantes les unes des autres : lancées ensemble. La consultation reste tracée, sinon rien n'est rendu.
+  const [res, stock, staff] = await Promise.all([
+    main,
+    alerts(db),
+    headcount(db, day),
+    writeAudit(db, ctx, {
       action: "dashboard.read",
       entityType: "dashboard",
       detail: { date: day },
     }),
-  );
-  const emergencyUnpaid = await one(
-    `select count(*) as n from orders.service_orders o join billing.invoices i on i.order_id = o.id and i.kind = 'invoice'
-      where o.emergency and i.status = 'pending'`,
-    [],
-  );
-  const staff = await headcount(db, day);
+  ]);
+  const r = res.rows[0] as DashboardRow;
+  const collected = Object.values(r.by_method).reduce((n, m) => n + m.amount, 0);
   return {
     date: day,
     activity: {
-      admissions: Number(admissions.n),
-      consultationsClosed: Number(closed.n),
-      ordersPlaced: Number(placed.n),
-      ordersReleased: Number(released.n),
-      emergencyUnpaid: Number(emergencyUnpaid.n),
-      dispensations: Number(disp.n),
-      labRequestsCreated: Number(labCreated.n),
+      admissions: r.admissions,
+      consultationsClosed: r.closed,
+      ordersPlaced: r.placed,
+      ordersReleased: r.released,
+      emergencyUnpaid: r.emergency_unpaid,
+      dispensations: r.dispensations,
+      labRequestsCreated: r.lab_created,
     },
     revenue: {
       collected,
-      byMethod,
-      creditNotes: { count: Number(credits.n), amount: creditAmount },
-      net: collected + creditAmount,
+      byMethod: r.by_method,
+      creditNotes: r.credit_notes,
+      net: collected + r.credit_notes.amount,
     },
     stock: {
       belowThreshold: stock.belowThreshold.length,
       expiredLots: stock.expiry.filter((e) => e.status === "expired").length,
       expiringLots: stock.expiry.filter((e) => e.status === "expiring").length,
-      openShortfalls: Number(shortfalls.n),
+      openShortfalls: r.shortfalls,
     },
     staff,
     hospitalization: {
-      totalBeds: Number(beds.total),
-      occupiedBeds: Number(beds.occupied),
-      admittedToday: Number(admittedToday.n),
-      dischargedToday: Number(dischargedToday.n),
+      totalBeds: r.total_beds,
+      occupiedBeds: r.occupied_beds,
+      admittedToday: r.admitted_today,
+      dischargedToday: r.discharged_today,
     },
     waiting: {
-      waitingNow: Number(waitingNow.n),
-      averageWaitMinutes: minutes(overall.avg_min ?? null),
-      byDepartment: waits.rows.map((r) => ({
-        department: r.department_code,
-        called: Number(r.n),
-        averageWaitMinutes: minutes(r.avg_min),
+      waitingNow: r.waiting_now,
+      averageWaitMinutes: minutes(r.avg_wait),
+      byDepartment: r.waits.map((w) => ({
+        department: w.department,
+        called: w.called,
+        averageWaitMinutes: minutes(w.avg),
       })),
     },
     results: {
-      pendingRequests: Number(pending.n),
-      oldestPendingMinutes: minutes(pending.oldest ?? null),
-      completedToday: Number(turnaround.n),
-      averageTurnaroundMinutes: minutes(turnaround.avg_min ?? null),
+      pendingRequests: r.pending,
+      oldestPendingMinutes: minutes(r.oldest_pending),
+      completedToday: r.completed,
+      averageTurnaroundMinutes: minutes(r.avg_turnaround),
     },
   };
+}
+
+/**
+ * Évolution jour par jour, avec les mêmes définitions que le tableau de bord : `days` jours finissant à `date`, du plus
+ * ancien au plus récent, jours sans activité compris (zéros). Une seule requête, quel que soit le nombre de jours.
+ */
+export async function dashboardTrends(db: Db, ctx: RequestContext, date?: string, days = 14) {
+  const to = date ?? localDate(new Date());
+  const START = DAY_START("$1::date - ($2::int - 1)");
+  const END = DAY_START("$1::date + 1");
+  const during = (column: string): string => `${column} >= ${START} and ${column} < ${END}`;
+  const [res] = await Promise.all([
+    db.query<{
+      date: string;
+      admissions: number;
+      closed: number;
+      collected: number;
+      credits: number;
+      completed: number;
+      avg_wait: number | null;
+    }>(
+      `with
+         adm as (select ${LOCAL_DAY("opened_at")} as d, count(*) as n from billing.encounters
+                  where ${during("opened_at")} group by 1),
+         con as (select ${LOCAL_DAY("closed_at")} as d, count(*) as n from clinical.consultations
+                  where status = 'closed' and ${during("closed_at")} group by 1),
+         pay as (select ${LOCAL_DAY("paid_at")} as d, sum(amount) as n from billing.payments
+                  where ${during("paid_at")} group by 1),
+         cre as (select ${LOCAL_DAY("issued_at")} as d, sum(patient_amount) as n from billing.invoices
+                  where ${REFUND} and ${during("issued_at")} group by 1),
+         lab as (select ${LOCAL_DAY("c.done")} as d, count(*) as n from (${LAB_COMPLETED}) c
+                  where ${during("c.done")} group by 1),
+         att as (select queue_date as d, avg(extract(epoch from (called_at - arrived_at)) / 60) as n
+                   from appointments.queue_entries
+                  where queue_date between $1::date - ($2::int - 1) and $1::date and called_at is not null group by 1)
+       select to_char(j.d, 'YYYY-MM-DD') as date,
+              coalesce(adm.n, 0)::int as admissions, coalesce(con.n, 0)::int as closed,
+              coalesce(pay.n, 0)::float8 as collected, coalesce(cre.n, 0)::float8 as credits,
+              coalesce(lab.n, 0)::int as completed, att.n::float8 as avg_wait
+         from (select $1::date - g as d from generate_series(0, $2::int - 1) g) j
+         left join adm on adm.d = j.d left join con on con.d = j.d left join pay on pay.d = j.d
+         left join cre on cre.d = j.d left join lab on lab.d = j.d left join att on att.d = j.d
+        order by j.d`,
+      [to, days],
+    ),
+    writeAudit(db, ctx, {
+      action: "dashboard.trends",
+      entityType: "dashboard",
+      detail: { date: to, days },
+    }),
+  ]);
+  const rows = res.rows.map((r) => ({
+    date: r.date,
+    admissions: r.admissions,
+    consultationsClosed: r.closed,
+    collected: r.collected,
+    creditNotes: r.credits,
+    net: r.collected + r.credits,
+    labCompleted: r.completed,
+    averageWaitMinutes: minutes(r.avg_wait),
+  }));
+  return { from: rows[0]?.date ?? to, to, days: rows };
 }

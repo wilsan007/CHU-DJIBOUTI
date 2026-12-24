@@ -3,6 +3,7 @@
 # Mode « même origine » (PUBLIC_URL=https://hote:port) : Keycloak est servi sous /auth du portail (comme en production derrière
 # Nginx) ; nécessaire quand le navigateur n'est pas sur la même machine (GitHub Codespaces, serveur de recette).
 # Usage : KEYCLOAK_HOME=/chemin/keycloak-26.8.1 tools/dev-stack/stack.sh start|stop|env
+#         tools/dev-stack/stack.sh supabase   (pile déjà démarrée : relance la seule API sur la base Supabase de `.env`)
 # Les mots de passe sont tirés au hasard à chaque démarrage et écrits dans $STACK_DIR (hors dépôt).
 set -euo pipefail
 
@@ -94,6 +95,28 @@ start() {
   echo "Pile prête. Mot de passe des comptes dev-* : $STACK_DIR/dev_password"
 }
 
+# Relance la seule API sur la base Supabase décrite dans `.env` ; Keycloak, le portail et la base Docker ne bougent pas.
+use_supabase() {
+  [ -f "$ROOT/.env" ] || { echo "Fichier .env absent : voir docs/runbooks/supabase.md" >&2; exit 1; }
+  local base="http://localhost:$KC_PORT" issuer
+  if curl -fs "$base/auth/realms/chu" >/dev/null 2>&1; then base="$base/auth"; fi
+  issuer="$(curl -fs "$base/realms/chu/.well-known/openid-configuration" | python3 -c 'import sys,json;print(json.load(sys.stdin)["issuer"])')" \
+    || { echo "Keycloak ne répond pas : lancez d'abord « stack.sh start »." >&2; exit 1; }
+  stop_service api
+  # Sans DATABASE_URL dans l'environnement, `pnpm start` prend celle de `.env`.
+  ( cd "$ROOT" && unset DATABASE_URL && AUTH_ISSUER="$issuer" AUTH_AUDIENCE=chu-api \
+    AUTH_JWKS_URL="$base/realms/chu/protocol/openid-connect/certs" PORT="$API_PORT" \
+    KEYCLOAK_ADMIN_URL="$base" KEYCLOAK_ADMIN_CLIENT_SECRET="$(cat "$STACK_DIR/admin_client_secret")" \
+    PORTAL_JWT_SECRET="${PORTAL_JWT_SECRET:-$(rand)$(rand)}" \
+    detach pnpm --filter @chu/api start > "$STACK_DIR/api.log" 2>&1 < /dev/null ) &
+  echo $! > "$STACK_DIR/api.pid"
+  for _ in $(seq 1 30); do
+    if curl -fs "http://localhost:$API_PORT/health" >/dev/null 2>&1; then echo "API reliée à Supabase."; return 0; fi
+    sleep 1
+  done
+  echo "L'API ne répond pas : voir $STACK_DIR/api.log" >&2; exit 1
+}
+
 stop() {
   stop_service portal; stop_service api; stop_service keycloak
   docker rm -f chu-pg >/dev/null 2>&1 || true
@@ -102,6 +125,7 @@ stop() {
 case "${1:-}" in
   start) start ;;
   stop) stop ;;
+  supabase) use_supabase ;;
   env) echo "export CHU_DEV_USER_PASSWORD=\$(cat $STACK_DIR/dev_password)" ;;
-  *) echo "Usage : stack.sh start|stop|env" >&2; exit 1 ;;
+  *) echo "Usage : stack.sh start|stop|supabase|env" >&2; exit 1 ;;
 esac

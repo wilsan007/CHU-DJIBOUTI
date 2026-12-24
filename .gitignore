@@ -21,3 +21,6 @@ dist/
 coverage/
 .DS_Store
 *.log
+
+# Supabase : état local de la CLI
+supabase/.temp/

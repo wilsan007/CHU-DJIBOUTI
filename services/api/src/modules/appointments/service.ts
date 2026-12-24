@@ -1,5 +1,5 @@
 import { writeAudit, type RequestContext } from "../../audit/audit.ts";
-import { localDate } from "../../common/time.ts";
+import { localDate, localDays } from "../../common/time.ts";
 import { withTransaction, type Db, type Tx } from "../../db.ts";
 import { DomainError, notFound } from "../../errors.ts";
 import { appendEvent } from "../../events/outbox.ts";
@@ -7,8 +7,10 @@ import {
   patientSummaries,
   relatedPatientIds,
   requireActivePatient,
+  survivingPatient,
   type PatientSummary,
 } from "../identity/interface.ts";
+import { requireDepartment } from "../catalog/service.ts";
 import { assertBookableSlot, requirePractitioner } from "./schedule.ts";
 
 export interface Appointment {
@@ -208,7 +210,7 @@ export async function rescheduleAppointment(
         tx,
         ctx,
         {
-          patientId: old.patient_id,
+          patientId: (await survivingPatient(tx, old.patient_id)).id,
           practitionerId: old.practitioner_id,
           startsAt,
           reason: old.reason,
@@ -231,12 +233,16 @@ export async function listAppointments(
 ): Promise<Appointment[]> {
   const ids = filter.patientId ? await relatedPatientIds(db, filter.patientId) : null;
   const res = await db.query<Row>(
-    `select ${COLUMNS} from appointments.appointments
-      where ($1::text is null or practitioner_id = $1)
-        and ($2::uuid[] is null or patient_id = any($2))
-        and ($3::text is null or status = $3)
-        and ($4::date is null or (starts_at + interval '3 hours')::date = $4::date)
-      order by starts_at limit 500`,
+    // Les 500 plus récents, rendus dans l'ordre du calendrier : les plus anciens d'abord feraient disparaître les prochains
+    // rendez-vous dès que l'historique dépasse la limite.
+    `select * from (
+       select ${COLUMNS} from appointments.appointments
+        where ($1::text is null or practitioner_id = $1)
+          and ($2::uuid[] is null or patient_id = any($2))
+          and ($3::text is null or status = $3)
+          and ($4::date is null or ${localDays("starts_at", "$4")})
+        order by starts_at desc limit 500) recent
+      order by starts_at`,
     [filter.practitionerId ?? null, ids, filter.status ?? null, filter.date ?? null],
   );
   const list = res.rows.map(toAppointment);
@@ -261,7 +267,7 @@ export async function todaysAppointment(
   const res = await tx.query<{ id: string }>(
     `select id from appointments.appointments
       where patient_id = any($1::uuid[]) and department_code = $2 and status = 'booked'
-        and (starts_at + interval '3 hours')::date = $3::date
+        and ${localDays("starts_at", "$3")}
       order by starts_at limit 1`,
     [patientIds, department, localDate(now)],
   );
@@ -320,7 +326,10 @@ export async function addToWaitlist(
   },
 ): Promise<WaitlistEntry> {
   return withTransaction(db, async (tx) => {
+    if (input.latest < input.earliest)
+      throw new DomainError("bad_dates", "La dernière date précède la première.", 400);
     const patient = await requireActivePatient(tx, input.patientId);
+    await requireDepartment(tx, input.departmentCode);
     if (input.practitionerId) await requirePractitioner(tx, input.practitionerId);
     const res = await tx.query<WaitRow>(
       `insert into appointments.waitlist (patient_id, department_code, practitioner_id, earliest, latest, created_by)
@@ -367,7 +376,7 @@ export async function acceptWaitlistOffer(
         tx,
         ctx,
         {
-          patientId: entry.patient_id,
+          patientId: (await survivingPatient(tx, entry.patient_id)).id,
           practitionerId: entry.offered_practitioner_id,
           startsAt: entry.offered_slot,
         },
@@ -376,16 +385,19 @@ export async function acceptWaitlistOffer(
       await tx.query("update appointments.waitlist set status = 'booked' where id = $1", [id]);
       return { appointment } as const;
     } catch (error) {
-      if (isSlotConflict(error)) return { conflict: true } as const;
+      if (isSlotConflict(error)) return { refused: slotTaken() } as const;
+      // Créneau passé, praticien absent, agenda modifié : la proposition n'est plus valable.
+      if (error instanceof DomainError) return { refused: error } as const;
       throw error;
     }
   });
-  if ("conflict" in result) {
+  if ("refused" in result) {
+    // Le patient redevient en attente : il recevra la prochaine proposition au lieu de rester bloqué sur celle-ci.
     await db.query(
-      "update appointments.waitlist set status = 'waiting', offered_slot = null, offered_practitioner_id = null where id = $1",
+      "update appointments.waitlist set status = 'waiting', offered_slot = null, offered_practitioner_id = null where id = $1 and status = 'offered'",
       [id],
     );
-    throw slotTaken();
+    throw result.refused;
   }
   return result.appointment;
 }

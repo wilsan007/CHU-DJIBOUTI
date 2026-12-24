@@ -19,7 +19,7 @@ import {
   slotsFor,
 } from "./schedule.ts";
 
-const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+const day = z.iso.date();
 const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
 const instant = z
   .string()

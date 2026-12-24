@@ -315,6 +315,7 @@ export async function importDiagnoses(
       rejected: [],
     };
     const seen = new Set<string>();
+    const valid: [string, string, string][] = [];
     for (const [index, cells] of rows.entries()) {
       const [code, fr, ar] = cells.map((c) => c.trim());
       const errors: string[] = [];
@@ -327,16 +328,23 @@ export async function importDiagnoses(
         continue;
       }
       seen.add(code as string);
-      const res = await tx.query<{ inserted: boolean; changed: boolean }>(
-        `insert into catalog.diagnoses (code, label_fr, label_ar) values ($1, $2, $3)
+      valid.push([code as string, fr as string, ar as string]);
+    }
+    // Par lots : la CIM-10 compte environ 14 000 codes, une requête par ligne durerait des minutes sur une base distante.
+    for (let i = 0; i < valid.length; i += 1000) {
+      const batch = valid.slice(i, i + 1000);
+      const res = await tx.query<{ inserted: boolean }>(
+        `insert into catalog.diagnoses (code, label_fr, label_ar)
+         select * from unnest($1::text[], $2::text[], $3::text[])
          on conflict (code) do update set label_fr = excluded.label_fr, label_ar = excluded.label_ar, active = true
            where (catalog.diagnoses.label_fr, catalog.diagnoses.label_ar) is distinct from (excluded.label_fr, excluded.label_ar)
-         returning (xmax = 0) as inserted, true as changed`,
-        [code, fr, ar],
+         returning (xmax = 0) as inserted`,
+        [batch.map((r) => r[0]), batch.map((r) => r[1]), batch.map((r) => r[2])],
       );
-      if (!res.rows[0]) report.unchanged += 1;
-      else if (res.rows[0].inserted) report.created += 1;
-      else report.updated += 1;
+      const created = res.rows.filter((r) => r.inserted).length;
+      report.created += created;
+      report.updated += res.rows.length - created;
+      report.unchanged += batch.length - res.rows.length;
     }
     await writeAudit(tx, ctx, {
       action: "catalog.import-diagnoses",

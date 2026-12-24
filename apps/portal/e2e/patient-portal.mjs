@@ -7,7 +7,16 @@ import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
-import { api, cardPayload, chromium, importCatalogs, PORTAL, shot, sleep } from "./lib.mjs";
+import {
+  api,
+  cardPayload,
+  chromium,
+  confirmed,
+  importCatalogs,
+  PORTAL,
+  shot,
+  sleep,
+} from "./lib.mjs";
 
 const AXE = readFileSync(createRequire(import.meta.url).resolve("axe-core/axe.min.js"), "utf8");
 /** Accessibilité (axe-core) de la vue courante : aucune violation sérieuse ou critique. */
@@ -226,7 +235,11 @@ try {
   await shot(page, "patient-2-appointments");
   const mine = await page.locator("[data-appointment]").count();
   assert.equal(mine, 1);
-  await page.locator("[data-appointment] button:has-text('Annuler')").click();
+  await confirmed(
+    page,
+    () => page.locator("[data-appointment] button:has-text('Annuler')").click(),
+    /Annuler ce rendez-vous/,
+  );
   await page.locator("[data-appointment]").waitFor({ state: "detached" });
   console.log("  ✔ créneau pris puis annulé depuis l'espace patient");
 

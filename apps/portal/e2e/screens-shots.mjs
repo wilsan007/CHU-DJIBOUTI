@@ -1,4 +1,4 @@
-// Captures de tous les écrans de tous les rôles (bureau, téléphone, sombre) pour la revue de design. SHOTS_DIR obligatoire.
+// Captures de tous les écrans de tous les rôles (bureau, téléphone, sombre, arabe ; MODES=d,m,s,a pour n'en faire que certains) pour la revue de design. SHOTS_DIR obligatoire.
 import { chromium, login, SHOTS } from "./lib.mjs";
 
 if (!SHOTS) throw new Error("SHOTS_DIR est obligatoire");
@@ -20,13 +20,15 @@ const MODES = [
   { n: "d", viewport: { width: 1280, height: 900 }, scheme: "light" },
   { n: "m", viewport: { width: 390, height: 780 }, scheme: "light" },
   { n: "s", viewport: { width: 1280, height: 900 }, scheme: "dark" },
+  { n: "a", viewport: { width: 1280, height: 900 }, scheme: "light", lang: "ar" },
 ];
+const modes = process.env.MODES?.split(",");
 const only = process.env.ONLY?.split(",");
 const browser = await chromium.launch();
 try {
-  for (const mode of MODES) {
+  for (const mode of MODES.filter((m) => !modes || modes.includes(m.n))) {
     for (const user of only ?? USERS) {
-      const page = await login(browser, user, "fr", mode.viewport, mode.scheme);
+      const page = await login(browser, user, mode.lang ?? "fr", mode.viewport, mode.scheme);
       const nav = page.locator("nav[aria-label='principal'] button");
       for (let i = 0; i < (await nav.count()); i += 1) {
         await nav.nth(i).click();

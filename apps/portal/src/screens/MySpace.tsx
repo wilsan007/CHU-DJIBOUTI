@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { api } from "../api.ts";
 import { t } from "../i18n.ts";
-import { ErrorBox, Notice, Btn } from "../ui.tsx";
+import { Btn, Empty, ErrorBox, Notice, PageHead, Skeleton } from "../ui.tsx";
 
 interface Mine {
   member: {
@@ -19,6 +19,12 @@ const localDay = (iso: string): string =>
   new Date(new Date(iso).getTime() + 3 * 3600_000).toISOString().slice(0, 10);
 const localHour = (iso: string): string =>
   new Date(new Date(iso).getTime() + 3 * 3600_000).toISOString().slice(11, 16);
+
+const dayName = (iso: string): string =>
+  new Date(iso).toLocaleDateString(document.documentElement.lang === "ar" ? "ar" : "fr-FR", {
+    timeZone: "Africa/Djibouti",
+    weekday: "long",
+  });
 
 /** Espace de chaque agent : mes gardes, mes congés et ma demande de congé. */
 export function MySpace(): ReactNode {
@@ -71,37 +77,54 @@ export function MySpace(): ReactNode {
 
   return (
     <section>
-      <h1>{t("nav.mySpace")}</h1>
+      <PageHead title={t("nav.mySpace")} />
       <ErrorBox error={error} />
-      {mine === null && <p className="warn">{t("staff.me.noRecord")}</p>}
+      <Notice>{notice}</Notice>
+      {mine === undefined && !error && <Skeleton rows={5} />}
+      {mine === null && (
+        <div className="card">
+          <Empty icon="user">{t("staff.me.noRecord")}</Empty>
+        </div>
+      )}
       {mine && (
-        <div className="cols">
+        <div className="cols wide-first">
           <div className="card" data-my-record={mine.member.matricule}>
             <h2>
-              {mine.member.name} <span className="muted">{mine.member.matricule}</span>
+              {mine.member.name} <span className="muted code">{mine.member.matricule}</span>
             </h2>
-            <p>
+            <p className="muted">
               {t(`staff.cat.${mine.member.category}`)} · {mine.member.jobTitle}
             </p>
             <h3>{t("staff.me.shifts")}</h3>
-            {mine.shifts.length === 0 && <p className="muted">{t("common.none")}</p>}
+            {mine.shifts.length === 0 && <Empty icon="mySpace">{t("staff.me.noShifts")}</Empty>}
             <ul className="plain" data-my-shifts>
               {mine.shifts.map((s) => (
-                <li key={s.id}>
-                  {localDay(s.startsAt)} · {localHour(s.startsAt)}–{localHour(s.endsAt)} ·{" "}
-                  {s.departmentCode} · {t(`staff.roster.kind.${s.kind}`)}
+                <li key={s.id} className="item">
+                  <strong className="shift-day">{dayName(s.startsAt)}</strong>
+                  <span className="grow">
+                    {localDay(s.startsAt)} · {localHour(s.startsAt)}–{localHour(s.endsAt)}
+                  </span>
+                  <span className="badge">{s.departmentCode}</span>
+                  <span className="muted">{t(`staff.roster.kind.${s.kind}`)}</span>
                 </li>
               ))}
             </ul>
           </div>
           <div className="card form">
-            <h3>{t("staff.me.leaves")}</h3>
-            <Notice>{notice}</Notice>
+            <h2>{t("staff.me.leaves")}</h2>
             <ul className="plain" data-my-leaves>
               {mine.leaves.map((l) => (
-                <li key={l.id} data-leave-status={l.status}>
-                  {t(`staff.leave.kind.${l.kind}`)} · {l.startsOn} → {l.endsOn} ·{" "}
-                  <span className="badge">{t(`staff.leave.status.${l.status}`)}</span>{" "}
+                <li key={l.id} className="item" data-leave-status={l.status}>
+                  <span className="grow">
+                    <strong>{t(`staff.leave.kind.${l.kind}`)}</strong>
+                    <br />
+                    <span className="muted">
+                      {t("common.period", { from: l.startsOn, to: l.endsOn })}
+                    </span>
+                  </span>
+                  <span className={l.status === "approved" ? "flag ok" : "badge"}>
+                    {t(`staff.leave.status.${l.status}`)}
+                  </span>
                   {(l.status === "requested" || l.status === "approved") && (
                     <button className="ghost" onClick={() => void cancel(l.id)}>
                       {t("staff.leave.cancel")}
@@ -110,6 +133,7 @@ export function MySpace(): ReactNode {
                 </li>
               ))}
             </ul>
+            <h3>{t("staff.leave.new")}</h3>
             <label>
               {t("staff.leave.kind")}
               <select value={f.kind} onChange={(e) => setF({ ...f, kind: e.target.value })}>

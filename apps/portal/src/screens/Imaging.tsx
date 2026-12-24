@@ -2,7 +2,18 @@ import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { accessToken } from "../auth.ts";
 import { api } from "../api.ts";
 import { label, t } from "../i18n.ts";
-import { ErrorBox, Notice, Btn } from "../ui.tsx";
+import { Icon } from "../icons.tsx";
+import {
+  Btn,
+  Empty,
+  ErrorBox,
+  Lane,
+  Notice,
+  PageHead,
+  Skeleton,
+  useDraft,
+  useLive,
+} from "../ui.tsx";
 
 interface Request {
   id: string;
@@ -92,68 +103,92 @@ export function DicomStudies({ studies }: { studies: Study[] }): ReactNode {
 }
 
 export async function openImage(id: string): Promise<void> {
-  const res = await fetch(`/api/imaging/images/${id}`, {
-    headers: { authorization: `Bearer ${(await accessToken()) ?? ""}` },
-  });
-  window.open(URL.createObjectURL(await res.blob()), "_blank");
+  window.open(await authedBlob(`/api/imaging/images/${id}`), "_blank");
 }
 
 export function Imaging(): ReactNode {
-  const [list, setList] = useState<Request[]>([]);
-  const [error, setError] = useState<unknown>(null);
-  const load = useCallback(async () => {
-    try {
-      setList((await api<{ requests: Request[] }>("/api/imaging/requests")).requests);
-    } catch (e) {
-      setError(e);
-    }
-  }, []);
-  useEffect(() => {
-    void load();
-    const timer = setInterval(() => void load(), 5000);
-    return () => clearInterval(timer);
-  }, [load]);
-  const open = list.filter((r) => r.status !== "reported");
+  const [notice, setNotice] = useState("");
+  const live = useLive(
+    useCallback(
+      async () =>
+        (await api<{ requests: Request[] }>("/api/imaging/requests")).requests.filter(
+          (r) => r.status !== "reported",
+        ),
+      [],
+    ),
+    5000,
+  );
+  const lanes = [
+    ["imaging.lane.perform", "imaging.lane.performEmpty", ["pending", "scheduled"]],
+    ["imaging.lane.report", "imaging.lane.reportEmpty", ["in_progress"]],
+  ] as const;
   return (
     <section>
-      <h1>{t("imaging.title")}</h1>
-      <ErrorBox error={error} />
-      {open.length === 0 && <p className="muted empty">{t("imaging.empty")}</p>}
-      <div className="grid">
-        {open.map((r) => (
-          <RequestCard key={r.id} request={r} onChanged={load} />
-        ))}
+      <PageHead title={t("imaging.title")} />
+      <div className="stack">
+        <ErrorBox error={live.error} />
+        <Notice>{notice}</Notice>
+        {!live.data && !live.error && <Skeleton />}
+        {live.data && (
+          <div className="lanes two">
+            {lanes.map(([title, empty, statuses]) => {
+              const items = live.data?.filter((r) =>
+                (statuses as readonly string[]).includes(r.status),
+              );
+              return (
+                <Lane key={title} title={t(title)} count={items?.length ?? 0}>
+                  {items?.length === 0 && <Empty icon="imaging">{t(empty)}</Empty>}
+                  {items?.map((r) => (
+                    <RequestCard
+                      key={r.id}
+                      request={r}
+                      onChanged={live.reload}
+                      onNotice={setNotice}
+                    />
+                  ))}
+                </Lane>
+              );
+            })}
+          </div>
+        )}
       </div>
     </section>
   );
 }
 
+const NO_REPORT = { findings: "", conclusion: "" };
+
 function RequestCard({
   request,
   onChanged,
+  onNotice,
 }: {
   request: Request;
   onChanged: () => Promise<void>;
+  onNotice: (message: string) => void;
 }): ReactNode {
   const [when, setWhen] = useState("");
   const [detail, setDetail] = useState<Detail | null>(null);
-  const [findings, setFindings] = useState("");
-  const [conclusion, setConclusion] = useState("");
+  const [draft, setDraft] = useDraft<typeof NO_REPORT>(`report:${request.id}`);
+  const { findings, conclusion } = draft ?? NO_REPORT;
+  const write = (patch: Partial<typeof NO_REPORT>): void => {
+    const next = { findings, conclusion, ...patch };
+    setDraft(next.findings || next.conclusion ? next : null);
+  };
   const [error, setError] = useState<unknown>(null);
-  const [notice, setNotice] = useState("");
   const loadDetail = useCallback(async () => {
     if (request.status === "in_progress")
       setDetail(await api<Detail>(`/api/imaging/requests/${request.id}`));
   }, [request.id, request.status]);
   useEffect(() => {
-    void loadDetail();
+    loadDetail().catch(setError);
   }, [loadDetail]);
   const run = async (fn: () => Promise<string | void>): Promise<void> => {
     setError(null);
-    setNotice("");
+    onNotice("");
     try {
       const m = await fn();
-      if (m) setNotice(m);
+      if (m) onNotice(m);
       await onChanged();
       await loadDetail();
     } catch (e) {
@@ -162,25 +197,32 @@ function RequestCard({
   };
   return (
     <article className="card" data-exam={request.number}>
-      <h2>
-        {t("imaging.request", { number: request.number })}{" "}
+      <div className="card-head">
+        <h3>{request.patient?.name}</h3>
         <span className="badge">{t(`imaging.status.${request.status}`)}</span>
-      </h2>
+        <span className="muted code">{request.patient?.identifier}</span>
+      </div>
       <p>
-        <strong>{request.patient?.name}</strong>{" "}
-        <span className="muted">
-          {request.patient?.identifier} · {label(request.labelFr, request.labelAr)}
-        </span>
+        <strong>{label(request.labelFr, request.labelAr)}</strong>
+        <br />
+        <span className="muted">{t("imaging.request", { number: request.number })}</span>
       </p>
       {request.accession && (
         <p className="muted">{t("imaging.accession", { accession: request.accession })}</p>
       )}
       <ErrorBox error={error} />
-      <Notice>{notice}</Notice>
       {(request.status === "pending" || request.status === "scheduled") && (
         <div className="form">
           {request.scheduledFor && (
-            <p className="muted">{new Date(request.scheduledFor).toLocaleString()}</p>
+            <p className="item">
+              <Icon name="clock" size={18} />
+              <strong>
+                {new Date(request.scheduledFor).toLocaleString("fr-FR", {
+                  dateStyle: "short",
+                  timeStyle: "short",
+                })}
+              </strong>
+            </p>
           )}
           <label>
             {t("imaging.schedule.at")}
@@ -242,11 +284,19 @@ function RequestCard({
           </label>
           <label>
             {t("imaging.findings")}
-            <textarea rows={3} value={findings} onChange={(e) => setFindings(e.target.value)} />
+            <textarea
+              rows={3}
+              value={findings}
+              onChange={(e) => write({ findings: e.target.value })}
+            />
           </label>
           <label>
             {t("imaging.conclusion")}
-            <textarea rows={2} value={conclusion} onChange={(e) => setConclusion(e.target.value)} />
+            <textarea
+              rows={2}
+              value={conclusion}
+              onChange={(e) => write({ conclusion: e.target.value })}
+            />
           </label>
           <Btn
             className="primary"
@@ -262,6 +312,7 @@ function RequestCard({
                     body: { findings: findings.trim(), conclusion: conclusion.trim() },
                   },
                 );
+                setDraft(null);
                 return t("imaging.report.done", { version: r.version });
               })
             }

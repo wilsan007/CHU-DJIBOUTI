@@ -41,7 +41,7 @@ export const InvoiceListSchema = z.object({
   newest: z.enum(["true", "false"]).default("false"),
 });
 
-const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+const day = z.iso.date();
 export const RevenueSchema = z.object({
   from: day,
   to: day,

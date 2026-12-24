@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { createServer, type Server } from "node:http";
-import { mkdtempSync, readdirSync, rmSync } from "node:fs";
+import { mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -150,6 +150,43 @@ test("redémarrage du pont : les messages en file sont repris", async () => {
   const b = createForwarder({ spoolDir: dir, apiUrl, tokens: tokens() });
   await b.flush();
   assert.equal(b.pendingCount(), 0);
+  assert.equal(calls.length, 2);
+  rmSync(dir, { recursive: true, force: true });
+});
+
+test("fichier tronqué par une coupure de courant : mis de côté, les résultats suivants partent", async () => {
+  calls = [];
+  script = [];
+  const dir = mkdtempSync(join(tmpdir(), "bridge-"));
+  const f = createForwarder({ spoolDir: dir, apiUrl, tokens: tokens() });
+  writeFileSync(join(dir, "pending", "00000000000001-000001-x.json"), '{"id":"x","mess');
+  f.submit({
+    analyzer: "SIM1",
+    specimenScan: "S-10",
+    results: [{ code: "GLU", value: "5", unit: "" }],
+    skipped: [],
+  });
+  await until(() => f.pendingCount() === 0, "file vidée");
+  assert.equal(calls.length, 1);
+  assert.match(calls[0]!.message, /S-10/);
+  assert.deepEqual(readdirSync(join(dir, "rejected")), ["00000000000001-000001-x.json.unreadable"]);
+  rmSync(dir, { recursive: true, force: true });
+});
+
+test("résultat reçu pendant l'envoi du précédent : il part dans la foulée, sans attendre un autre résultat", async () => {
+  calls = [];
+  script = [];
+  const dir = mkdtempSync(join(tmpdir(), "bridge-"));
+  const f = createForwarder({ spoolDir: dir, apiUrl, tokens: tokens(), retryMs: 60_000 });
+  const message = (scan: string) => ({
+    analyzer: "SIM1",
+    specimenScan: scan,
+    results: [{ code: "GLU", value: "5", unit: "" }],
+    skipped: [],
+  });
+  f.submit(message("S-11"));
+  f.submit(message("S-12"));
+  await until(() => f.pendingCount() === 0, "les deux partis");
   assert.equal(calls.length, 2);
   rmSync(dir, { recursive: true, force: true });
 });

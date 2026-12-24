@@ -11,8 +11,8 @@ Voir `docs/adr/0001-noyau-applicatif-leger.md`.
 | Authentification par jeton OpenID Connect (Keycloak) et droits par rôle         | Fait (étape 5.5)       |
 | Journal d'audit et outbox en ajout seul, écrits dans la transaction de l'action | Fait (étapes 5.6, 6.2) |
 | Module identité : F1-1 à F1-6                                                   | Fait, testé            |
-| Distributeur d'événements, consommateurs                                        | Phase 2                |
-| Autres modules (F2 à F14)                                                       | Phase 4                |
+| Distributeur d'événements, consommateurs                                        | Fait, testé            |
+| Autres modules (F2 à F14), voir `src/modules`                                   | Faits, testés          |
 
 ## Routes du module identité
 
@@ -36,6 +36,17 @@ pnpm --filter @chu/api migrate
 pnpm --filter @chu/api start
 ```
 
+Réglages facultatifs (valeurs par défaut adaptées à une base distante derrière un pooler en mode transaction) :
+
+| Variable                | Défaut | Rôle                                               |
+| ----------------------- | ------ | -------------------------------------------------- |
+| `DB_POOL_MAX`           | 10     | connexions simultanées à la base                   |
+| `DB_CONNECT_TIMEOUT_MS` | 10000  | attente maximale d'une connexion, puis réponse 503 |
+| `DB_QUERY_TIMEOUT_MS`   | 45000  | durée maximale d'une requête, puis réponse 503     |
+| `SHUTDOWN_TIMEOUT_MS`   | 9000   | délai laissé aux requêtes en cours à l'arrêt       |
+
+Les index de `0023_query_indexes.sql` ne changent que la vitesse : l'API fonctionne avant et après cette migration.
+
 ## Règles du code
 
 - Un module ne lit jamais les tables d'un autre ; il passe par son interface ou par un événement.
@@ -58,3 +69,4 @@ pnpm --filter @chu/api start
 - Catalogues : `/api/catalog/*` (import CSV des actes et des payeurs, rapport ligne par ligne).
 - Facturation : `/api/admissions`, `/api/billing/quotes`, `/api/billing/invoices`, avoirs, caisse, rapport de recettes.
 - Rendez-vous : `/api/schedule/*`, `/api/appointments`, `/api/waitlist`, `/api/queue`.
+- Tableau de bord : `/api/dashboard?date=`, `/api/dashboard/trends?date=&days=` (chiffres agrégés, sans donnée personnelle).

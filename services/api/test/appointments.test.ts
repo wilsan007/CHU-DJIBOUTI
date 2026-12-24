@@ -416,8 +416,9 @@ test("F3-4 : le patient peut refuser les rappels ; un rendez-vous annulé n'est 
 
   const provider = new MemoryProvider();
   provider.fail = true;
-  const farFuture = new Date(Date.now() + 365 * 86_400_000);
-  const report = await sendDueReminders(db.app, provider, farFuture);
+  // Le matin même : rappels échus, rendez-vous encore à venir.
+  const morning = new Date(at(monday, "07:00"));
+  const report = await sendDueReminders(db.app, provider, morning);
   assert.equal(report.failed, 1);
   assert.equal(report.skipped, 2);
   assert.equal(report.sent, 0);

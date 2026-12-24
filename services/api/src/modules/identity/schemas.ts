@@ -1,13 +1,11 @@
 import { z } from "zod";
+import { isCalendarDate, localDate } from "../../common/time.ts";
 
 const isoDate = z
   .string()
   .regex(/^\d{4}-\d{2}-\d{2}$/, "Date attendue au format AAAA-MM-JJ")
-  .refine((value) => {
-    const d = new Date(`${value}T00:00:00Z`);
-    return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === value;
-  }, "Date inexistante")
-  .refine((value) => value <= new Date().toISOString().slice(0, 10), "Date dans le futur");
+  .refine(isCalendarDate, "Date inexistante")
+  .refine((value) => value <= localDate(new Date()), "Date dans le futur");
 
 const sex = z.enum(["female", "male"]);
 

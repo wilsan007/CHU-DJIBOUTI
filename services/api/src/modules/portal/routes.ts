@@ -30,7 +30,7 @@ declare module "fastify" {
 }
 
 const Identifier = z.string().trim().min(3).max(40);
-const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+const day = z.iso.date();
 
 /**
  * Routes du portail patient, toutes sous `/api/portal/`. Le crochet global d'authentification du personnel les laisse

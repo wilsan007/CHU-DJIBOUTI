@@ -49,6 +49,13 @@ Date : 3 novembre 2026. Ces décisions répondent aux questions ouvertes (`docs/
 | Q33 | **Compte créé avec la fiche** (facultatif), rôle déduit de la catégorie ; sinon rattachement manuel.                                                                                                                                                                                                                                                             | oui                                             |
 | Q34 | Matériel hors acte : **pas de validation du cadre** en bêta (motif obligatoire et traçabilité par patient et par lot) ; le bloc partage la réserve d'hospitalisation.                                                                                                                                                                                            | oui                                             |
 
+## Décisions complémentaires (24 décembre 2026)
+
+- **Recettes nettes** : seuls les avoirs sur des factures **déjà payées** sont déduits, dans le tableau de bord comme dans le rapport de recettes. Annuler une facture jamais payée ne change pas les recettes.
+- **Tickets de laboratoire et d'imagerie** : impossible de les terminer à la main tant qu'un résultat validé ou un compte rendu manque ; ils se terminent seuls. Exception : un acte de laboratoire sans analyse au catalogue.
+- **Réadmission** : un passage sans consultation est clos après **24 heures** si le patient revient dans le même service. Une consultation laissée ouverte bloque toujours et doit être clôturée.
+- **File après minuit** : un patient arrivé la veille reste dans la file pendant **12 heures** au plus, ce qui couvre une garde entière (8 à 10 heures).
+
 ## Ce qui reste volontairement ouvert
 
 Les valeurs médicales (seuils, interactions, posologies, valeurs de référence), les recettes d'actes réelles, le fournisseur de messages, le modèle d'analyseur, la liste des prix des médicaments et le plan réel des lits. Ils demandent un référent du CHU, pas une décision technique.

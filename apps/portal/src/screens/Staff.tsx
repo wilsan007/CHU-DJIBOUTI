@@ -1,7 +1,22 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
-import { api, ApiError, type Me } from "../api.ts";
+import { api, type Me } from "../api.ts";
 import { label, t } from "../i18n.ts";
-import { ErrorBox, Notice, confirmAction, ScrollTable, Btn } from "../ui.tsx";
+import { Icon } from "../icons.tsx";
+import {
+  Btn,
+  Empty,
+  ErrorBox,
+  Notice,
+  PageHead,
+  ScrollTable,
+  SearchBox,
+  Skeleton,
+  Split,
+  Tabs,
+  confirmAction,
+  useDraft,
+  useLive,
+} from "../ui.tsx";
 
 const CATEGORIES = [
   "physician",
@@ -94,19 +109,14 @@ export function Staff({ me }: { me: Me }): ReactNode {
     : ["members"];
   return (
     <section>
-      <h1>{t("staff.title")}</h1>
-      <nav aria-label="personnel" className="subtabs">
-        {tabs.map((x) => (
-          <button
-            key={x}
-            className={tab === x ? "tab active" : "tab"}
-            onClick={() => setTab(x)}
-            data-tab={x}
-          >
-            {t(`staff.tab.${x}`)}
-          </button>
-        ))}
-      </nav>
+      <PageHead title={t("staff.title")} />
+      <Tabs
+        name={t("staff.title")}
+        tabs={tabs}
+        current={tab}
+        onPick={setTab}
+        label={(x) => t(`staff.tab.${x}`)}
+      />
       {tab === "members" && <Members canManage={me.permissions.includes("staff:manage")} />}
       {tab === "roster" && <Roster />}
       {tab === "leaves" && <Leaves />}
@@ -116,85 +126,125 @@ export function Staff({ me }: { me: Me }): ReactNode {
 
 function Members({ canManage }: { canManage: boolean }): ReactNode {
   const [q, setQ] = useState("");
-  const [list, setList] = useState<Member[]>([]);
+  const [term, setTerm] = useState("");
   const [selected, setSelected] = useState<string | null>(null);
+  const [creating, setCreating] = useState(false);
   const [notice, setNotice] = useState("");
-  const [error, setError] = useState<unknown>(null);
-  const load = useCallback(async () => {
-    try {
-      setList(
-        (await api<{ staff: Member[] }>(`/api/staff?q=${encodeURIComponent(q.trim())}`)).staff,
-      );
-    } catch (e) {
-      setError(e);
-    }
-  }, [q]);
   useEffect(() => {
-    const timer = setTimeout(() => void load(), 200);
+    const timer = setTimeout(() => setTerm(q.trim()), 200);
     return () => clearTimeout(timer);
-  }, [load]);
+  }, [q]);
+  const live = useLive(
+    useCallback(
+      async () =>
+        (await api<{ staff: Member[] }>(`/api/staff?q=${encodeURIComponent(term)}`)).staff,
+      [term],
+    ),
+  );
 
   return (
-    <div className="cols">
-      <div className="card">
-        <ErrorBox error={error} />
-        <Notice>{notice}</Notice>
-        <input
-          aria-label={t("staff.search")}
-          placeholder={t("staff.search")}
-          value={q}
-          onChange={(e) => setQ(e.target.value)}
-        />
-        <ul className="list">
-          {list.map((m) => (
-            <li key={m.id}>
-              <button
-                className={selected === m.id ? "row active" : "row"}
-                data-member={m.matricule}
-                onClick={() => setSelected(m.id)}
-              >
-                <strong>{m.name}</strong>{" "}
-                <span className="muted">
-                  {m.matricule} · {t(`staff.cat.${m.category}`)} · {t(`staff.status.${m.status}`)}
-                </span>
+    <>
+      <Notice>{notice}</Notice>
+      <Split
+        picked={creating ? "new" : selected}
+        list={
+          <>
+            <ErrorBox error={live.error} />
+            <SearchBox
+              aria-label={t("staff.search")}
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+            />
+            {canManage && !creating && (
+              <button className="primary" onClick={() => setCreating(true)}>
+                <Icon name="plus" size={18} />
+                {t("staff.new")}
               </button>
-            </li>
-          ))}
-        </ul>
-        {canManage && (
+            )}
+            {!live.data && !live.error && <Skeleton />}
+            {live.data?.length === 0 && (
+              <Empty icon="staff">
+                {term ? t("common.noMatch", { q: term }) : t("staff.empty")}
+              </Empty>
+            )}
+            <ul className="list">
+              {live.data?.map((m) => (
+                <li key={m.id}>
+                  <button
+                    className={!creating && selected === m.id ? "row active" : "row"}
+                    data-member={m.matricule}
+                    onClick={() => {
+                      setSelected(m.id);
+                      setCreating(false);
+                    }}
+                  >
+                    <span className="row-top">
+                      <strong>{m.name}</strong>
+                      <span className="code">{m.matricule}</span>
+                    </span>
+                    <span className="row-flags">
+                      <span className="muted">{t(`staff.cat.${m.category}`)}</span>
+                      <span className={STATUS_CLASS[m.status] ?? "badge"}>
+                        {t(`staff.status.${m.status}`)}
+                      </span>
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </>
+        }
+      >
+        {creating ? (
           <NewMember
+            onCancel={() => setCreating(false)}
             onCreated={(m) => {
               setNotice(t("staff.created", { matricule: m.matricule }));
               setSelected(m.id);
-              void load();
+              setCreating(false);
+              void live.reload();
             }}
           />
-        )}
-      </div>
-      <div className="card">
-        {selected ? (
-          <MemberPanel key={selected} id={selected} canManage={canManage} onChanged={load} />
+        ) : selected ? (
+          <MemberPanel key={selected} id={selected} canManage={canManage} onChanged={live.reload} />
         ) : (
-          <p className="muted">{t("common.none")}</p>
+          <Empty icon="staff" big>
+            {t("staff.pick")}
+          </Empty>
         )}
-      </div>
-    </div>
+      </Split>
+    </>
   );
 }
 
-function NewMember({ onCreated }: { onCreated: (m: Member) => void }): ReactNode {
+const STATUS_CLASS: Record<string, string> = {
+  active: "flag ok",
+  on_leave: "badge go",
+  suspended: "flag critical",
+  left: "badge",
+};
+
+const BLANK = {
+  givenName: "",
+  familyName: "",
+  category: "nurse",
+  jobTitle: "",
+  departmentCode: "",
+  hiredOn: "",
+  phone: "",
+};
+
+function NewMember({
+  onCreated,
+  onCancel,
+}: {
+  onCreated: (m: Member) => void;
+  onCancel: () => void;
+}): ReactNode {
   const departments = useDepartments();
-  const [open, setOpen] = useState(false);
   const [account, setAccount] = useState({ on: false, username: "", email: "", password: "" });
-  const [f, setF] = useState({
-    givenName: "",
-    familyName: "",
-    category: "nurse",
-    jobTitle: "",
-    departmentCode: "",
-    hiredOn: "",
-    phone: "",
-  });
+  const [draft, setF] = useDraft<typeof BLANK>("staff");
+  const f = draft ?? BLANK;
   const [error, setError] = useState<unknown>(null);
   const submit = async (): Promise<void> => {
     setError(null);
@@ -220,71 +270,68 @@ function NewMember({ onCreated }: { onCreated: (m: Member) => void }): ReactNode
             : {}),
         },
       });
-      setAccount({ on: false, username: "", email: "", password: "" });
-      setOpen(false);
-      setF({ ...f, givenName: "", familyName: "", jobTitle: "", phone: "" });
+      setF(null);
       onCreated(m);
     } catch (e) {
       setError(e);
     }
   };
-  if (!open)
-    return (
-      <button className="primary" onClick={() => setOpen(true)}>
-        {t("staff.new")}
-      </button>
-    );
   return (
     <div className="form">
       <h2>{t("staff.new")}</h2>
-      <label>
-        {t("staff.givenName")}
-        <input value={f.givenName} onChange={(e) => setF({ ...f, givenName: e.target.value })} />
-      </label>
-      <label>
-        {t("staff.familyName")}
-        <input value={f.familyName} onChange={(e) => setF({ ...f, familyName: e.target.value })} />
-      </label>
-      <label>
-        {t("staff.category")}
-        <select value={f.category} onChange={(e) => setF({ ...f, category: e.target.value })}>
-          {CATEGORIES.map((c) => (
-            <option key={c} value={c}>
-              {t(`staff.cat.${c}`)}
-            </option>
-          ))}
-        </select>
-      </label>
-      <label>
-        {t("staff.jobTitle")}
-        <input value={f.jobTitle} onChange={(e) => setF({ ...f, jobTitle: e.target.value })} />
-      </label>
-      <label>
-        {t("staff.department")}
-        <select
-          value={f.departmentCode}
-          onChange={(e) => setF({ ...f, departmentCode: e.target.value })}
-        >
-          <option value="" />
-          {departments.map((d) => (
-            <option key={d.code} value={d.code}>
-              {label(d.nameFr, d.nameAr)}
-            </option>
-          ))}
-        </select>
-      </label>
-      <label>
-        {t("staff.hiredOn")}
-        <input
-          type="date"
-          value={f.hiredOn}
-          onChange={(e) => setF({ ...f, hiredOn: e.target.value })}
-        />
-      </label>
-      <label>
-        {t("staff.phone")}
-        <input value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} />
-      </label>
+      <div className="fields">
+        <label>
+          {t("staff.givenName")}
+          <input value={f.givenName} onChange={(e) => setF({ ...f, givenName: e.target.value })} />
+        </label>
+        <label>
+          {t("staff.familyName")}
+          <input
+            value={f.familyName}
+            onChange={(e) => setF({ ...f, familyName: e.target.value })}
+          />
+        </label>
+        <label>
+          {t("staff.category")}
+          <select value={f.category} onChange={(e) => setF({ ...f, category: e.target.value })}>
+            {CATEGORIES.map((c) => (
+              <option key={c} value={c}>
+                {t(`staff.cat.${c}`)}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          {t("staff.jobTitle")}
+          <input value={f.jobTitle} onChange={(e) => setF({ ...f, jobTitle: e.target.value })} />
+        </label>
+        <label>
+          {t("staff.department")}
+          <select
+            value={f.departmentCode}
+            onChange={(e) => setF({ ...f, departmentCode: e.target.value })}
+          >
+            <option value="">{t("staff.department.none")}</option>
+            {departments.map((d) => (
+              <option key={d.code} value={d.code}>
+                {label(d.nameFr, d.nameAr)}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          {t("staff.hiredOn")}
+          <input
+            type="date"
+            value={f.hiredOn}
+            onChange={(e) => setF({ ...f, hiredOn: e.target.value })}
+          />
+        </label>
+        <label>
+          {t("staff.phone")}
+          <input value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} />
+        </label>
+      </div>
       <label className="checks">
         <input
           type="checkbox"
@@ -295,7 +342,7 @@ function NewMember({ onCreated }: { onCreated: (m: Member) => void }): ReactNode
         {t("staff.account.create")}
       </label>
       {account.on && (
-        <>
+        <div className="fields">
           <label>
             {t("staff.account.username")}
             <input
@@ -315,11 +362,12 @@ function NewMember({ onCreated }: { onCreated: (m: Member) => void }): ReactNode
             {t("staff.account.password")}
             <input
               type="password"
+              autoComplete="new-password"
               value={account.password}
               onChange={(e) => setAccount({ ...account, password: e.target.value })}
             />
           </label>
-        </>
+        </div>
       )}
       <ErrorBox error={error} />
       <div className="actions">
@@ -341,7 +389,14 @@ function NewMember({ onCreated }: { onCreated: (m: Member) => void }): ReactNode
         >
           {t("staff.create")}
         </Btn>
-        <button onClick={() => setOpen(false)}>{t("common.cancel")}</button>
+        <button
+          onClick={() => {
+            setF(null);
+            onCancel();
+          }}
+        >
+          {t("common.cancel")}
+        </button>
       </div>
     </div>
   );
@@ -386,30 +441,42 @@ function MemberPanel({
     }
   };
 
-  if (!m) return <ErrorBox error={error} />;
+  if (!m) return error ? <ErrorBox error={error} /> : <Skeleton rows={5} />;
   return (
     <div className="form" data-member-panel={m.matricule}>
-      <h2>
-        {m.name} <span className="muted">{m.matricule}</span>
-      </h2>
+      <div className="card-head">
+        <h2>{m.name}</h2>
+        <span className={STATUS_CLASS[m.status] ?? "badge"}>{t(`staff.status.${m.status}`)}</span>
+        <span className="muted code">{m.matricule}</span>
+      </div>
       <p>
-        {t(`staff.cat.${m.category}`)} · {m.jobTitle} · {m.departmentCode ?? ""} ·{" "}
-        <span className="badge">{t(`staff.status.${m.status}`)}</span>
+        {[t(`staff.cat.${m.category}`), m.jobTitle, m.departmentCode].filter(Boolean).join(" · ")}
       </p>
       <ErrorBox error={error} />
-      <Notice>{notice}</Notice>
+      <Notice keep>{notice}</Notice>
       {canManage && (
         <>
           <p className="muted">
-            {m.phone} · {t("staff.hiredOn")} {m.hiredOn} ·{" "}
-            {m.userId ? `${t("staff.link")} : ${m.userId}` : ""}
+            {[
+              m.phone,
+              `${t("staff.hiredOn")} : ${m.hiredOn}`,
+              m.userId && `${t("staff.linked")} : ${m.userId}`,
+            ]
+              .filter(Boolean)
+              .join(" · ")}
           </p>
           <h3>{t("staff.qualifications")}</h3>
           <ul className="plain" data-qualifications>
             {(m.qualifications ?? []).map((x) => (
-              <li key={x.id} data-qualification={x.title}>
-                <strong>{t(`staff.qualification.kind.${x.kind}`)}</strong> {x.title} {x.number}{" "}
-                {x.expiresOn && `· ${t("staff.qualification.expires")} ${x.expiresOn}`}{" "}
+              <li key={x.id} className="item" data-qualification={x.title}>
+                <span className="grow">
+                  <strong>{t(`staff.qualification.kind.${x.kind}`)}</strong> {x.title} {x.number}{" "}
+                  {x.expiresOn && (
+                    <span className="muted">
+                      · {t("staff.qualification.expires")} {x.expiresOn}
+                    </span>
+                  )}
+                </span>
                 {x.revoked ? (
                   <span className="flag critical">{t("staff.qualification.revoked")}</span>
                 ) : (
@@ -497,7 +564,13 @@ function MemberPanel({
               why={status.reason.trim().length < 3 ? t("why.reason", { n: 3 }) : null}
               onClick={() =>
                 void run(async () => {
-                  if (status.status !== "active" && !confirmAction(t("confirm.staffStatus")))
+                  if (
+                    status.status !== "active" &&
+                    !(await confirmAction(
+                      t("confirm.staffStatus", { name: m.name }),
+                      t(`staff.status.${status.status}`),
+                    ))
+                  )
                     return;
                   const r = await api<{ removedShifts: number; account: string | null }>(
                     `/api/staff/${id}/status`,
@@ -524,6 +597,7 @@ function MemberPanel({
             </Btn>
           </div>
 
+          <h3>{t("staff.link")}</h3>
           <div className="inline">
             <input
               aria-label={t("staff.link")}
@@ -616,7 +690,7 @@ function Roster(): ReactNode {
       setNotice(t("staff.roster.added"));
       await load();
     } catch (e) {
-      setError(e instanceof ApiError ? e : e);
+      setError(e);
     }
   };
   const remove = async (id: string): Promise<void> => {
@@ -630,43 +704,67 @@ function Roster(): ReactNode {
   };
 
   return (
-    <div className="cols">
+    <div className="cols wide-first">
       <div className="card">
         <p className="muted">{t("staff.roster.hint")}</p>
-        <label>
-          {t("staff.department")}
-          <select
-            aria-label={t("staff.department")}
-            value={dept}
-            onChange={(e) => setDept(e.target.value)}
-          >
-            {departments.map((d) => (
-              <option key={d.code} value={d.code}>
-                {label(d.nameFr, d.nameAr)}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          {t("staff.roster.from")}
-          <input type="date" value={from} onChange={(e) => setFrom(e.target.value)} />
-        </label>
+        <div className="fields">
+          <label>
+            {t("staff.department")}
+            <select
+              aria-label={t("staff.department")}
+              value={dept}
+              onChange={(e) => setDept(e.target.value)}
+            >
+              {departments.map((d) => (
+                <option key={d.code} value={d.code}>
+                  {label(d.nameFr, d.nameAr)}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            {t("staff.roster.from")}
+            <input
+              type="date"
+              value={from}
+              onChange={(e) => e.target.value && setFrom(e.target.value)}
+            />
+          </label>
+        </div>
         <h2>{t("staff.roster.onDuty")}</h2>
-        <ul className="plain" data-onduty>
+        <ul className="chips" data-onduty>
           {duty.map((d) => (
-            <li key={d.id}>{d.name}</li>
+            <li key={d.id} className="badge go">
+              {d.name}
+            </li>
           ))}
         </ul>
+        {duty.length === 0 && <p className="muted">{t("staff.roster.nobody")}</p>}
+        <h2>{t("staff.roster.week")}</h2>
+        {shifts.length === 0 && <Empty icon="mySpace">{t("staff.roster.empty")}</Empty>}
         <ScrollTable>
           <table className="table" data-roster>
+            {shifts.length > 0 && (
+              <thead>
+                <tr>
+                  <th>{t("staff.roster.date")}</th>
+                  <th>{t("staff.roster.hours")}</th>
+                  <th>{t("staff.roster.member")}</th>
+                  <th>{t("staff.roster.kind")}</th>
+                  <td />
+                </tr>
+              </thead>
+            )}
             <tbody>
               {shifts.map((s) => (
                 <tr key={s.id} data-shift={s.name}>
-                  <td>{localDay(s.startsAt)}</td>
-                  <td>
+                  <td className="nowrap">{localDay(s.startsAt)}</td>
+                  <td className="nowrap">
                     {localHour(s.startsAt)}–{localHour(s.endsAt)}
                   </td>
-                  <td>{s.name}</td>
+                  <td>
+                    <strong>{s.name}</strong>
+                  </td>
                   <td>{t(`staff.roster.kind.${s.kind}`)}</td>
                   <td>
                     <button className="ghost" onClick={() => void remove(s.id)}>
@@ -680,6 +778,7 @@ function Roster(): ReactNode {
         </ScrollTable>
       </div>
       <div className="card form">
+        <h2>{t("staff.roster.new")}</h2>
         <Notice>{notice}</Notice>
         <label>
           {t("staff.roster.member")}
@@ -688,7 +787,7 @@ function Roster(): ReactNode {
             value={f.memberId}
             onChange={(e) => setF({ ...f, memberId: e.target.value })}
           >
-            <option value="" />
+            <option value="">{t("staff.roster.choose")}</option>
             {members.map((m) => (
               <option key={m.id} value={m.id}>
                 {m.name} ({m.matricule})
@@ -744,19 +843,16 @@ function Roster(): ReactNode {
 }
 
 function Leaves(): ReactNode {
-  const [list, setList] = useState<Leave[]>([]);
   const [notes, setNotes] = useState<Record<string, string>>({});
   const [error, setError] = useState<unknown>(null);
-  const load = useCallback(async () => {
-    try {
-      setList((await api<{ leaves: Leave[] }>("/api/staff/leaves?status=requested")).leaves);
-    } catch (e) {
-      setError(e);
-    }
-  }, []);
-  useEffect(() => {
-    void load();
-  }, [load]);
+  const live = useLive(
+    useCallback(
+      async () => (await api<{ leaves: Leave[] }>("/api/staff/leaves?status=requested")).leaves,
+      [],
+    ),
+  );
+  const list = live.data ?? [];
+  const load = live.reload;
   const decide = async (id: string, approve: boolean): Promise<void> => {
     setError(null);
     try {
@@ -771,12 +867,19 @@ function Leaves(): ReactNode {
   };
   return (
     <div className="card">
-      <ErrorBox error={error} />
-      {list.length === 0 && <p className="muted">{t("common.none")}</p>}
+      <ErrorBox error={error ?? live.error} />
+      {!live.data && !live.error && <Skeleton />}
+      {live.data?.length === 0 && <Empty icon="mySpace">{t("staff.leave.empty")}</Empty>}
       {list.map((l) => (
-        <div key={l.id} className="warn" data-leave={l.name}>
-          <strong>{l.name}</strong> · {t(`staff.leave.kind.${l.kind}`)} · {l.startsOn} → {l.endsOn}{" "}
-          {l.reason && `· ${l.reason}`}
+        <div key={l.id} className="request" data-leave={l.name}>
+          <p>
+            <strong>{l.name}</strong> · {t(`staff.leave.kind.${l.kind}`)}
+            <br />
+            <span className="muted">
+              {t("common.period", { from: l.startsOn, to: l.endsOn })}
+              {l.reason && ` · ${l.reason}`}
+            </span>
+          </p>
           <div className="inline">
             <input
               aria-label={t("staff.leave.note")}

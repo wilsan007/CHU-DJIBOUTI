@@ -822,3 +822,25 @@ test("la liste de travail des échantillons montre l'état, les analyses et les 
   );
   assert.equal((await call("doctor", "GET", "/api/lab/specimens", undefined, DR)).status, 403);
 });
+
+test("un ticket d'analyses ne se termine pas à la main tant qu'un résultat validé manque", async () => {
+  const c = await collected();
+  const ticket = await db.owner.query<{ ticket_id: string }>(
+    "select ticket_id from lab.requests where id = $1",
+    [c.request.id],
+  );
+  const res = await call(
+    "lab",
+    "POST",
+    `/api/department-tickets/${ticket.rows[0]?.ticket_id}/complete`,
+    undefined,
+    TECH,
+  );
+  assert.equal(res.status, 409, res.raw);
+  assert.equal(res.body.error.code, "result_missing");
+  const after = await db.owner.query<{ status: string }>(
+    "select status from orders.department_tickets where id = $1",
+    [ticket.rows[0]?.ticket_id],
+  );
+  assert.equal(after.rows[0]?.status, "in_progress", "le ticket reste à faire");
+});

@@ -68,7 +68,15 @@ export async function requireAct(tx: Tx | Db, code: string): Promise<Act> {
   return act;
 }
 
-export async function requirePayer(tx: Tx | Db, code: string): Promise<Payer> {
+/**
+ * Payeur proposé à l'admission. `allowInactive` : pour finir un séjour commencé quand ce payeur était encore proposé, sinon
+ * sa désactivation empêcherait la sortie du patient.
+ */
+export async function requirePayer(
+  tx: Tx | Db,
+  code: string,
+  options: { allowInactive?: boolean } = {},
+): Promise<Payer> {
   const res = await tx.query<{
     code: string;
     name_fr: string;
@@ -80,7 +88,7 @@ export async function requirePayer(tx: Tx | Db, code: string): Promise<Payer> {
   ]);
   const r = res.rows[0];
   if (!r) throw notFound(`Payeur ${code}`);
-  if (!r.active)
+  if (!r.active && !options.allowInactive)
     throw new DomainError("payer_inactive", `Le payeur ${code} n'est plus proposé.`, 409);
   return {
     code: r.code,
@@ -305,6 +313,9 @@ interface ParsedAct {
   updatedOn: string;
 }
 
+/** Plus grand montant enregistrable (colonne entière de la base) : au-delà, la ligne est rejetée, pas tout l'import. */
+const MAX_TARIFF = 2_147_483_647;
+
 function parseActRow(
   cells: string[],
   departments: Set<string>,
@@ -317,7 +328,7 @@ function parseActRow(
   if (!labelFr) errors.push("libellé français manquant");
   if (!labelAr) errors.push("libellé arabe manquant");
   const price = Number(tariff);
-  if (!tariff || !/^\d+$/.test(tariff) || !Number.isSafeInteger(price)) {
+  if (!tariff || !/^\d+$/.test(tariff) || price > MAX_TARIFF) {
     errors.push("tarif : entier positif attendu (francs Djibouti)");
   }
   if (!department || !departments.has(department))
