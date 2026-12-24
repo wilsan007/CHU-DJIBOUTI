@@ -1,0 +1,162 @@
+diff --git a/apps/portal/src/App.tsx b/apps/portal/src/App.tsx
+index 4c72c0e..0a062db 100644
+--- a/apps/portal/src/App.tsx
++++ b/apps/portal/src/App.tsx
+@@ -70,6 +70,13 @@ const SCREENS: Screen[] = [
+     load: () =>
+       import("./screens/Hospitalization.tsx").then((m) => ({ default: m.Hospitalization })),
+   },
++  {
++    id: "tickets",
++    permission: "ticket:work",
++    load: () => import("./screens/Tickets.tsx").then((m) => ({ default: m.Tickets })),
++    // Laboratoire et imagerie traitent leurs tickets dans leur propre écran.
++    visible: (me) => me.roles.includes("nurse"),
++  },
+   {
+     id: "material",
+     permission: "stock:consume",
+diff --git a/apps/portal/src/icons.tsx b/apps/portal/src/icons.tsx
+index c2b8a95..a7449b7 100644
+--- a/apps/portal/src/icons.tsx
++++ b/apps/portal/src/icons.tsx
+@@ -13,6 +13,7 @@ const PATHS = {
+     "M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M12 7v10M9 9.5h6M8.5 12.5h7M9.5 15.5h5",
+   hosp: "M3 5v14M3 15h18v4M21 15v-2.5a3 3 0 0 0-3-3h-7V15M7 12.5a1.8 1.8 0 1 0 0-3.6 1.8 1.8 0 0 0 0 3.6z",
+   material: "M18 3l3 3M19.5 4.5L16 8M13 5l6 6M14.5 6.5l-8 8V18h3.5l8-8M6.5 18L3 21M11 10l1.5 1.5",
++  tickets: "M4 7h16v3a2 2 0 0 0 0 4v3H4v-3a2 2 0 0 0 0-4zM14 7v10M7.5 10.5h3M7.5 13.5h3",
+   staff:
+     "M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM2.5 20a6.5 6.5 0 0 1 13 0M16 4.4a3.5 3.5 0 0 1 0 6.2M18 14.2a6.5 6.5 0 0 1 3.5 5.8",
+   mySpace: "M4 6h16v14H4zM4 10h16M8 3v4M16 3v4M9.5 15l2 2 3.5-3.5",
+diff --git a/apps/portal/src/screens/Tickets.tsx b/apps/portal/src/screens/Tickets.tsx
+new file mode 100644
+index 0000000..e5fd669
+--- /dev/null
++++ b/apps/portal/src/screens/Tickets.tsx
+@@ -0,0 +1,88 @@
++import { useCallback, useState, type ReactNode } from "react";
++import { api } from "../api.ts";
++import { DepartmentPicker, useDepartment } from "../department.tsx";
++import { label, t } from "../i18n.ts";
++import { Empty, ErrorBox, Notice, PageHead, Skeleton, useLive } from "../ui.tsx";
++
++interface Ticket {
++  id: string;
++  code: string;
++  orderNumber: string;
++  status: "sent" | "in_progress" | "completed" | "cancelled";
++  patient: { name: string; identifier: string } | null;
++  items: { actCode: string; labelFr: string; labelAr: string; quantity: number }[];
++}
++
++/** Prestations à réaliser par le service (tickets libérés par la caisse ou urgences vitales). */
++export function Tickets(): ReactNode {
++  const department = useDepartment("all", "HOSP");
++  const [failure, setFailure] = useState<unknown>(null);
++  const [notice, setNotice] = useState("");
++  const live = useLive(
++    useCallback(
++      async () =>
++        (
++          await api<{ tickets: Ticket[] }>(
++            `/api/department-tickets?department=${encodeURIComponent(department.code)}`,
++          )
++        ).tickets.filter((x) => x.status === "sent" || x.status === "in_progress"),
++      [department.code],
++    ),
++    5000,
++  );
++  const move = async (ticket: Ticket, action: "start" | "complete"): Promise<void> => {
++    setFailure(null);
++    setNotice("");
++    try {
++      await api(`/api/department-tickets/${ticket.id}/${action}`, { method: "POST" });
++      setNotice(t(`tickets.${action}.done`, { code: ticket.code }));
++      await live.reload();
++    } catch (e) {
++      setFailure(e);
++    }
++  };
++  return (
++    <section>
++      <PageHead title={t("tickets.title")} sub={t("tickets.hint")} />
++      <div className="stack">
++        <ErrorBox error={failure ?? live.error ?? department.error} />
++        <Notice>{notice}</Notice>
++        <DepartmentPicker
++          value={department.code}
++          list={department.list}
++          onChange={department.choose}
++        />
++        {!live.data && !live.error && <Skeleton />}
++        {live.data?.length === 0 && <Empty icon="tickets">{t("tickets.empty")}</Empty>}
++        <ul className="list">
++          {live.data?.map((x) => (
++            <li key={x.id} className="card" data-ticket={x.code}>
++              <div className="row-top">
++                <strong>{x.patient?.name}</strong>
++                <span className="code">{x.code}</span>
++              </div>
++              <ul>
++                {x.items.map((i) => (
++                  <li key={i.actCode}>
++                    {label(i.labelFr, i.labelAr)} × {i.quantity}
++                  </li>
++                ))}
++              </ul>
++              <div className="actions">
++                {x.status === "sent" ? (
++                  <button className="primary" onClick={() => void move(x, "start")}>
++                    {t("tickets.start")}
++                  </button>
++                ) : (
++                  <button className="primary" onClick={() => void move(x, "complete")}>
++                    {t("tickets.complete")}
++                  </button>
++                )}
++              </div>
++            </li>
++          ))}
++        </ul>
++      </div>
++    </section>
++  );
++}
+diff --git a/packages/i18n/src/ar.json b/packages/i18n/src/ar.json
+index 8179999..615826d 100644
+--- a/packages/i18n/src/ar.json
++++ b/packages/i18n/src/ar.json
+@@ -760,5 +760,13 @@
+   "pharmacy.status.cancelled": "ملغاة",
+   "cashier.method.exempt": "معفى",
+   "department.mine": "قسمي",
+-  "act.category.other": "أعمال أخرى"
++  "act.category.other": "أعمال أخرى",
++  "nav.tickets": "الخدمات المطلوبة",
++  "tickets.title": "خدمات القسم",
++  "tickets.hint": "لا تصل إلى هنا إلا الطلبات المدفوعة في الصندوق أو المصرّح بها كحالة طارئة.",
++  "tickets.empty": "لا توجد خدمات للتنفيذ. تُحدَّث القائمة تلقائيًا.",
++  "tickets.start": "بدء",
++  "tickets.complete": "إنهاء",
++  "tickets.start.done": "بدأت الخدمة {code}.",
++  "tickets.complete.done": "انتهت الخدمة {code}."
+ }
+diff --git a/packages/i18n/src/fr.json b/packages/i18n/src/fr.json
+index 9e4fb1d..d5f83fe 100644
+--- a/packages/i18n/src/fr.json
++++ b/packages/i18n/src/fr.json
+@@ -760,5 +760,13 @@
+   "pharmacy.status.cancelled": "annulée",
+   "cashier.method.exempt": "Exonéré",
+   "department.mine": "Mon service",
+-  "act.category.other": "Autres actes"
++  "act.category.other": "Autres actes",
++  "nav.tickets": "Prestations",
++  "tickets.title": "Prestations du service",
++  "tickets.hint": "Seules les demandes payées à la caisse, ou déclarées en urgence vitale, arrivent ici.",
++  "tickets.empty": "Aucune prestation à réaliser. La liste se met à jour toute seule.",
++  "tickets.start": "Commencer",
++  "tickets.complete": "Terminer",
++  "tickets.start.done": "Prestation {code} commencée.",
++  "tickets.complete.done": "Prestation {code} terminée."
+ }

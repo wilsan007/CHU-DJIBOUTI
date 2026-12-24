@@ -1,0 +1,373 @@
+diff --git a/apps/portal/src/api.ts b/apps/portal/src/api.ts
+index ee6fd3b..e876521 100644
+--- a/apps/portal/src/api.ts
++++ b/apps/portal/src/api.ts
+@@ -29,6 +29,12 @@ export const getPending = (): number => pendingCount;
+ /** Actions en cours : un second clic identique (double clic, doigt qui insiste) rejoint la même requête au lieu d'en créer une deuxième. */
+ const inflight = new Map<string, Promise<unknown>>();
+ 
++/**
++ * Clés des actions dont l'issue est inconnue (réseau coupé, serveur injoignable). Si la personne recommence la même action,
++ * la même clé repart : le serveur reconnaît l'action et ne la fait pas deux fois. Rien n'est renvoyé tout seul.
++ */
++const uncertain = new Map<string, string>();
++
+ /** Appel de l'API avec le jeton Keycloak. Les erreurs de l'API gardent leur code (ex. possible_duplicates). */
+ export function api<T>(
+   path: string,
+@@ -39,14 +45,28 @@ export function api<T>(
+   const key = `${method} ${path} ${JSON.stringify(options.body ?? options.csv ?? "")}`;
+   const running = inflight.get(key);
+   if (running) return running as Promise<T>;
+-  const p = call<T>(path, options).finally(() => inflight.delete(key));
++  const idempotencyKey = uncertain.get(key) ?? crypto.randomUUID();
++  const p = call<T>(path, { ...options, idempotencyKey })
++    .then(
++      (answer) => {
++        uncertain.delete(key);
++        return answer;
++      },
++      (error: unknown) => {
++        // Refus clair de l'API (4xx) : l'action n'a pas eu lieu. Sinon on ne sait pas : on garde la clé.
++        if (error instanceof ApiError && error.status < 500) uncertain.delete(key);
++        else uncertain.set(key, idempotencyKey);
++        throw error;
++      },
++    )
++    .finally(() => inflight.delete(key));
+   inflight.set(key, p);
+   return p;
+ }
+ 
+ async function call<T>(
+   path: string,
+-  options: { method?: string; body?: unknown; csv?: string },
++  options: { method?: string; body?: unknown; csv?: string; idempotencyKey?: string },
+ ): Promise<T> {
+   bump(1);
+   try {
+@@ -58,7 +78,7 @@ async function call<T>(
+ 
+ async function rawCall<T>(
+   path: string,
+-  options: { method?: string; body?: unknown; csv?: string },
++  options: { method?: string; body?: unknown; csv?: string; idempotencyKey?: string },
+ ): Promise<T> {
+   const write = (options.method ?? "GET") !== "GET";
+   const token = await accessToken(write);
+@@ -67,6 +87,7 @@ async function rawCall<T>(
+     method: options.method ?? "GET",
+     headers: {
+       authorization: `Bearer ${token ?? ""}`,
++      ...(options.idempotencyKey ? { "idempotency-key": options.idempotencyKey } : {}),
+       ...(options.csv !== undefined ? { "content-type": "text/csv" } : {}),
+       ...(options.body !== undefined ? { "content-type": "application/json" } : {}),
+     },
+diff --git a/services/api/migrations/0024_idempotency.sql b/services/api/migrations/0024_idempotency.sql
+new file mode 100644
+index 0000000..202d519
+--- /dev/null
++++ b/services/api/migrations/0024_idempotency.sql
+@@ -0,0 +1,22 @@
++-- Clés d'idempotence : une écriture renvoyée après une coupure de réseau n'est jamais exécutée deux fois.
++-- La clé est insérée DANS la transaction métier : soit les deux sont enregistrées, soit aucune.
++create schema requests;
++
++create table requests.idempotency_keys (
++  user_id text not null,
++  key uuid not null,
++  -- Empreinte de la méthode, de l'adresse et du contenu : une même clé ne sert qu'à une seule action.
++  fingerprint text not null,
++  -- Nuls tant que la réponse n'a pas été conservée (arrêt du serveur juste après l'enregistrement).
++  status integer,
++  response text,
++  created_at timestamptz not null default now(),
++  primary key (user_id, key)
++);
++create index idempotency_keys_created_idx on requests.idempotency_keys (created_at);
++
++revoke all on schema requests from public;
++revoke all on all tables in schema requests from public;
++grant usage on schema requests to chu_app;
++-- Suppression autorisée : les réponses contiennent des données de santé et sont purgées après 48 heures.
++grant select, insert, update, delete on requests.idempotency_keys to chu_app;
+diff --git a/services/api/src/app.ts b/services/api/src/app.ts
+index b54f388..0dfafdf 100644
+--- a/services/api/src/app.ts
++++ b/services/api/src/app.ts
+@@ -6,6 +6,7 @@ import { can, PERMISSIONS } from "./auth/permissions.ts";
+ import type { Db } from "./db.ts";
+ import { DomainError } from "./errors.ts";
+ import { databaseFailure, requestFailure } from "./failures.ts";
++import { registerIdempotency } from "./idempotency.ts";
+ import { registerAppointmentRoutes } from "./modules/appointments/routes.ts";
+ import { registerHistoryRoutes } from "./history.ts";
+ import { registerClinicalRoutes } from "./modules/clinical/routes.ts";
+@@ -80,6 +81,8 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
+     }
+   });
+ 
++  registerIdempotency(app, deps.db);
++
+   app.setErrorHandler((error, request, reply) => {
+     if (error instanceof DomainError) {
+       return reply.status(error.status).send({
+diff --git a/services/api/src/db.ts b/services/api/src/db.ts
+index fa91b81..a827960 100644
+--- a/services/api/src/db.ts
++++ b/services/api/src/db.ts
+@@ -1,4 +1,5 @@
+ import pg from "pg";
++import { claimKey } from "./idempotency.ts";
+ 
+ export type Db = pg.Pool;
+ export type Tx = pg.PoolClient;
+@@ -40,6 +41,7 @@ export async function withTransaction<T>(db: Db, fn: (tx: Tx) => Promise<T>): Pr
+   try {
+     await tx.query("begin");
+     const result = await fn(tx);
++    await claimKey(tx);
+     await tx.query("commit");
+     return result;
+   } catch (error) {
+diff --git a/services/api/src/idempotency.ts b/services/api/src/idempotency.ts
+new file mode 100644
+index 0000000..5e944bc
+--- /dev/null
++++ b/services/api/src/idempotency.ts
+@@ -0,0 +1,111 @@
++import { AsyncLocalStorage } from "node:async_hooks";
++import { createHash } from "node:crypto";
++import type { FastifyInstance } from "fastify";
++import type { Db, Tx } from "./db.ts";
++import { DomainError } from "./errors.ts";
++
++/**
++ * Idempotence des écritures. Le portail envoie un en-tête `Idempotency-Key` (UUID) ; s'il renvoie la même action après une
++ * coupure, la première réponse lui est rendue et rien n'est refait. La clé est posée dans la transaction métier elle-même.
++ */
++interface Claim {
++  userId: string;
++  key: string;
++  fingerprint: string;
++  claimed: boolean;
++}
++
++const current = new AsyncLocalStorage<Claim>();
++const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
++const WRITES = new Set(["POST", "PUT", "DELETE"]);
++export const RETENTION_HOURS = 48;
++
++const alreadyDone = (): DomainError =>
++  new DomainError(
++    "already_done",
++    "Cette action est déjà enregistrée. Actualisez l'écran pour voir le résultat.",
++    409,
++  );
++
++/** Appelée par `withTransaction` juste avant la validation : pose la clé de la requête en cours, une seule fois. */
++export async function claimKey(tx: Tx): Promise<void> {
++  const claim = current.getStore();
++  if (!claim || claim.claimed) return;
++  const res = await tx.query(
++    `insert into requests.idempotency_keys (user_id, key, fingerprint) values ($1, $2, $3)
++     on conflict do nothing`,
++    [claim.userId, claim.key, claim.fingerprint],
++  );
++  // Une requête identique vient d'aboutir : lever une erreur ici annule toute la transaction.
++  if (!res.rowCount) throw alreadyDone();
++  claim.claimed = true;
++}
++
++export function registerIdempotency(app: FastifyInstance, db: Db): void {
++  const claims = new WeakMap<object, Claim>();
++
++  // `preHandler` : le contenu est lu et la personne identifiée.
++  app.addHook("preHandler", async (request, reply) => {
++    const key = request.headers["idempotency-key"];
++    if (key === undefined || !request.user || !WRITES.has(request.method)) return;
++    if (typeof key !== "string" || !UUID.test(key))
++      throw new DomainError("invalid_idempotency_key", "Clé d'idempotence invalide.", 400);
++    const fingerprint = createHash("sha256")
++      .update(`${request.method} ${request.url} ${JSON.stringify(request.body ?? null)}`)
++      .digest("hex");
++    const claim = { userId: request.user.id, key: key.toLowerCase(), fingerprint, claimed: false };
++    const found = await db.query<{
++      fingerprint: string;
++      status: number | null;
++      response: string | null;
++    }>(
++      "select fingerprint, status, response from requests.idempotency_keys where user_id = $1 and key = $2",
++      [claim.userId, claim.key],
++    );
++    const row = found.rows[0];
++    if (!row) {
++      claims.set(request, claim);
++      return;
++    }
++    if (row.fingerprint !== fingerprint)
++      throw new DomainError(
++        "idempotency_key_reused",
++        "Cette clé a déjà servi pour une autre action.",
++        422,
++      );
++    if (row.status === null) throw alreadyDone();
++    void reply.header("idempotency-replayed", "true");
++    if (row.response) void reply.type("application/json; charset=utf-8");
++    return reply.status(row.status).send(row.response ?? "");
++  });
++
++  // Forme à rappel obligatoire : `run(…, done)` transmet le contexte au reste de la requête.
++  app.addHook("preHandler", (request, _reply, done) => {
++    const claim = claims.get(request);
++    if (claim) current.run(claim, done);
++    else done();
++  });
++
++  app.addHook("onSend", async (request, reply, payload) => {
++    const claim = claims.get(request);
++    if (!claim?.claimed) return payload;
++    try {
++      await db.query(
++        "update requests.idempotency_keys set status = $3, response = $4 where user_id = $1 and key = $2",
++        [claim.userId, claim.key, reply.statusCode, typeof payload === "string" ? payload : null],
++      );
++    } catch (error) {
++      // L'action est faite : la réponse part quand même. Un renvoi recevra « already_done ».
++      request.log.error({ err: error }, "réponse d'idempotence non conservée");
++    }
++    return payload;
++  });
++}
++
++/** Purge périodique : au-delà de 48 heures, aucun poste ne renvoie plus la même action. */
++export async function purgeIdempotencyKeys(db: Db): Promise<number> {
++  const res = await db.query(
++    `delete from requests.idempotency_keys where created_at < now() - interval '${RETENTION_HOURS} hours'`,
++  );
++  return res.rowCount ?? 0;
++}
+diff --git a/services/api/src/server.ts b/services/api/src/server.ts
+index b6766e8..886ccd8 100644
+--- a/services/api/src/server.ts
++++ b/services/api/src/server.ts
+@@ -9,6 +9,7 @@ import { escalateOverdue } from "./modules/lab/service.ts";
+ import { pacsConfigFromEnv, syncStudies, syncWorklists } from "./modules/imaging/pacs.ts";
+ import { portalConfigFromEnv } from "./modules/portal/service.ts";
+ import { every } from "./common/periodic.ts";
++import { purgeIdempotencyKeys } from "./idempotency.ts";
+ import { providerFromEnv } from "./common/sms.ts";
+ import { sendDueReminders, type NotificationProvider } from "./modules/appointments/reminders.ts";
+ 
+@@ -61,6 +62,12 @@ dispatcher.start(Number(process.env.DISPATCH_INTERVAL_MS ?? 500));
+ 
+ appLog = (m) => app.log.info(m);
+ const jobs = [
++  // Réponses conservées pour l'idempotence : elles contiennent des données de santé, purgées après 48 heures.
++  every(
++    3_600_000,
++    () => purgeIdempotencyKeys(db),
++    (error) => app.log.error({ err: error }, "échec de la purge des clés d'idempotence"),
++  ),
+   every(
+     Number(process.env.REMINDER_INTERVAL_MS ?? 60_000),
+     () => sendDueReminders(db, provider),
+diff --git a/services/api/test/idempotency.test.ts b/services/api/test/idempotency.test.ts
+new file mode 100644
+index 0000000..1b5f235
+--- /dev/null
++++ b/services/api/test/idempotency.test.ts
+@@ -0,0 +1,93 @@
++import assert from "node:assert/strict";
++import { randomUUID } from "node:crypto";
++import { after, before, test } from "node:test";
++import { purgeIdempotencyKeys } from "../src/idempotency.ts";
++import { createTestApp, type TestApp } from "./support/app.ts";
++import { createTestDatabase, type TestDatabase } from "./support/db.ts";
++
++let db: TestDatabase;
++let t: TestApp;
++before(async () => {
++  db = await createTestDatabase();
++  t = await createTestApp(db.app);
++});
++after(async () => {
++  await t.close();
++  await db.drop();
++});
++
++const body = (familyName: string) => ({
++  givenName: "Awa",
++  familyName,
++  sex: "female",
++  birthDate: "1990-01-01",
++  phone: "0055000001",
++  confirmNotDuplicate: true,
++});
++async function send(key: string | null, payload: object, sub = "accueil-1") {
++  const res = await t.app.inject({
++    method: "POST",
++    url: "/api/patients",
++    headers: {
++      authorization: `Bearer ${await t.token(["reception"], { sub })}`,
++      ...(key ? { "idempotency-key": key } : {}),
++    },
++    payload,
++  });
++  return { status: res.statusCode, body: res.json(), headers: res.headers };
++}
++const count = async (familyName: string) =>
++  (await db.owner.query("select 1 from identity.patients where family_name = $1", [familyName]))
++    .rowCount;
++
++test("même clé, même contenu : la première réponse est rendue, un seul dossier existe", async () => {
++  const key = randomUUID();
++  const first = await send(key, body("Rejeu"));
++  const second = await send(key, body("Rejeu"));
++  assert.equal(first.status, 201);
++  assert.equal(second.status, 201);
++  assert.deepEqual(second.body, first.body);
++  assert.equal(second.headers["idempotency-replayed"], "true");
++  assert.equal(await count("Rejeu"), 1);
++});
++
++test("deux envois simultanés de la même clé : un seul est enregistré", async () => {
++  const key = randomUUID();
++  const answers = await Promise.all([1, 2, 3, 4].map(() => send(key, body("Simultane"))));
++  assert.equal(await count("Simultane"), 1);
++  for (const a of answers)
++    assert.ok(a.status === 201 || a.body.error.code === "already_done", JSON.stringify(a.body));
++});
++
++test("même clé, autre contenu : refusé ; même clé, autre personne : indépendant", async () => {
++  const key = randomUUID();
++  await send(key, body("Premier"));
++  const other = await send(key, body("Second"));
++  assert.equal(other.status, 422);
++  assert.equal(other.body.error.code, "idempotency_key_reused");
++  assert.equal((await send(key, body("Troisieme"), "accueil-2")).status, 201);
++});
++
++test("une action refusée ne consomme pas la clé : on corrige et on renvoie", async () => {
++  const key = randomUUID();
++  assert.equal((await send(key, { ...body("Refus"), sex: "x" })).status, 400);
++  assert.equal((await send(key, body("Refus"))).status, 201);
++});
++
++test("sans clé, rien ne change ; clé mal formée : 400", async () => {
++  assert.equal((await send(null, body("SansCle"))).status, 201);
++  assert.equal((await send("abc", body("MalFormee"))).body.error.code, "invalid_idempotency_key");
++});
++
++test("réponse perdue (arrêt du serveur) : already_done, sans doublon ; purge après 48 heures", async () => {
++  const key = randomUUID();
++  await send(key, body("Perdue"));
++  await db.owner.query("update requests.idempotency_keys set status = null where key = $1", [key]);
++  assert.equal((await send(key, body("Perdue"))).body.error.code, "already_done");
++  assert.equal(await count("Perdue"), 1);
++  await db.owner.query(
++    "update requests.idempotency_keys set created_at = now() - interval '49 hours' where key = $1",
++    [key],
++  );
++  assert.equal(await purgeIdempotencyKeys(db.app), 1);
++});

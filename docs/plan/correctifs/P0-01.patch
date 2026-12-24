@@ -1,0 +1,232 @@
+diff --git a/apps/portal/src/department.tsx b/apps/portal/src/department.tsx
+new file mode 100644
+index 0000000..2086024
+--- /dev/null
++++ b/apps/portal/src/department.tsx
+@@ -0,0 +1,83 @@
++import { useEffect, useState, type ReactNode } from "react";
++import { api } from "./api.ts";
++import { label, t } from "./i18n.ts";
++
++interface Department {
++  code: string;
++  nameFr: string;
++  nameAr: string;
++  active: boolean;
++}
++interface Act {
++  departmentCode: string;
++  category: string;
++}
++
++const saved = (only: string): string | null => {
++  try {
++    return localStorage.getItem(`department.${only}`);
++  } catch {
++    return null;
++  }
++};
++
++/**
++ * Service où travaille la personne sur ce poste. Le choix est retenu par le navigateur (ce n'est pas une donnée de santé).
++ * `consultation` : seulement les services qui ont un acte de consultation, donc une file d'attente.
++ */
++export function useDepartment(only: "consultation" | "all", fallback: string) {
++  const [list, setList] = useState<Department[]>([]);
++  const [code, setCode] = useState(() => saved(only) ?? fallback);
++  const [error, setError] = useState<unknown>(null);
++  useEffect(() => {
++    Promise.all([
++      api<Department[]>("/api/catalog/departments"),
++      only === "consultation" ? api<Act[]>("/api/catalog/acts") : Promise.resolve([]),
++    ])
++      .then(([departments, acts]) => {
++        const withQueue = new Set(
++          acts.filter((a) => a.category === "consultation").map((a) => a.departmentCode),
++        );
++        const usable = departments.filter(
++          (d) => d.active && (only === "all" || withQueue.has(d.code)),
++        );
++        setList(usable);
++        // Service retenu mais désactivé depuis, ou sans file : retour au service par défaut.
++        setCode((c) => (usable.some((d) => d.code === c) ? c : (usable[0]?.code ?? fallback)));
++      })
++      .catch(setError);
++  }, [only, fallback]);
++  const choose = (next: string): void => {
++    setCode(next);
++    try {
++      localStorage.setItem(`department.${only}`, next);
++    } catch {
++      // sans importance
++    }
++  };
++  return { list, code, choose, error };
++}
++
++export function DepartmentPicker({
++  value,
++  list,
++  onChange,
++}: {
++  value: string;
++  list: Department[];
++  onChange: (code: string) => void;
++}): ReactNode {
++  return (
++    <label className="inline">
++      {t("department.mine")}
++      <select value={value} onChange={(e) => onChange(e.target.value)} data-department>
++        {list.length === 0 && <option value={value}>{value}</option>}
++        {list.map((d) => (
++          <option key={d.code} value={d.code}>
++            {label(d.nameFr, d.nameAr)}
++          </option>
++        ))}
++      </select>
++    </label>
++  );
++}
+diff --git a/apps/portal/src/screens/Doctor.tsx b/apps/portal/src/screens/Doctor.tsx
+index d8b8543..6aa7ced 100644
+--- a/apps/portal/src/screens/Doctor.tsx
++++ b/apps/portal/src/screens/Doctor.tsx
+@@ -1,5 +1,6 @@
+ import { useCallback, useEffect, useState, type ReactNode } from "react";
+ import { api, can } from "../api.ts";
++import { DepartmentPicker, useDepartment } from "../department.tsx";
+ import { label, t } from "../i18n.ts";
+ import { Icon } from "../icons.tsx";
+ import {
+@@ -67,13 +68,16 @@ export function Doctor(): ReactNode {
+   const [selected, setSelected] = useState<Entry | null>(null);
+   const [error, setError] = useState<unknown>(null);
+   const [notice, setNotice] = useState("");
++  const department = useDepartment("consultation", "CONS");
+   const live = useLive(
+     useCallback(
+       async () =>
+-        (await api<{ queue: Entry[] }>("/api/queue?department=CONS")).queue.filter((e) =>
+-          ACTIVE.includes(e.status),
+-        ),
+-      [],
++        (
++          await api<{ queue: Entry[] }>(
++            `/api/queue?department=${encodeURIComponent(department.code)}`,
++          )
++        ).queue.filter((e) => ACTIVE.includes(e.status)),
++      [department.code],
+     ),
+     5000,
+   );
+@@ -96,8 +100,17 @@ export function Doctor(): ReactNode {
+     <section>
+       <PageHead title={t("doctor.title")} />
+       <div className="stack">
+-        <ErrorBox error={error ?? live.error} />
++        <ErrorBox error={error ?? live.error ?? department.error} />
+         <Notice>{notice}</Notice>
++        <DepartmentPicker
++          value={department.code}
++          list={department.list}
++          onChange={(code) => {
++            department.choose(code);
++            // Le dossier ouvert appartient à l'autre file : on le referme.
++            setSelected(null);
++          }}
++        />
+         {can("lab:read") && <Notifications />}
+         <Split
+           picked={current?.id ?? null}
+@@ -362,7 +375,7 @@ interface OrderDraft {
+   why: string;
+ }
+ const NO_ORDER: OrderDraft = { picked: [], emergency: false, why: "" };
+-const ORDER_GROUPS = ["laboratory", "imaging", "hospitalization"] as const;
++const ORDER_GROUPS = ["laboratory", "imaging", "hospitalization", "other"] as const;
+ 
+ function OrderForm({ entry, onSent }: { entry: Entry; onSent: (m: string) => void }): ReactNode {
+   const [acts, setActs] = useState<Act[] | null>(null);
+diff --git a/apps/portal/src/screens/Hospitalization.tsx b/apps/portal/src/screens/Hospitalization.tsx
+index 05aa808..4f3a97a 100644
+--- a/apps/portal/src/screens/Hospitalization.tsx
++++ b/apps/portal/src/screens/Hospitalization.tsx
+@@ -1,5 +1,6 @@
+ import { useCallback, useEffect, useState, type ReactNode } from "react";
+ import { api, type Me } from "../api.ts";
++import { DepartmentPicker, useDepartment } from "../department.tsx";
+ import { label, t } from "../i18n.ts";
+ import { Icon } from "../icons.tsx";
+ import {
+@@ -512,11 +513,22 @@ function NewStay({ onCreated }: { onCreated: (id: string, number: string) => voi
+   const [acts, setActs] = useState<Act[]>([]);
+   const [entry, setEntry] = useState("");
+   const [initial, setInitial] = useState<Set<string>>(new Set());
++  const department = useDepartment("consultation", "CONS");
+   const [error, setError] = useState<unknown>(null);
+   useEffect(() => {
+-    api<{ queue: QueueEntry[] }>("/api/queue?department=CONS")
+-      .then((r) => setQueue(r.queue.filter((e) => e.encounterId)))
++    let stale = false;
++    setEntry("");
++    setQueue([]);
++    api<{ queue: QueueEntry[] }>(`/api/queue?department=${encodeURIComponent(department.code)}`)
++      .then((r) => {
++        if (!stale) setQueue(r.queue.filter((e) => e.encounterId));
++      })
+       .catch(setError);
++    return () => {
++      stale = true;
++    };
++  }, [department.code]);
++  useEffect(() => {
+     api<Act[]>("/api/catalog/acts")
+       .then(setActs)
+       .catch(() => setActs([]));
+@@ -549,6 +561,11 @@ function NewStay({ onCreated }: { onCreated: (id: string, number: string) => voi
+   };
+   return (
+     <div className="card form narrow-form">
++      <DepartmentPicker
++        value={department.code}
++        list={department.list}
++        onChange={department.choose}
++      />
+       <label>
+         {t("hosp.new.patient")}
+         <select
+@@ -610,7 +627,7 @@ function NewStay({ onCreated }: { onCreated: (id: string, number: string) => voi
+             ))}
+         </ul>
+       </div>
+-      <ErrorBox error={error} />
++      <ErrorBox error={error ?? department.error} />
+       <Btn
+         className="primary"
+         why={!entry ? t("why.stayPatient") : null}
+diff --git a/packages/i18n/src/ar.json b/packages/i18n/src/ar.json
+index 59f7905..8179999 100644
+--- a/packages/i18n/src/ar.json
++++ b/packages/i18n/src/ar.json
+@@ -758,5 +758,7 @@
+   "error.unavailable": "الخادم لا يستجيب حاليًا. ما كتبته باقٍ على الشاشة. تحقّق من تنفيذ العملية قبل إعادتها.",
+   "staff.linked": "حساب الدخول",
+   "pharmacy.status.cancelled": "ملغاة",
+-  "cashier.method.exempt": "معفى"
++  "cashier.method.exempt": "معفى",
++  "department.mine": "قسمي",
++  "act.category.other": "أعمال أخرى"
+ }
+diff --git a/packages/i18n/src/fr.json b/packages/i18n/src/fr.json
+index fde3619..9e4fb1d 100644
+--- a/packages/i18n/src/fr.json
++++ b/packages/i18n/src/fr.json
+@@ -758,5 +758,7 @@
+   "error.unavailable": "Le serveur ne répond pas pour le moment. Vos saisies restent à l'écran. Vérifiez si l'action est passée avant de recommencer.",
+   "staff.linked": "Compte de connexion",
+   "pharmacy.status.cancelled": "annulée",
+-  "cashier.method.exempt": "Exonéré"
++  "cashier.method.exempt": "Exonéré",
++  "department.mine": "Mon service",
++  "act.category.other": "Autres actes"
+ }
