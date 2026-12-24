@@ -64,6 +64,8 @@ export async function login(
   await page.fill("#password", PASSWORD);
   await page.click("#kc-login");
   await page.waitForSelector(".shell");
+  // Le cadre s'affiche avant la réponse de /api/me : attendre que le menu du rôle soit là.
+  await page.waitForSelector("nav[aria-label='principal'] button");
   return page;
 }
 

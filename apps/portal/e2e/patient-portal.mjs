@@ -269,10 +269,13 @@ try {
   assert.ok(token);
   await page.locator("button:has-text('Se déconnecter'), button:has-text('تسجيل الخروج')").click();
   await page.waitForSelector("[data-patient-login]");
-  assert.equal(
-    (await fetch(`${PORTAL}/api/portal/me`, { headers: { authorization: `Bearer ${token}` } }))
-      .status,
-    401,
+  // L'écran n'attend pas la réponse du serveur : la révocation arrive quelques millisecondes après.
+  await until(
+    async () =>
+      (await fetch(`${PORTAL}/api/portal/me`, { headers: { authorization: `Bearer ${token}` } }))
+        .status === 401,
+    "session révoquée par le serveur",
+    10,
   );
   assert.equal(await page.evaluate("sessionStorage.getItem('patient-token')"), null);
   console.log("  ✔ arabe (RTL), téléphone sans débordement, déconnexion qui révoque la session");

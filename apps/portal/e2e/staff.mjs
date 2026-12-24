@@ -33,6 +33,7 @@ try {
   );
 
   /* ------------------------------------------------ fiche d'agent */
+  let previous;
   const create = async (given, family, category, title) => {
     await hr.click("button:has-text('Nouvel agent')");
     await hr.fill("label:text-is('Prénom') input", given);
@@ -42,8 +43,11 @@ try {
     await hr.locator("label:text-is('Service') select").selectOption("CONS");
     await hr.fill("label:text-is('Date d\\'embauche') input", "2021-03-01");
     await hr.click("button:has-text('Créer la fiche')");
-    const note = await hr.waitForSelector("[role=status]:has-text('Fiche M-')");
-    return (await note.textContent()).match(/M-\d{6}/)[0];
+    // Attendre le message de CETTE fiche : celui de la précédente peut être encore affiché.
+    const old = previous ? `:not(:has-text('${previous}'))` : "";
+    const note = await hr.waitForSelector(`[role=status]:has-text('Fiche M-')${old}`);
+    previous = (await note.textContent()).match(/M-\d{6}/)[0];
+    return previous;
   };
   const doc = await create("Docteure", `Essai${suffix}`, "physician", "Médecin généraliste");
   const panel = hr.locator(`[data-member-panel='${doc}']`);
