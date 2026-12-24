@@ -497,6 +497,10 @@ details > summary::before {
 details[open] > summary::before {
   content: "▾";
 }
+/* En-têtes de fichier CSV sans espace : reviennent à la ligne au lieu d'élargir la page sur téléphone. */
+details label {
+  overflow-wrap: anywhere;
+}
 details > summary:hover {
   border-color: var(--brand);
 }
