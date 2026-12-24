@@ -624,5 +624,7 @@
   "cat.strength": "Dosage",
   "cat.allergyClass": "Classe d'allergie (facultatif)",
   "cat.interactionClass": "Classe d'interaction (facultatif)",
-  "why.catalogFields": "Remplissez tous les champs obligatoires."
+  "why.catalogFields": "Remplissez tous les champs obligatoires.",
+  "doctor.unpaid": "À payer à la caisse",
+  "why.unpaid": "Le patient doit d'abord payer la consultation à la caisse (la liste se met à jour toute seule)."
 }
