@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
+import { localDate } from "../src/common/time.ts";
+import { revenueReport } from "../src/modules/billing/service.ts";
 import { createTestApp, type TestApp } from "./support/app.ts";
 import { createTestDatabase, type TestDatabase } from "./support/db.ts";
 import {
@@ -205,4 +207,102 @@ test("F13-1 : ruptures de stock et délais de résultats", async () => {
   assert.equal(old.activity.admissions, 0);
   assert.equal(old.revenue.collected, 0);
   assert.equal(old.waiting.averageWaitMinutes, null);
+});
+
+test("F13-1 : l'évolution sur plusieurs jours redonne, jour par jour, les chiffres du tableau de bord", async () => {
+  // Admissions de part et d'autre de minuit à Djibouti (21 h UTC) : le jour local décide, pas le jour UTC.
+  const p = await newPatient(call, "Tendance");
+  await db.owner.query(
+    `insert into billing.encounters (patient_id, department_code, payer_code, opened_at, opened_by) values
+       ($1, 'CONS', 'DIRECT', '2026-03-09T20:59:59Z', 'x'), ($1, 'CONS', 'DIRECT', '2026-03-09T21:00:00Z', 'x'),
+       ($1, 'CONS', 'DIRECT', '2026-03-10T20:59:59Z', 'x'), ($1, 'CONS', 'DIRECT', '2026-03-10T21:00:00Z', 'x')`,
+    [p.id],
+  );
+  await db.owner.query(
+    `insert into appointments.queue_entries (patient_id, department_code, queue_date, number, ticket, priority, status, arrived_at, called_at)
+     values ($1, 'CONS', '2026-03-10', 1, 'T1', 2, 'called', '2026-03-10T06:00:00Z', '2026-03-10T06:10:20Z')`,
+    [p.id],
+  );
+  const march = await call("direction", "GET", "/api/dashboard/trends?date=2026-03-11&days=7");
+  assert.equal(march.status, 200, march.raw);
+  assert.deepEqual([march.body.from, march.body.to], ["2026-03-05", "2026-03-11"]);
+  assert.deepEqual(
+    march.body.days.map((d: { date: string; admissions: number }) => [d.date, d.admissions]),
+    [
+      ["2026-03-05", 0],
+      ["2026-03-06", 0],
+      ["2026-03-07", 0],
+      ["2026-03-08", 0],
+      ["2026-03-09", 1],
+      ["2026-03-10", 2],
+      ["2026-03-11", 1],
+    ],
+  );
+  assert.equal(march.body.days[5].averageWaitMinutes, 10.3);
+
+  // Un avoir du jour : le signe et le net sont ceux du tableau de bord.
+  const paid = await db.owner.query<{ id: string }>(
+    "select id from billing.invoices where kind = 'invoice' and status = 'paid' and patient_amount > 0 limit 1",
+  );
+  const credit = await call(
+    "cashier",
+    "POST",
+    `/api/billing/invoices/${paid.rows[0]?.id}/credit-note`,
+    { reason: "Erreur de saisie" },
+    CASHIER,
+  );
+  assert.equal(credit.status, 201, credit.raw);
+
+  const all = await call("direction", "GET", "/api/dashboard/trends");
+  assert.equal(all.body.days.length, 14, "quatorze jours par défaut");
+  for (const row of [...march.body.days, ...all.body.days]) {
+    const d = (await call("direction", "GET", `/api/dashboard?date=${row.date}`)).body;
+    assert.deepEqual(row, {
+      date: d.date,
+      admissions: d.activity.admissions,
+      consultationsClosed: d.activity.consultationsClosed,
+      collected: d.revenue.collected,
+      creditNotes: d.revenue.creditNotes.amount,
+      net: d.revenue.net,
+      labCompleted: d.results.completedToday,
+      averageWaitMinutes: d.waiting.averageWaitMinutes,
+    });
+  }
+  const last = all.body.days.at(-1);
+  assert.ok(
+    last.collected > 0 && last.creditNotes < 0 && last.net === last.collected + last.creditNotes,
+  );
+
+  assert.equal((await call("doctor", "GET", "/api/dashboard/trends")).status, 403);
+  for (const bad of ["days=6", "days=91", "days=abc", "date=2026-02-31", "date=hier"])
+    assert.equal((await call("direction", "GET", `/api/dashboard/trends?${bad}`)).status, 400, bad);
+  assert.equal((await call("direction", "GET", "/api/dashboard?date=2026-02-31")).status, 400);
+});
+
+test("recettes nettes : annuler une facture jamais payée ne les change pas, et le rapport de recettes donne le même net", async () => {
+  const revenue = async () => (await call("direction", "GET", "/api/dashboard")).body.revenue;
+  const before = await revenue();
+  const p = await newPatient(call, "Avoir impayé");
+  await admitPatient(call, p.id);
+  const unpaid = await db.owner.query<{ id: string }>(
+    "select id from billing.invoices where patient_id = $1 and kind = 'invoice' and status = 'pending' and patient_amount > 0",
+    [p.id],
+  );
+  const credit = await call(
+    "cashier",
+    "POST",
+    `/api/billing/invoices/${unpaid.rows[0]?.id}/credit-note`,
+    { reason: "Patient reparti" },
+    CASHIER,
+  );
+  assert.equal(credit.status, 201, credit.raw);
+  assert.deepEqual(await revenue(), before);
+
+  const report = await revenueReport(db.app, {
+    from: localDate(new Date()),
+    to: localDate(new Date()),
+    groupBy: "day",
+  });
+  assert.ok(report.credited > 0, "l'avoir sur facture payée du test précédent est compté");
+  assert.equal(before.net, report.total - report.credited);
 });

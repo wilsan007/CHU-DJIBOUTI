@@ -68,7 +68,7 @@ export const offerFreedSlot: Consumer = {
     const day = localDate(slot);
     const next = await tx.query<{ id: string; patient_id: string }>(
       `select id, patient_id from appointments.waitlist
-        where status = 'waiting' and department_code = $1 and (practitioner_id is null or practitioner_id = $2)
+        where (status = 'waiting' or (status = 'offered' and offered_slot <= now())) and department_code = $1 and (practitioner_id is null or practitioner_id = $2)
           and $3::date between earliest and latest
         order by created_at limit 1 for update skip locked`,
       [departmentCode, practitionerId, day],

@@ -1,7 +1,22 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { api, can } from "../api.ts";
 import { label, t } from "../i18n.ts";
-import { ErrorBox, Notice, Btn } from "../ui.tsx";
+import { Icon } from "../icons.tsx";
+import {
+  Allergies,
+  Btn,
+  Empty,
+  ErrorBox,
+  Notice,
+  PageHead,
+  PatientBand,
+  SearchBox,
+  Skeleton,
+  Split,
+  fdj,
+  useDraft,
+  useLive,
+} from "../ui.tsx";
 import { ConsultationPanel } from "./Consultation.tsx";
 import { DicomStudies, openImage, type Study } from "./Imaging.tsx";
 
@@ -46,31 +61,32 @@ interface Notification {
   createdAt: string;
 }
 
+const ACTIVE = ["waiting", "called", "in_consultation"];
+
 export function Doctor(): ReactNode {
-  const [queue, setQueue] = useState<Entry[]>([]);
   const [selected, setSelected] = useState<Entry | null>(null);
   const [error, setError] = useState<unknown>(null);
   const [notice, setNotice] = useState("");
-
-  const load = useCallback(async () => {
-    try {
-      setQueue((await api<{ queue: Entry[] }>("/api/queue?department=CONS")).queue);
-    } catch (e) {
-      setError(e);
-    }
-  }, []);
-  useEffect(() => {
-    void load();
-    const timer = setInterval(() => void load(), 5000);
-    return () => clearInterval(timer);
-  }, [load]);
+  const live = useLive(
+    useCallback(
+      async () =>
+        (await api<{ queue: Entry[] }>("/api/queue?department=CONS")).queue.filter((e) =>
+          ACTIVE.includes(e.status),
+        ),
+      [],
+    ),
+    5000,
+  );
+  const queue = live.data;
+  // L'entrée à jour : dès que la caisse encaisse, la consultation peut commencer sans recliquer.
+  const current = queue?.find((e) => e.id === selected?.id) ?? selected;
 
   const call = async (e: Entry): Promise<void> => {
     setError(null);
     try {
       if (e.status === "waiting") await api(`/api/queue/${e.id}/call`, { method: "POST" });
       setSelected(e);
-      await load();
+      await live.reload();
     } catch (err) {
       setError(err);
     }
@@ -78,47 +94,65 @@ export function Doctor(): ReactNode {
 
   return (
     <section>
-      <h1>{t("doctor.title")}</h1>
-      <ErrorBox error={error} />
-      <Notice>{notice}</Notice>
-      {can("lab:read") && <Notifications />}
-      <div className="cols">
-        <div className="card">
-          {queue.length === 0 && <p className="muted empty">{t("doctor.emptyQueue")}</p>}
-          <ul className="list">
-            {queue
-              .filter(
-                (e) =>
-                  e.status === "waiting" || e.status === "called" || e.status === "in_consultation",
-              )
-              .map((e) => (
-                <li key={e.id}>
-                  <button
-                    className={selected?.id === e.id ? "row active" : "row"}
-                    onClick={() => void call(e)}
-                    data-ticket={e.ticket}
-                  >
-                    <strong>{e.ticket}</strong> {e.patient?.name}{" "}
-                    <span className="muted">
-                      {t("doctor.waiting", { minutes: e.waitingMinutes })}
-                    </span>
-                    {e.settled === false && (
-                      <span className="badge unpaid" data-unpaid>
-                        {t("doctor.unpaid")}
+      <PageHead title={t("doctor.title")} />
+      <div className="stack">
+        <ErrorBox error={error ?? live.error} />
+        <Notice>{notice}</Notice>
+        {can("lab:read") && <Notifications />}
+        <Split
+          picked={current?.id ?? null}
+          list={
+            <>
+              <h2>
+                {t("doctor.queue")}{" "}
+                {queue && queue.length > 0 && <span className="badge">{queue.length}</span>}
+              </h2>
+              {!queue && !live.error && <Skeleton />}
+              {queue?.length === 0 && <Empty icon="doctor">{t("doctor.emptyQueue")}</Empty>}
+              <ul className="list">
+                {queue?.map((e) => (
+                  <li key={e.id}>
+                    <button
+                      className={current?.id === e.id ? "row active" : "row"}
+                      aria-current={current?.id === e.id ? "true" : undefined}
+                      onClick={() => void call(e)}
+                      data-ticket={e.ticket}
+                    >
+                      <span className="row-top">
+                        <strong>{e.patient?.name}</strong>
+                        <span className="code">{e.ticket}</span>
                       </span>
-                    )}
-                  </button>
-                </li>
-              ))}
-          </ul>
-        </div>
-        <div className="card">
-          {selected ? (
-            <PatientPanel key={selected.id} entry={selected} onSent={setNotice} />
+                      <span className="row-flags">
+                        <span className="muted">
+                          {t("doctor.waiting", { minutes: e.waitingMinutes })}
+                        </span>
+                        {e.priority === 0 && (
+                          <span className="flag critical">{t("doctor.priority.urgent")}</span>
+                        )}
+                        {e.priority === 1 && (
+                          <span className="badge go">{t("doctor.priority.appointment")}</span>
+                        )}
+                        {e.settled === false && (
+                          <span className="badge unpaid" data-unpaid>
+                            {t("doctor.unpaid")}
+                          </span>
+                        )}
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </>
+          }
+        >
+          {current ? (
+            <PatientPanel key={current.id} entry={current} onSent={setNotice} />
           ) : (
-            <p className="muted empty">{t("doctor.pickPatient")}</p>
+            <Empty icon="doctor" big>
+              {t("doctor.pickPatient")}
+            </Empty>
           )}
-        </div>
+        </Split>
       </div>
     </section>
   );
@@ -126,24 +160,21 @@ export function Doctor(): ReactNode {
 
 /** Messages du laboratoire au prescripteur : valeurs critiques (avec accusé de réception) et rejets d'échantillon. */
 function Notifications(): ReactNode {
-  const [list, setList] = useState<Notification[]>([]);
-  const [error, setError] = useState<unknown>(null);
-  const load = useCallback(async () => {
-    try {
-      setList(
+  const [failure, setError] = useState<unknown>(null);
+  const live = useLive(
+    useCallback(
+      async () =>
         (await api<{ notifications: Notification[] }>("/api/lab/notifications?open=true"))
           .notifications,
-      );
-    } catch (e) {
-      setError(e);
-    }
-  }, []);
-  useEffect(() => {
-    void load();
-    const timer = setInterval(() => void load(), 5000);
-    return () => clearInterval(timer);
-  }, [load]);
+      [],
+    ),
+    5000,
+  );
+  const list = live.data ?? [];
+  const load = live.reload;
+  const error = failure ?? live.error;
   const ack = async (id: number): Promise<void> => {
+    setError(null);
     try {
       await api(`/api/lab/notifications/${id}/acknowledge`, { method: "POST" });
       await load();
@@ -153,19 +184,28 @@ function Notifications(): ReactNode {
   };
   if (list.length === 0 && !error) return null;
   return (
-    <div className="card" data-notifications>
-      <h2>{t("doctor.notifications")}</h2>
+    <div className="stack" data-notifications>
+      <h2 className="visually-hidden">{t("doctor.notifications")}</h2>
       <ErrorBox error={error} />
       {list.map((n) => (
         <div
           key={n.id}
           role="alert"
           className={
-            n.kind === "critical" || n.kind === "escalation" ? "warn critical-box" : "warn"
+            n.kind === "critical" || n.kind === "escalation"
+              ? "warn item critical-box"
+              : "warn item"
           }
           data-notification={n.kind}
         >
-          <span className="badge">{t(`doctor.notifications.kind.${n.kind}`)}</span> {n.message}{" "}
+          <span
+            className={
+              n.kind === "critical" || n.kind === "escalation" ? "flag critical" : "flag abnormal"
+            }
+          >
+            {t(`doctor.notifications.kind.${n.kind}`)}
+          </span>
+          <span className="grow">{n.message}</span>
           <button onClick={() => void ack(n.id)}>{t("doctor.notifications.ack")}</button>
         </div>
       ))}
@@ -190,20 +230,29 @@ function PatientPanel({ entry, onSent }: { entry: Entry; onSent: (m: string) => 
 
   return (
     <div className="form">
-      <h2>
-        {banner?.name}{" "}
-        <span className="muted">
-          {banner?.identifier}
-          {banner?.age !== null && banner?.age !== undefined ? ` · ${banner.age}` : ""}
-        </span>
-      </h2>
+      <PatientBand
+        name={banner?.name ?? entry.patient?.name}
+        id={banner?.identifier ?? entry.patient?.identifier}
+        meta={
+          banner?.age !== null && banner?.age !== undefined
+            ? t("patient.age", { n: banner.age })
+            : null
+        }
+      >
+        <Allergies list={banner?.allergies} />
+      </PatientBand>
       <ErrorBox error={error} />
-      {banner && banner.allergies.length > 0 && (
-        <p className="warn" data-allergies>
-          {t("doctor.allergies")} : {banner.allergies.map((a) => a.label).join(", ")}
-        </p>
-      )}
-      <AddAllergy patientId={entry.patientId} onAdded={loadBanner} />
+      <div className="quick">
+        <AddAllergy patientId={entry.patientId} onAdded={loadBanner} />
+        <span className="spacer" />
+        {can("order:place") && (
+          <a className="jump" href="#demandes">
+            {t("doctor.jumpOrder")}
+          </a>
+        )}
+      </div>
+      {can("lab:read") && <Results patientId={entry.patientId} />}
+      {can("imaging:read") && <ImagingReports patientId={entry.patientId} />}
       {entry.encounterId && (
         <ConsultationPanel
           patientId={entry.patientId}
@@ -211,8 +260,6 @@ function PatientPanel({ entry, onSent }: { entry: Entry; onSent: (m: string) => 
           settled={entry.settled !== false}
         />
       )}
-      {can("lab:read") && <Results patientId={entry.patientId} />}
-      {can("imaging:read") && <ImagingReports patientId={entry.patientId} />}
       {can("order:place") && <OrderForm entry={entry} onSent={onSent} />}
     </div>
   );
@@ -243,7 +290,7 @@ function AddAllergy({
     }
   };
   return (
-    <details>
+    <details className="add-allergy">
       <summary>{t("consult.allergy.add")}</summary>
       <div className="inline">
         <input
@@ -269,25 +316,27 @@ function AddAllergy({
 
 /** Le médecin ne voit que les résultats validés par le biologiste. */
 function Results({ patientId }: { patientId: string }): ReactNode {
-  const [results, setResults] = useState<LabResult[]>([]);
-  useEffect(() => {
-    const load = (): void => {
-      api<{ results: LabResult[] }>(`/api/lab/patients/${patientId}/results`)
-        .then((r) => setResults(r.results))
-        .catch(() => setResults([]));
-    };
-    load();
-    const timer = setInterval(load, 5000);
-    return () => clearInterval(timer);
-  }, [patientId]);
-  if (results.length === 0) return null;
+  const live = useLive(
+    useCallback(
+      async () =>
+        (await api<{ results: LabResult[] }>(`/api/lab/patients/${patientId}/results`)).results,
+      [patientId],
+    ),
+    5000,
+  );
+  const results = live.data ?? [];
+  if (results.length === 0) return <ErrorBox error={live.error} />;
   return (
-    <div data-results>
+    <div className="block" data-results>
       <h3>{t("doctor.results")}</h3>
-      <ul className="plain">
+      <ErrorBox error={live.error} />
+      <ul className="plain results">
         {results.map((r) => (
-          <li key={r.id}>
-            {label(r.labelFr, r.labelAr)} : <strong>{r.value}</strong> {r.unit}{" "}
+          <li key={r.id} className="item">
+            <span className="grow">{label(r.labelFr, r.labelAr)}</span>
+            <span>
+              <strong className="reading">{r.value}</strong> <span className="muted">{r.unit}</span>
+            </span>
             <span
               className={
                 r.flag.startsWith("critical")
@@ -298,8 +347,8 @@ function Results({ patientId }: { patientId: string }): ReactNode {
               }
             >
               {t(`lab.flag.${r.flag}`)}
-            </span>{" "}
-            <span className="muted">{r.requestNumber}</span>
+            </span>
+            <span className="muted code">{r.requestNumber}</span>
           </li>
         ))}
       </ul>
@@ -307,19 +356,27 @@ function Results({ patientId }: { patientId: string }): ReactNode {
   );
 }
 
+interface OrderDraft {
+  picked: string[];
+  emergency: boolean;
+  why: string;
+}
+const NO_ORDER: OrderDraft = { picked: [], emergency: false, why: "" };
+const ORDER_GROUPS = ["laboratory", "imaging", "hospitalization"] as const;
+
 function OrderForm({ entry, onSent }: { entry: Entry; onSent: (m: string) => void }): ReactNode {
-  const [acts, setActs] = useState<Act[]>([]);
-  const [picked, setPicked] = useState<Set<string>>(new Set());
-  const [emergency, setEmergency] = useState(false);
-  const [why, setWhy] = useState("");
+  const [acts, setActs] = useState<Act[] | null>(null);
+  const [filter, setFilter] = useState("");
+  const [draft, setDraft] = useDraft<OrderDraft>(`order:${entry.id}`);
+  const { picked, emergency, why } = draft ?? NO_ORDER;
   const [error, setError] = useState<unknown>(null);
+  const set = (patch: Partial<OrderDraft>): void => {
+    const next = { ...(draft ?? NO_ORDER), ...patch };
+    setDraft(next.picked.length > 0 || next.emergency || next.why ? next : null);
+  };
 
   useEffect(() => {
-    void Promise.all(
-      ["laboratory", "imaging", "hospitalization"].map((c) =>
-        api<Act[]>(`/api/catalog/acts?category=${c}`),
-      ),
-    )
+    void Promise.all(ORDER_GROUPS.map((c) => api<Act[]>(`/api/catalog/acts?category=${c}`)))
       .then((lists) => setActs(lists.flat()))
       .catch(setError);
   }, []);
@@ -332,76 +389,114 @@ function OrderForm({ entry, onSent }: { entry: Entry; onSent: (m: string) => voi
         body: {
           patientId: entry.patientId,
           encounterId: entry.encounterId,
-          items: [...picked].map((actCode) => ({ actCode, quantity: 1 })),
+          items: picked.map((actCode) => ({ actCode, quantity: 1 })),
           ...(emergency ? { emergency: { justification: why.trim() } } : {}),
         },
       });
-      setPicked(new Set());
+      setDraft(null);
+      setFilter("");
       onSent(t(emergency ? "doctor.emergencySent" : "doctor.orderSent", { number: order.number }));
-      setEmergency(false);
-      setWhy("");
     } catch (e) {
       setError(e);
     }
   };
 
+  const needle = filter.trim().toLowerCase();
+  const total = (acts ?? [])
+    .filter((a) => picked.includes(a.code))
+    .reduce((sum, a) => sum + a.tariff, 0);
   return (
-    <div>
+    <div className="block form" id="demandes">
       <h3>{t("doctor.order")}</h3>
-      <ul className="checks">
-        {acts.map((a) => (
-          <li key={a.code}>
-            <label>
-              <input
-                type="checkbox"
-                checked={picked.has(a.code)}
-                onChange={(e) => {
-                  const next = new Set(picked);
-                  if (e.target.checked) next.add(a.code);
-                  else next.delete(a.code);
-                  setPicked(next);
-                }}
-              />
-              {label(a.labelFr, a.labelAr)} <span className="muted">· {a.tariff} FDJ</span>
-            </label>
-          </li>
-        ))}
-      </ul>
-      <ul className={emergency ? "checks emergency on" : "checks emergency"}>
-        <li>
-          <label>
-            <input
-              type="checkbox"
-              checked={emergency}
-              onChange={(e) => setEmergency(e.target.checked)}
-              data-emergency
-            />
-            {t("doctor.emergency")}
-          </label>
-        </li>
-      </ul>
-      {emergency && (
-        <label>
-          {t("doctor.emergency.why")}
-          <textarea rows={2} value={why} onChange={(e) => setWhy(e.target.value)} />
-        </label>
+      {!acts && !error && <Skeleton rows={3} />}
+      {acts && acts.length > 8 && (
+        <SearchBox
+          type="search"
+          aria-label={t("doctor.orderFilter")}
+          value={filter}
+          onChange={(e) => setFilter(e.target.value)}
+        />
       )}
+      {acts && (
+        <div className="order-scroll">
+          {ORDER_GROUPS.map((group) => {
+            // Une prestation cochée reste visible, même si le filtre ne la retient pas.
+            const shown = (acts ?? []).filter(
+              (a) =>
+                a.category === group &&
+                (picked.includes(a.code) ||
+                  `${a.labelFr} ${a.labelAr} ${a.code}`.toLowerCase().includes(needle)),
+            );
+            if (shown.length === 0) return null;
+            return (
+              <fieldset key={group} className="order-group">
+                <legend>{t(`act.category.${group}`)}</legend>
+                <ul className="checks two">
+                  {shown.map((a) => (
+                    <li key={a.code}>
+                      <label>
+                        <input
+                          type="checkbox"
+                          checked={picked.includes(a.code)}
+                          onChange={(e) =>
+                            set({
+                              picked: e.target.checked
+                                ? [...picked, a.code]
+                                : picked.filter((c) => c !== a.code),
+                            })
+                          }
+                        />
+                        <span className="grow">{label(a.labelFr, a.labelAr)}</span>
+                        <span className="muted price">{fdj(a.tariff)}</span>
+                      </label>
+                    </li>
+                  ))}
+                </ul>
+              </fieldset>
+            );
+          })}
+        </div>
+      )}
+      <div className={emergency ? "emergency on" : "emergency"}>
+        <label className="checks">
+          <input
+            type="checkbox"
+            checked={emergency}
+            onChange={(e) => set({ emergency: e.target.checked })}
+            data-emergency
+          />
+          {t("doctor.emergency")}
+        </label>
+        {emergency && (
+          <label>
+            {t("doctor.emergency.why")}
+            <textarea rows={2} value={why} onChange={(e) => set({ why: e.target.value })} />
+          </label>
+        )}
+      </div>
       <ErrorBox error={error} />
-      <Btn
-        className="primary"
-        why={
-          picked.size === 0
-            ? t("why.picks")
-            : !entry.encounterId
-              ? t("why.noEncounter")
-              : emergency && why.trim().length < 10
-                ? t("why.emergencyWhy")
-                : null
-        }
-        onClick={() => void send()}
-      >
-        {t("doctor.send")}
-      </Btn>
+      <div className="actions">
+        {picked.length > 0 && (
+          <strong className="grow">
+            {t("doctor.orderTotal", { n: picked.length, total: fdj(total) })}
+          </strong>
+        )}
+        <Btn
+          className="primary"
+          why={
+            picked.length === 0
+              ? t("why.picks")
+              : !entry.encounterId
+                ? t("why.noEncounter")
+                : emergency && why.trim().length < 10
+                  ? t("why.emergencyWhy")
+                  : null
+          }
+          onClick={() => void send()}
+        >
+          {t("doctor.send")}
+        </Btn>
+      </div>
     </div>
   );
 }
@@ -421,47 +516,47 @@ interface ImagingDetail {
 
 /** Comptes rendus d'imagerie signés : lecture seule pour le médecin. */
 function ImagingReports({ patientId }: { patientId: string }): ReactNode {
-  const [items, setItems] = useState<(ImagingItem & { detail: ImagingDetail })[]>([]);
-  useEffect(() => {
-    const load = async (): Promise<void> => {
-      try {
-        const list = (
-          await api<{ requests: ImagingItem[] }>(`/api/imaging/requests?patientId=${patientId}`)
-        ).requests.filter((r) => r.status === "reported");
-        setItems(
-          await Promise.all(
-            list.map(async (r) => ({
-              ...r,
-              detail: await api<ImagingDetail>(`/api/imaging/requests/${r.id}`),
-            })),
-          ),
-        );
-      } catch {
-        setItems([]);
-      }
-    };
-    void load();
-    const timer = setInterval(() => void load(), 10_000);
-    return () => clearInterval(timer);
-  }, [patientId]);
-  if (items.length === 0) return null;
+  const live = useLive(
+    useCallback(async () => {
+      const list = (
+        await api<{ requests: ImagingItem[] }>(`/api/imaging/requests?patientId=${patientId}`)
+      ).requests.filter((r) => r.status === "reported");
+      return Promise.all(
+        list.map(async (r) => ({
+          ...r,
+          detail: await api<ImagingDetail>(`/api/imaging/requests/${r.id}`),
+        })),
+      );
+    }, [patientId]),
+    10_000,
+  );
+  const [failure, setFailure] = useState<unknown>(null);
+  const items = live.data ?? [];
+  if (items.length === 0) return <ErrorBox error={live.error} />;
   return (
-    <div data-imaging-reports>
+    <div className="block" data-imaging-reports>
       <h3>{t("doctor.imaging")}</h3>
+      <ErrorBox error={failure ?? live.error} />
       <ul className="plain">
         {items.map((r) => (
-          <li key={r.id} data-imaging-report={r.number}>
-            <strong>{label(r.labelFr, r.labelAr)}</strong> <span className="muted">{r.number}</span>
+          <li key={r.id} data-imaging-report={r.number} className="stack">
+            <p className="row-top">
+              <strong>{label(r.labelFr, r.labelAr)}</strong>
+              <span className="muted code">{r.number}</span>
+            </p>
             <p>{r.detail.reports[0]?.findings}</p>
             <p>
               {t("doctor.imaging.conclusion")} : <strong>{r.detail.reports[0]?.conclusion}</strong>
             </p>
             <DicomStudies studies={r.detail.studies} />
-            {r.detail.images.map((i) => (
-              <button key={i.id} onClick={() => void openImage(i.id)}>
-                {t("doctor.imaging.open", { name: i.filename })}
-              </button>
-            ))}
+            <div className="actions">
+              {r.detail.images.map((i) => (
+                <button key={i.id} onClick={() => void openImage(i.id).catch(setFailure)}>
+                  <Icon name="imaging" size={18} />
+                  {t("doctor.imaging.open", { name: i.filename })}
+                </button>
+              ))}
+            </div>
           </li>
         ))}
       </ul>

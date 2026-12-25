@@ -1,4 +1,4 @@
-.PHONY: help install check lint format typecheck test seed check-repo migrate api
+.PHONY: help install check lint format typecheck test seed check-repo migrate api up down smoke backup restore
 
 help: ## Liste les commandes disponibles
 	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  make %-12s %s\n", $$1, $$2}'
@@ -33,5 +33,18 @@ migrate: ## Applique les migrations (DATABASE_MIGRATOR_URL obligatoire)
 api: ## Démarre le noyau applicatif (voir services/api/README.md)
 	pnpm --filter @chu/api start
 
-# Les commandes `make up`, `make down`, `make smoke`, `make backup` et
-# `make restore` arrivent avec la phase 1 (étapes 5.2 à 5.10 du plan).
+up: ## Démarre la pile locale (Docker et KEYCLOAK_HOME requis)
+	tools/dev-stack/stack.sh start
+
+down: ## Arrête la pile locale ; sa base de données fictives est effacée
+	tools/dev-stack/stack.sh stop
+
+smoke: ## Vérifie que l'API répond et joint sa base (API_URL, défaut http://localhost:3100)
+	@curl -fsS --max-time 10 "$${API_URL:-http://localhost:3100}/health" && echo
+
+backup: ## Sauvegarde chiffrée (variables BACKUP_* : voir infra/backup/README.md)
+	tools/backup/backup.sh
+
+restore: ## Restaure dans une base VIDE : make restore FILE=… KEY=… (RESTORE_DB_URL)
+	@test -n "$(FILE)" && test -n "$(KEY)" || { echo "Usage : make restore FILE=sauvegarde.dump.age KEY=cle-privee.txt" >&2; exit 1; }
+	tools/backup/restore.sh "$(FILE)" "$(KEY)"

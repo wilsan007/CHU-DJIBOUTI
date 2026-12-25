@@ -1,6 +1,6 @@
 // Tableau de bord de direction et administration des comptes, dans un vrai navigateur.
 import assert from "node:assert/strict";
-import { api, chromium, kcAdmin, login, PORTAL, shot, sleep, token } from "./lib.mjs";
+import { api, chromium, confirmed, kcAdmin, login, PORTAL, shot, sleep, token } from "./lib.mjs";
 
 const suffix = String(Date.now()).slice(-6);
 const digits = (s) => Number(String(s).replace(/\D/g, ""));
@@ -70,7 +70,11 @@ try {
   assert.equal(await row.locator("button:has-text('Désactiver')").isDisabled(), true);
   const oldToken = await token("dev-doctor2");
   await row.locator("input[aria-label='Motif (obligatoire)']").fill("Départ en congé sans solde");
-  await row.locator("button:has-text('Désactiver')").click();
+  await confirmed(
+    adm,
+    () => row.locator("button:has-text('Désactiver')").click(),
+    /Désactiver le compte/,
+  );
   await adm.locator("[data-user='dev-doctor2'][data-status='disabled']").waitFor();
   const stale = await fetch(`${PORTAL}/api/me`, {
     headers: { authorization: `Bearer ${oldToken}` },

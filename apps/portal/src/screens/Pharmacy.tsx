@@ -1,7 +1,19 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { api, ApiError } from "../api.ts";
 import { t } from "../i18n.ts";
-import { ErrorBox, Notice, ScrollTable, Btn } from "../ui.tsx";
+import {
+  Allergies,
+  Btn,
+  Empty,
+  ErrorBox,
+  Notice,
+  PageHead,
+  PatientBand,
+  ScrollTable,
+  Skeleton,
+  Split,
+  useLive,
+} from "../ui.tsx";
 
 interface Summary {
   id: string;
@@ -33,45 +45,40 @@ interface Detail {
 export function Pharmacy(): ReactNode {
   return (
     <section>
-      <h1>{t("pharmacy.title")}</h1>
+      <PageHead title={t("pharmacy.title")} />
       <Prescriptions />
     </section>
   );
 }
 
 function Prescriptions(): ReactNode {
-  const [list, setList] = useState<Summary[]>([]);
   const [selected, setSelected] = useState<string | null>(null);
   const [scan, setScan] = useState("");
   const [error, setError] = useState<unknown>(null);
   const [notice, setNotice] = useState("");
+  /** Ordonnance remplacée ou code refusé : à lire avant de délivrer, donc affiché dans la page. */
+  const [caution, setCaution] = useState("");
 
-  const load = useCallback(async () => {
-    try {
+  const live = useLive(
+    useCallback(async () => {
       const [a, b] = await Promise.all([
         api<{ prescriptions: Summary[] }>("/api/prescriptions?status=pending"),
         api<{ prescriptions: Summary[] }>("/api/prescriptions?status=partially_dispensed"),
       ]);
-      setList([...a.prescriptions, ...b.prescriptions]);
-    } catch (e) {
-      setError(e);
-    }
-  }, []);
-  useEffect(() => {
-    void load();
-    const timer = setInterval(() => void load(), 5000);
-    return () => clearInterval(timer);
-  }, [load]);
+      return [...a.prescriptions, ...b.prescriptions];
+    }, []),
+    5000,
+  );
 
   const verify = async (): Promise<void> => {
     setError(null);
-    setNotice("");
+    setCaution("");
     try {
       const r = await api<{ valid: boolean; superseded: boolean; currentId: string }>(
         `/api/prescriptions/verify/${encodeURIComponent(scan.trim())}`,
       );
-      if (r.superseded) setNotice(t("pharmacy.verify.superseded"));
-      else if (!r.valid) setNotice(t("pharmacy.verify.invalid"));
+      if (r.superseded) setCaution(t("pharmacy.verify.superseded"));
+      else if (!r.valid) setCaution(t("pharmacy.verify.invalid"));
       if (r.valid || r.superseded) setSelected(r.currentId);
     } catch (e) {
       setError(
@@ -83,65 +90,87 @@ function Prescriptions(): ReactNode {
   };
 
   return (
-    <>
-      <ErrorBox error={error} />
+    <div className="stack">
+      <ErrorBox error={error ?? live.error} />
       <Notice>{notice}</Notice>
-      <div className="cols">
-        <div className="card">
-          <label>
-            {t("pharmacy.verify")}
-            <input
-              value={scan}
-              onChange={(e) => setScan(e.target.value)}
-              placeholder="RX1.P-000001.00"
-              autoComplete="off"
-            />
-          </label>
-          <Btn why={!scan.trim() ? t("why.rxcode") : null} onClick={() => void verify()}>
-            {t("pharmacy.verify.go")}
-          </Btn>
-          {list.length === 0 && <p className="muted empty">{t("pharmacy.empty")}</p>}
-          <ul className="list">
-            {list.map((p) => (
-              <li key={p.id}>
-                <button
-                  className={selected === p.id ? "row active" : "row"}
-                  data-rx={p.number}
-                  onClick={() => {
-                    setSelected(p.id);
-                    setNotice("");
-                  }}
-                >
-                  <strong>{p.number}</strong> {p.patient?.name}{" "}
-                  <span className="muted">{t(`pharmacy.status.${p.status}`)}</span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        </div>
-        <div className="card">
-          {selected ? (
-            <Dispense
-              key={selected}
-              id={selected}
-              onDone={(m) => {
-                setNotice(m);
-                void load();
+      <Notice warn>{caution}</Notice>
+      <Split
+        picked={selected}
+        list={
+          <>
+            <form
+              className="scan"
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (scan.trim()) void verify();
               }}
-            />
-          ) : (
-            <p className="muted empty">{t("pharmacy.pick")}</p>
-          )}
-        </div>
-      </div>
-    </>
+            >
+              <label>
+                {t("pharmacy.verify")}
+                <input
+                  value={scan}
+                  onChange={(e) => setScan(e.target.value)}
+                  placeholder="RX1.P-000001.00"
+                  autoComplete="off"
+                />
+              </label>
+              <Btn type="submit" why={!scan.trim() ? t("why.rxcode") : null}>
+                {t("pharmacy.verify.go")}
+              </Btn>
+            </form>
+            {!live.data && !live.error && <Skeleton />}
+            {live.data?.length === 0 && <Empty icon="pharmacy">{t("pharmacy.empty")}</Empty>}
+            <ul className="list">
+              {live.data?.map((p) => (
+                <li key={p.id}>
+                  <button
+                    className={selected === p.id ? "row active" : "row"}
+                    data-rx={p.number}
+                    onClick={() => {
+                      setSelected(p.id);
+                      setCaution("");
+                    }}
+                  >
+                    <span className="row-top">
+                      <strong>{p.patient?.name}</strong>
+                      <span className="code">{p.number}</span>
+                    </span>
+                    <span className="row-flags">
+                      <span className={p.status === "pending" ? "badge" : "badge go"}>
+                        {t(`pharmacy.status.${p.status}`)}
+                      </span>
+                      <span className="muted">{t("pharmacy.lineCount", { n: p.lineCount })}</span>
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </>
+        }
+      >
+        {selected ? (
+          <Dispense
+            key={selected}
+            id={selected}
+            onDone={(m) => {
+              setNotice(m);
+              void live.reload();
+            }}
+          />
+        ) : (
+          <Empty icon="pharmacy" big>
+            {t("pharmacy.pick")}
+          </Empty>
+        )}
+      </Split>
+    </div>
   );
 }
 
 function Dispense({ id, onDone }: { id: string; onDone: (message: string) => void }): ReactNode {
   const [status, setStatus] = useState<Status | null>(null);
   const [detail, setDetail] = useState<Detail | null>(null);
-  const [allergies, setAllergies] = useState<string[]>([]);
+  const [allergies, setAllergies] = useState<{ label: string }[] | null>(null);
   const [depots, setDepots] = useState<{ code: string; name: string }[]>([]);
   const [depot, setDepot] = useState("");
   const [qty, setQty] = useState<Record<number, string>>({});
@@ -162,7 +191,7 @@ function Dispense({ id, onDone }: { id: string; onDone: (message: string) => voi
       const b = await api<{ allergies: { label: string }[] }>(
         `/api/patients/${d.patientId}/banner`,
       );
-      setAllergies(b.allergies.map((a) => a.label));
+      setAllergies(b.allergies);
     } catch (e) {
       setError(e);
     }
@@ -197,35 +226,35 @@ function Dispense({ id, onDone }: { id: string; onDone: (message: string) => voi
     }
   };
 
-  if (!status) return <ErrorBox error={error} />;
+  if (!status) return error ? <ErrorBox error={error} /> : <Skeleton />;
   const open = status.status === "pending" || status.status === "partially_dispensed";
   return (
     <div className="form" data-dispense={status.number}>
-      <h2>
-        {status.number}{" "}
-        <span className="muted">
-          {detail?.patient?.name} · {detail?.patient?.identifier}
-        </span>
-      </h2>
-      {allergies.length > 0 && (
-        <p className="warn">
-          {t("pharmacy.allergies")} : {allergies.join(", ")}
-        </p>
-      )}
+      <PatientBand
+        name={detail?.patient?.name}
+        id={detail?.patient?.identifier}
+        meta={
+          <>
+            {t("pharmacy.rx")} <span className="code">{status.number}</span>
+          </>
+        }
+      >
+        <Allergies list={allergies} title={t("pharmacy.allergies")} />
+      </PatientBand>
       {detail && detail.overrides.length > 0 && (
         <div className="warn">
           <strong>{t("pharmacy.overrides")}</strong>
           <ul>
             {detail.overrides.map((o, i) => (
               <li key={i}>
-                {o.drugCode} : {o.justification}
+                <span className="code">{o.drugCode}</span> : {o.justification}
               </li>
             ))}
           </ul>
         </div>
       )}
       <ScrollTable>
-        <table className="table">
+        <table className="table stacked">
           <thead>
             <tr>
               <th>{t("pharmacy.line")}</th>
@@ -239,13 +268,13 @@ function Dispense({ id, onDone }: { id: string; onDone: (message: string) => voi
             {status.lines.map((l) => (
               <tr key={l.lineNo} data-line={l.drugCode}>
                 <td>
-                  {l.dci} {l.strength}
+                  <strong>{l.dci}</strong> {l.strength}
                 </td>
-                <td>{l.prescribed}</td>
-                <td>{l.dispensed}</td>
-                <td>{l.remaining}</td>
+                <td data-label={t("pharmacy.prescribed")}>{l.prescribed}</td>
+                <td data-label={t("pharmacy.dispensed")}>{l.dispensed}</td>
+                <td data-label={t("pharmacy.remaining")}>{l.remaining}</td>
                 {open && (
-                  <td>
+                  <td data-label={t("pharmacy.quantity")}>
                     <input
                       aria-label={`${t("pharmacy.quantity")} ${l.drugCode}`}
                       inputMode="numeric"
@@ -261,7 +290,7 @@ function Dispense({ id, onDone }: { id: string; onDone: (message: string) => voi
       </ScrollTable>
       {open && (
         <>
-          <label>
+          <label className="narrow-field">
             {t("pharmacy.depot")}
             <select value={depot} onChange={(e) => setDepot(e.target.value)}>
               {depots.map((d) => (
@@ -272,16 +301,23 @@ function Dispense({ id, onDone }: { id: string; onDone: (message: string) => voi
             </select>
           </label>
           <ErrorBox error={error} />
-          <Btn
-            className="primary"
-            why={!depot ? t("why.depot") : null}
-            onClick={() => void dispense()}
-          >
-            {t("pharmacy.dispense")}
-          </Btn>
+          <div className="sticky-actions">
+            <Btn
+              className="primary"
+              why={!depot ? t("why.depot") : null}
+              onClick={() => void dispense()}
+            >
+              {t("pharmacy.dispense")}
+            </Btn>
+          </div>
         </>
       )}
-      {!open && <p className="muted">{t(`pharmacy.status.${status.status}`)}</p>}
+      {!open && (
+        <p>
+          <span className="flag ok">{t(`pharmacy.status.${status.status}`)}</span>
+        </p>
+      )}
+      {!open && <ErrorBox error={error} />}
     </div>
   );
 }

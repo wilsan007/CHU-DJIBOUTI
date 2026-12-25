@@ -1,0 +1,94 @@
+diff --git a/services/api/src/common/sms.ts b/services/api/src/common/sms.ts
+index 29cd605..19dc01a 100644
+--- a/services/api/src/common/sms.ts
++++ b/services/api/src/common/sms.ts
+@@ -84,7 +84,12 @@ export function providerFromEnv(
+   if (!env.SMS_GATEWAY_URL) {
+     return {
+       send: async (m) =>
+-        void log(`rappel prêt à l'envoi (aucune passerelle configurée) : ${m.text}`),
++        void log(
++          // Un code de connexion est un secret : il ne s'écrit dans le journal qu'en démonstration, sur choix explicite.
++          env.SMS_LOG_CONTENT === "oui"
++            ? `message non envoyé (aucune passerelle configurée) : ${m.text}`
++            : `message non envoyé (aucune passerelle configurée) pour ${maskPhone(m.to)}`,
++        ),
+     };
+   }
+   return httpSmsProvider(
+diff --git a/services/api/src/migrate-cli.ts b/services/api/src/migrate-cli.ts
+index b01b907..3020d8e 100644
+--- a/services/api/src/migrate-cli.ts
++++ b/services/api/src/migrate-cli.ts
+@@ -1,11 +1,17 @@
+ import { createPool } from "./db.ts";
+ import { migrate } from "./migrate.ts";
++import { refuseTarget } from "./migration-target.ts";
+ 
+ const url = process.env.DATABASE_MIGRATOR_URL;
+ if (!url) {
+   console.error("DATABASE_MIGRATOR_URL est obligatoire (connexion du rôle chu_migrator).");
+   process.exit(1);
+ }
++const refusal = refuseTarget(url, process.env);
++if (refusal) {
++  console.error(refusal);
++  process.exit(1);
++}
+ const db = createPool(url, 2);
+ try {
+   const { applied, skipped } = await migrate(db);
+diff --git a/services/api/src/migration-target.ts b/services/api/src/migration-target.ts
+new file mode 100644
+index 0000000..4acc798
+--- /dev/null
++++ b/services/api/src/migration-target.ts
+@@ -0,0 +1,12 @@
++const LOCAL = new Set(["localhost", "127.0.0.1", "[::1]"]);
++
++/**
++ * Faut-il refuser de migrer cette base ? Un `.env` oublié peut viser la base en ligne : depuis un poste, une base distante
++ * exige un accord explicite. L'image de production (NODE_ENV=production) migre sa propre base sans question.
++ */
++export function refuseTarget(url: string, env: NodeJS.ProcessEnv): string | null {
++  const host = new URL(url).hostname;
++  if (LOCAL.has(host) || env.NODE_ENV === "production" || env.CHU_ALLOW_REMOTE_DB === "oui")
++    return null;
++  return `Base distante (${host}) : migration refusée. Si c'est voulu, relancez avec CHU_ALLOW_REMOTE_DB=oui.`;
++}
+diff --git a/services/api/test/migration-target.test.ts b/services/api/test/migration-target.test.ts
+new file mode 100644
+index 0000000..0d6335a
+--- /dev/null
++++ b/services/api/test/migration-target.test.ts
+@@ -0,0 +1,13 @@
++import assert from "node:assert/strict";
++import { test } from "node:test";
++import { refuseTarget } from "../src/migration-target.ts";
++
++test("migration : base locale acceptée, base distante refusée sans accord explicite", () => {
++  assert.equal(refuseTarget("postgres://u:p@127.0.0.1:55432/chu", {}), null);
++  assert.equal(refuseTarget("postgres://u:p@localhost/chu", {}), null);
++  const remote = "postgres://u:motdepasse@db.exemple.org:5432/chu";
++  assert.match(refuseTarget(remote, {}) ?? "", /db\.exemple\.org/);
++  assert.ok(!(refuseTarget(remote, {}) ?? "").includes("motdepasse"));
++  assert.equal(refuseTarget(remote, { CHU_ALLOW_REMOTE_DB: "oui" }), null);
++  assert.equal(refuseTarget(remote, { NODE_ENV: "production" }), null);
++});
+diff --git a/services/api/test/sms.test.ts b/services/api/test/sms.test.ts
+index 94fd549..82ada94 100644
+--- a/services/api/test/sms.test.ts
++++ b/services/api/test/sms.test.ts
+@@ -90,6 +90,12 @@ test("sans configuration : journal seulement, aucun envoi", async () => {
+   await providerFromEnv({}, (m) => seen.push(m)).send({ to: "77123456", text: "Rappel" });
+   assert.equal(calls.length, 0);
+   assert.match(seen[0]!, /aucune passerelle/);
++  assert.ok(!seen[0]!.includes("Rappel"), "le contenu (code de connexion) n'est jamais journalisé");
++  await providerFromEnv({ SMS_LOG_CONTENT: "oui" }, (m) => seen.push(m)).send({
++    to: "77123456",
++    text: "Code 123456",
++  });
++  assert.match(seen[1]!, /Code 123456/);
+   const p = providerFromEnv(
+     { SMS_GATEWAY_URL: url, SMS_FIELD_TO: "n", SMS_FIELD_TEXT: "t" },
+     () => {},

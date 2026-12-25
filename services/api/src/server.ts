@@ -8,11 +8,15 @@ import { keycloakDirectory } from "./modules/admin/directory.ts";
 import { escalateOverdue } from "./modules/lab/service.ts";
 import { pacsConfigFromEnv, syncStudies, syncWorklists } from "./modules/imaging/pacs.ts";
 import { portalConfigFromEnv } from "./modules/portal/service.ts";
+import { every } from "./common/periodic.ts";
 import { providerFromEnv } from "./common/sms.ts";
 import { sendDueReminders, type NotificationProvider } from "./modules/appointments/reminders.ts";
 
 const config = loadConfig();
-const db = createPool(config.DATABASE_URL);
+const db = createPool(config.DATABASE_URL, config.DB_POOL_MAX, {
+  connectMs: config.DB_CONNECT_TIMEOUT_MS,
+  queryMs: config.DB_QUERY_TIMEOUT_MS,
+});
 const pacs = pacsConfigFromEnv(process.env);
 // Rappels de rendez-vous et codes du portail patient : passerelle SMS HTTP configurable (SMS_GATEWAY_URL…) ; sans
 // configuration, les messages sont seulement écrits dans le journal du service (aucun envoi réel). WhatsApp s'ajoutera
@@ -56,47 +60,56 @@ const dispatcher = new Dispatcher({
 dispatcher.start(Number(process.env.DISPATCH_INTERVAL_MS ?? 500));
 
 appLog = (m) => app.log.info(m);
-const reminderTimer = setInterval(
-  () => {
-    sendDueReminders(db, provider).catch((error) =>
-      app.log.error({ err: error }, "échec de l'envoi des rappels"),
-    );
-  },
-  Number(process.env.REMINDER_INTERVAL_MS ?? 60_000),
-);
-
+const jobs = [
+  every(
+    Number(process.env.REMINDER_INTERVAL_MS ?? 60_000),
+    () => sendDueReminders(db, provider),
+    (error) => app.log.error({ err: error }, "échec de l'envoi des rappels"),
+  ),
+  // Valeurs critiques non acquittées : escalade vers le responsable désigné par le biologiste.
+  every(
+    Number(process.env.ESCALATION_INTERVAL_MS ?? 60_000),
+    () => escalateOverdue(db),
+    (error) => app.log.error({ err: error }, "échec de l'escalade des valeurs critiques"),
+  ),
+];
 // Serveur d'images DICOM (Orthanc), s'il est configuré : listes de travail pour les appareils, études rattachées aux examens.
-const pacsTimer = pacs
-  ? setInterval(
-      () => {
-        syncWorklists(db, pacs)
-          .then(() => syncStudies(db, pacs))
-          .catch((error) => app.log.error({ err: error }, "synchronisation du serveur d'images"));
-      },
+if (pacs)
+  jobs.push(
+    every(
       Number(process.env.PACS_SYNC_INTERVAL_MS ?? 15_000),
-    )
-  : undefined;
+      async () => {
+        await syncWorklists(db, pacs);
+        await syncStudies(db, pacs);
+      },
+      (error) => app.log.error({ err: error }, "synchronisation du serveur d'images"),
+    ),
+  );
 
-// Valeurs critiques non acquittées : escalade vers le responsable désigné par le biologiste.
-const escalationTimer = setInterval(
-  () => {
-    escalateOverdue(db).catch((error) =>
-      app.log.error({ err: error }, "échec de l'escalade des valeurs critiques"),
-    );
-  },
-  Number(process.env.ESCALATION_INTERVAL_MS ?? 60_000),
-);
-
-const stop = async () => {
-  clearInterval(reminderTimer);
-  clearInterval(escalationTimer);
-  if (pacsTimer) clearInterval(pacsTimer);
-  await dispatcher.stop();
-  await app.close();
-  await db.end();
-  process.exit(0);
+/**
+ * Arrêt propre : plus de nouvelles requêtes, celles en cours se terminent, le travail de fond finit son passage, puis la
+ * base est fermée. Après le délai, le processus s'arrête quand même (les transactions ouvertes sont annulées par la base).
+ */
+let stopping = false;
+const stop = async (signal: string) => {
+  if (stopping) return;
+  stopping = true;
+  app.log.info({ signal }, "arrêt demandé");
+  setTimeout(() => {
+    app.log.error("arrêt forcé : le travail en cours n'a pas fini à temps");
+    process.exit(1);
+  }, config.SHUTDOWN_TIMEOUT_MS).unref();
+  try {
+    await app.close();
+    await Promise.all([dispatcher.stop(), ...jobs.map((j) => j.stop())]);
+    await db.end();
+    process.exit(0);
+  } catch (error) {
+    app.log.error({ err: error }, "erreur pendant l'arrêt");
+    process.exit(1);
+  }
 };
-process.on("SIGTERM", stop);
-process.on("SIGINT", stop);
+process.on("SIGTERM", () => void stop("SIGTERM"));
+process.on("SIGINT", () => void stop("SIGINT"));
 
 await app.listen({ port: config.PORT, host: config.HOST });

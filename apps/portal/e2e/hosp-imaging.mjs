@@ -2,7 +2,7 @@
 // sortie et facture finale ; examen d'imagerie programmé, réalisé, image téléversée, compte rendu lu par le médecin.
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
-import { api, chromium, importCatalogs, login, shot, sleep, ACTS_CSV } from "./lib.mjs";
+import { api, chromium, confirmed, importCatalogs, login, shot, sleep, ACTS_CSV } from "./lib.mjs";
 
 const EXTRA = `HOSP-1J,Hospitalisation par jour,إيواء ليوم واحد,10000,HOSP,hospitalisation,Responsable test,2026-11-01
 HOSP-SOIN,Soins infirmiers du jour,رعاية تمريضية يومية,2000,HOSP,hospitalisation,Responsable test,2026-11-01
@@ -147,7 +147,11 @@ try {
   const doc2 = doc;
   await doc2.click("[data-tab='stays']");
   await doc2.click(`[data-stay='${stayNumber}']`);
-  await doc2.locator("button:has-text('Ordonner la sortie')").click();
+  await confirmed(
+    doc2,
+    () => doc2.locator("button:has-text('Ordonner la sortie')").click(),
+    /facture de sortie/,
+  );
   await doc2.locator("[data-final-invoice]").waitFor();
   await shot(doc2, "hosp-4-discharge");
   const fin = (await api("dev-doctor", `/api/stays/${stay.id}`, { expect: 200 })).data;
@@ -155,14 +159,22 @@ try {
   await nurse.click("[data-tab='stays']");
   await nurse.click(`[data-stay='${stayNumber}']`);
   // sortie refusée avant paiement
-  await nurse.locator("button:has-text('Enregistrer la sortie du patient')").click();
+  await confirmed(
+    nurse,
+    () => nurse.locator("button:has-text('Enregistrer la sortie du patient')").click(),
+    /lit sera libéré/,
+  );
   await nurse.locator("[role=alert], .error").first().waitFor();
   await api("dev-cashier", `/api/billing/invoices/${fin.finalInvoiceId}/pay`, {
     method: "POST",
     body: { method: "cash", receivedAmount: 1_000_000 },
     expect: 200,
   });
-  await nurse.locator("button:has-text('Enregistrer la sortie du patient')").click();
+  await confirmed(
+    nurse,
+    () => nurse.locator("button:has-text('Enregistrer la sortie du patient')").click(),
+    /lit sera libéré/,
+  );
   await nurse.locator("[role=status]").waitFor();
   assert.equal(
     (await api("dev-nurse", `/api/stays/${stay.id}`, { expect: 200 })).data.status,

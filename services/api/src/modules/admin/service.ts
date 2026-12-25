@@ -189,6 +189,9 @@ export async function changeRole(
       "L'annuaire Keycloak n'est pas configuré.",
       501,
     );
+  // Le compte local d'abord : sinon un identifiant inconnu changerait l'annuaire avant d'être refusé ici.
+  const known = await db.query("select 1 from admin.users where id = $1", [id]);
+  if (!known.rowCount) throw notFound("Compte");
   await directory.setRole(id, role, ROLES);
   await withTransaction(db, async (tx) => {
     const res = await tx.query("update admin.users set roles = $2 where id = $1", [id, [role]]);

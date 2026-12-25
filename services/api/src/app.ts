@@ -5,6 +5,7 @@ import { InvalidTokenError, type TokenVerifier } from "./auth/jwt.ts";
 import { can, PERMISSIONS } from "./auth/permissions.ts";
 import type { Db } from "./db.ts";
 import { DomainError } from "./errors.ts";
+import { databaseFailure, requestFailure } from "./failures.ts";
 import { registerAppointmentRoutes } from "./modules/appointments/routes.ts";
 import { registerHistoryRoutes } from "./history.ts";
 import { registerClinicalRoutes } from "./modules/clinical/routes.ts";
@@ -93,7 +94,16 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
     const status = (error as { statusCode?: number }).statusCode;
     if (status && status >= 400 && status < 500) {
       return reply.status(status).send({
-        error: { code: "bad_request", message: "Requête invalide." },
+        error: { code: "bad_request", message: requestFailure(status) },
+      });
+    }
+    const known = databaseFailure(error);
+    if (known) {
+      // Journalisé : un refus répété de la base signale un contrôle manquant dans un module.
+      request.log[known.status === 503 ? "error" : "warn"]({ err: error }, "refus de la base");
+      if (known.status === 503) void reply.header("retry-after", "2");
+      return reply.status(known.status).send({
+        error: { code: known.code, message: known.message, requestId: request.requestId },
       });
     }
     request.log.error(error);
@@ -107,6 +117,10 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
       },
     });
   });
+
+  app.setNotFoundHandler((_request, reply) =>
+    reply.status(404).send({ error: { code: "not_found", message: "Adresse inconnue." } }),
+  );
 
   app.get("/health", async (_request, reply) => {
     try {

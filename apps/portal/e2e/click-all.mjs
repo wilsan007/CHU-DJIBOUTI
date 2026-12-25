@@ -90,6 +90,9 @@ try {
             .click({ timeout: 4000 })
             .catch(() => {});
           clicks += 1;
+          // Action grave : la confirmation s'ouvre, on accepte (le refus est vérifié par les scénarios de chaque module).
+          const yes = page.locator("dialog[data-confirm] [data-confirm-yes]");
+          if (await yes.count()) await yes.click();
           await page.waitForTimeout(350);
           for (const ev of events.splice(0)) {
             if (ev.kind === "4xx") {

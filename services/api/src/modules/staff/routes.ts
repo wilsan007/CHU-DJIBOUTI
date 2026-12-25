@@ -29,7 +29,7 @@ import {
   updateMember,
 } from "./service.ts";
 
-const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+const date = z.iso.date();
 const instant = z.string().datetime({ offset: true });
 const Member = z.object({
   givenName: z.string().trim().min(1).max(100),
@@ -219,7 +219,14 @@ export async function registerStaffRoutes(
         .send({ ...member, userId: created.id, account: { username: account.username, role } });
     } catch (error) {
       // La fiche existe : les ressources humaines rattachent le compte plus tard.
-      if (error instanceof DomainError) throw error;
+      // Le message le dit : sans cela, elles recommenceraient et créeraient une seconde fiche.
+      if (error instanceof DomainError)
+        throw new DomainError(
+          error.code,
+          `La fiche ${member.matricule} est créée, mais pas le compte : ${error.message} Rattachez le compte depuis la fiche, sans la recréer.`,
+          error.status,
+          { ...(error.details as object | undefined), memberId: member.id },
+        );
       throw new DomainError(
         "account_creation_failed",
         "La fiche est créée mais le compte n'a pas pu l'être : rattachez-le plus tard.",

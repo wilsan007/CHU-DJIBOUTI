@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { api } from "../api.ts";
-import { label, t } from "../i18n.ts";
-import { ErrorBox, Notice, Btn } from "../ui.tsx";
+import { itemLabel, t } from "../i18n.ts";
+import { Btn, ErrorBox, Notice, PageHead, SearchBox } from "../ui.tsx";
 import { ItemPicker, type Item } from "./Stock.tsx";
 
 interface Depot {
@@ -79,9 +79,9 @@ export function Material(): ReactNode {
 
   return (
     <section>
-      <h1>{t("material.title")}</h1>
-      <div className="card form">
-        <Notice>{notice}</Notice>
+      <PageHead title={t("material.title")} sub={t("material.hint")} />
+      <Notice>{notice}</Notice>
+      <div className="card form narrow-form">
         <label>
           {t("stock.depot")}
           <select
@@ -97,9 +97,15 @@ export function Material(): ReactNode {
           </select>
         </label>
         {item ? (
-          <p data-picked={item.code}>
-            <strong>{item.code}</strong> {label(item.labelFr, item.labelAr)}{" "}
-            <button className="ghost" aria-label={t("common.remove")} onClick={() => setItem(null)}>
+          <p className="picked" data-picked={item.code}>
+            <span className="grow">
+              <strong className="code">{item.code}</strong> {itemLabel(item)}
+            </span>
+            <button
+              className="icon-btn"
+              aria-label={t("common.remove")}
+              onClick={() => setItem(null)}
+            >
               ×
             </button>
           </p>
@@ -111,11 +117,13 @@ export function Material(): ReactNode {
           <input inputMode="numeric" value={qty} onChange={(e) => setQty(e.target.value)} />
         </label>
         {patient ? (
-          <p data-patient={patient.identifier}>
-            {patient.givenName} {patient.familyName}{" "}
-            <span className="muted">{patient.identifier}</span>{" "}
+          <p className="picked" data-patient={patient.identifier}>
+            <span className="grow">
+              {patient.givenName} {patient.familyName}{" "}
+              <span className="muted code">{patient.identifier}</span>
+            </span>
             <button
-              className="ghost"
+              className="icon-btn"
               aria-label={t("common.remove")}
               onClick={() => setPatient(null)}
             >
@@ -124,9 +132,8 @@ export function Material(): ReactNode {
           </p>
         ) : (
           <div>
-            <input
+            <SearchBox
               aria-label={t("material.patient")}
-              placeholder={t("material.patient")}
               value={q}
               onChange={(e) => setQ(e.target.value)}
             />

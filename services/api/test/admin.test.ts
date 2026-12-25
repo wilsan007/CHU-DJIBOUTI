@@ -200,6 +200,13 @@ test("F14-1 : création d'un compte avec un seul rôle, changement de rôle, rô
   );
 });
 
+test("changement de rôle d'un compte inconnu : l'annuaire n'est pas touché", async () => {
+  const before = calls.length;
+  const res = await call("admin", "PUT", "/api/admin/users/compte-inconnu/role", { role: "nurse" });
+  assert.equal(res.status, 404, res.raw);
+  assert.equal(calls.length, before);
+});
+
 test("sans annuaire configuré, la création de compte est refusée clairement", async () => {
   const bare = await createTestApp(db.app);
   try {

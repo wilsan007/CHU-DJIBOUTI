@@ -54,3 +54,12 @@ export function t(key: string, params: Record<string, string | number> = {}): st
 export function label(fr: string, ar: string | null | undefined): string {
   return current === "ar" && ar ? ar : fr;
 }
+
+/**
+ * Article de stock ou médicament. En arabe, le libellé français suit : lui seul porte souvent le dosage, et deux articles
+ * pourraient sinon se confondre.
+ */
+export function itemLabel(x: { labelFr: string; labelAr: string | null }): string {
+  const name = label(x.labelFr, x.labelAr);
+  return name === x.labelFr ? name : `${name} · \u2068${x.labelFr}\u2069`;
+}

@@ -68,7 +68,15 @@ export async function requireAct(tx: Tx | Db, code: string): Promise<Act> {
   return act;
 }
 
-export async function requirePayer(tx: Tx | Db, code: string): Promise<Payer> {
+/**
+ * Payeur proposé à l'admission. `allowInactive` : pour finir un séjour commencé quand ce payeur était encore proposé, sinon
+ * sa désactivation empêcherait la sortie du patient.
+ */
+export async function requirePayer(
+  tx: Tx | Db,
+  code: string,
+  options: { allowInactive?: boolean } = {},
+): Promise<Payer> {
   const res = await tx.query<{
     code: string;
     name_fr: string;
@@ -80,7 +88,7 @@ export async function requirePayer(tx: Tx | Db, code: string): Promise<Payer> {
   ]);
   const r = res.rows[0];
   if (!r) throw notFound(`Payeur ${code}`);
-  if (!r.active)
+  if (!r.active && !options.allowInactive)
     throw new DomainError("payer_inactive", `Le payeur ${code} n'est plus proposé.`, 409);
   return {
     code: r.code,
@@ -112,6 +120,91 @@ export async function listDepartments(db: Db): Promise<Department[]> {
     nameAr: r.name_ar,
     active: r.active,
   }));
+}
+
+const DEPARTMENT_CODE = /^[A-Z][A-Z0-9_-]{1,11}$/;
+
+/** Ajoute un service du CHU. Il reçoit un dépôt de consommation du même code pour ses recettes d'actes. */
+export async function createDepartment(
+  db: Db,
+  ctx: RequestContext,
+  input: { code: string; nameFr: string; nameAr: string },
+): Promise<Department> {
+  if (!DEPARTMENT_CODE.test(input.code)) {
+    throw new DomainError(
+      "invalid_department_code",
+      "Code de service : 2 à 12 caractères, majuscules, chiffres, tiret ou souligné, en commençant par une lettre.",
+      400,
+    );
+  }
+  return withTransaction(db, async (tx) => {
+    const dup = await tx.query("select 1 from catalog.departments where code = $1", [input.code]);
+    if (dup.rowCount) throw new DomainError("department_exists", "Ce service existe déjà.", 409);
+    await tx.query("insert into catalog.departments (code, name_fr, name_ar) values ($1, $2, $3)", [
+      input.code,
+      input.nameFr,
+      input.nameAr,
+    ]);
+    const depot = await tx.query("select 1 from stock.depots where code = $1", [input.code]);
+    if (!depot.rowCount) {
+      await tx.query(
+        "insert into stock.depots (code, name, kind, serves_department) values ($1, $2, 'ward', $1)",
+        [input.code, input.nameFr],
+      );
+    }
+    await writeAudit(tx, ctx, {
+      action: "catalog.department.create",
+      entityType: "department",
+      entityId: input.code,
+      detail: { nameFr: input.nameFr, nameAr: input.nameAr },
+    });
+    return { code: input.code, nameFr: input.nameFr, nameAr: input.nameAr, active: true };
+  });
+}
+
+/** Renomme ou désactive un service. Un service qui a encore des actes actifs ne peut pas être désactivé. */
+export async function updateDepartment(
+  db: Db,
+  ctx: RequestContext,
+  code: string,
+  patch: { nameFr?: string | undefined; nameAr?: string | undefined; active?: boolean | undefined },
+): Promise<Department> {
+  return withTransaction(db, async (tx) => {
+    const cur = await tx.query<{ name_fr: string; name_ar: string; active: boolean }>(
+      "select name_fr, name_ar, active from catalog.departments where code = $1 for update",
+      [code],
+    );
+    const row = cur.rows[0];
+    if (!row) throw notFound("Service");
+    if (patch.active === false && row.active) {
+      const acts = await tx.query(
+        "select 1 from catalog.acts where department_code = $1 and active limit 1",
+        [code],
+      );
+      if (acts.rowCount)
+        throw new DomainError(
+          "department_has_acts",
+          "Ce service a encore des actes actifs : désactivez ou déplacez-les d'abord.",
+          409,
+        );
+    }
+    const next = {
+      nameFr: patch.nameFr ?? row.name_fr,
+      nameAr: patch.nameAr ?? row.name_ar,
+      active: patch.active ?? row.active,
+    };
+    await tx.query(
+      "update catalog.departments set name_fr = $2, name_ar = $3, active = $4 where code = $1",
+      [code, next.nameFr, next.nameAr, next.active],
+    );
+    await writeAudit(tx, ctx, {
+      action: "catalog.department.update",
+      entityType: "department",
+      entityId: code,
+      detail: next,
+    });
+    return { code, ...next };
+  });
 }
 
 export async function listPayers(db: Db): Promise<Payer[]> {
@@ -220,6 +313,9 @@ interface ParsedAct {
   updatedOn: string;
 }
 
+/** Plus grand montant enregistrable (colonne entière de la base) : au-delà, la ligne est rejetée, pas tout l'import. */
+const MAX_TARIFF = 2_147_483_647;
+
 function parseActRow(
   cells: string[],
   departments: Set<string>,
@@ -232,7 +328,7 @@ function parseActRow(
   if (!labelFr) errors.push("libellé français manquant");
   if (!labelAr) errors.push("libellé arabe manquant");
   const price = Number(tariff);
-  if (!tariff || !/^\d+$/.test(tariff) || !Number.isSafeInteger(price)) {
+  if (!tariff || !/^\d+$/.test(tariff) || price > MAX_TARIFF) {
     errors.push("tarif : entier positif attendu (francs Djibouti)");
   }
   if (!department || !departments.has(department))

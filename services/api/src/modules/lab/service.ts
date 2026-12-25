@@ -1,6 +1,8 @@
 import { writeAudit, type RequestContext } from "../../audit/audit.ts";
 import { parseCsv } from "../../common/csv.ts";
+import { groupBy } from "../../common/group.ts";
 import { nextNumber } from "../../common/numbering.ts";
+import { isCalendarDate } from "../../common/time.ts";
 import { withTransaction, type Db, type Tx } from "../../db.ts";
 import { DomainError, notFound } from "../../errors.ts";
 import { appendEvent } from "../../events/outbox.ts";
@@ -60,8 +62,7 @@ export async function importTests(
       if (!specimen) errors.push("type d'échantillon manquant");
       if (kind !== "numeric" && kind !== "text") errors.push("type_valeur : numeric ou text");
       if (!responsible) errors.push("responsable manquant");
-      if (!updatedOn || !/^\d{4}-\d{2}-\d{2}$/.test(updatedOn))
-        errors.push("date de mise à jour invalide");
+      if (!updatedOn || !isCalendarDate(updatedOn)) errors.push("date de mise à jour invalide");
       const act = actCode
         ? await tx.query("select 1 from catalog.acts where code = $1 and category = 'laboratory'", [
             actCode,
@@ -291,9 +292,10 @@ interface ReqRow {
 const REQ_COLS =
   "id, number, ticket_id, ticket_code, order_id, patient_id, prescriber_id, prescriber_name, status, created_at";
 
-async function testsOf(tx: Tx | Db, requestId: string) {
-  const res = await tx.query<{
+async function testsByRequest(db: Tx | Db, requestIds: readonly string[]) {
+  const res = await db.query<{
     id: string;
+    request_id: string;
     act_code: string;
     test_code: string | null;
     specimen_id: string | null;
@@ -301,21 +303,17 @@ async function testsOf(tx: Tx | Db, requestId: string) {
     specimen_type: string | null;
     rstatus: string | null;
   }>(
-    `select rt.id, rt.act_code, rt.test_code, rt.specimen_id, t.label_fr, t.specimen_type, r.status as rstatus
+    `select rt.id, rt.request_id, rt.act_code, rt.test_code, rt.specimen_id, t.label_fr, t.specimen_type, r.status as rstatus
        from lab.request_tests rt left join lab.tests t on t.code = rt.test_code left join lab.results r on r.request_test_id = rt.id
-      where rt.request_id = $1 order by rt.id`,
-    [requestId],
+      where rt.request_id = any($1::uuid[]) order by rt.id`,
+    [requestIds],
   );
-  return res.rows.map((r) => ({
-    id: Number(r.id),
-    actCode: r.act_code,
-    testCode: r.test_code,
-    labelFr: r.label_fr,
-    specimenType: r.specimen_type,
-    specimenId: r.specimen_id,
-    resultStatus: r.rstatus,
-  }));
+  return groupBy(res.rows, (r) => r.request_id);
 }
+
+/** Taille des listes de travail : le travail en cours, plus le plus récent. Une liste triée du plus ancien au plus
+ * récent se figerait dès que l'historique dépasse cette taille, et les nouvelles demandes n'apparaîtraient plus. */
+const WORKLIST_SIZE = 300;
 
 export async function listRequests(
   db: Db,
@@ -323,28 +321,55 @@ export async function listRequests(
 ) {
   const ids = filter.patientId ? await relatedPatientIds(db, filter.patientId) : null;
   const res = await db.query<ReqRow>(
-    `select ${REQ_COLS} from lab.requests where ($1::text is null or status = $1) and ($2::uuid[] is null or patient_id = any($2))
-      order by created_at, number limit 200`,
+    // Une demande dont le ticket a été annulé par un avoir avant tout prélèvement est « annulée », pas « à prélever ».
+    `with chosen as (
+       (select id from lab.requests
+         where status in ('pending', 'in_progress') and ($2::uuid[] is null or patient_id = any($2))
+         order by created_at desc limit ${WORKLIST_SIZE})
+       union
+       (select id from lab.requests
+         where ($1::text is null or status = $1 or ($1 = 'cancelled' and status = 'pending'))
+           and ($2::uuid[] is null or patient_id = any($2))
+         order by created_at desc limit ${WORKLIST_SIZE})),
+     visible as (
+       select ${REQ_COLS.split(", ")
+         .map((c) =>
+           c === "status"
+             ? "case when q.status = 'pending' and t.status = 'cancelled' then 'cancelled' else q.status end as status"
+             : `q.${c}`,
+         )
+         .join(", ")}
+         from chosen join lab.requests q on q.id = chosen.id
+         left join orders.department_tickets t on t.id = q.ticket_id)
+     select * from visible where ($1::text is null or status = $1) order by created_at, number`,
     [filter.status ?? null, ids],
+  );
+  const tests = await testsByRequest(
+    db,
+    res.rows.map((r) => r.id),
   );
   const people = await patientSummaries(
     db,
     res.rows.map((r) => r.patient_id),
   );
-  const out = [];
-  for (const r of res.rows) {
-    out.push({
-      id: r.id,
-      number: r.number,
-      ticketCode: r.ticket_code,
-      status: r.status,
-      createdAt: r.created_at.toISOString(),
-      prescriber: { id: r.prescriber_id, name: r.prescriber_name },
-      patient: people.get(r.patient_id) ?? null,
-      tests: await testsOf(db, r.id),
-    });
-  }
-  return out;
+  return res.rows.map((r) => ({
+    id: r.id,
+    number: r.number,
+    ticketCode: r.ticket_code,
+    status: r.status,
+    createdAt: r.created_at.toISOString(),
+    prescriber: { id: r.prescriber_id, name: r.prescriber_name },
+    patient: people.get(r.patient_id) ?? null,
+    tests: (tests.get(r.id) ?? []).map((t) => ({
+      id: Number(t.id),
+      actCode: t.act_code,
+      testCode: t.test_code,
+      labelFr: t.label_fr,
+      specimenType: t.specimen_type,
+      specimenId: t.specimen_id,
+      resultStatus: t.rstatus,
+    })),
+  }));
 }
 
 /**
@@ -363,57 +388,68 @@ export async function listSpecimens(db: Db, filter: { status?: string | undefine
     patient_id: string;
     ticket_code: string;
   }>(
-    `select s.id, s.number, s.status, s.specimen_type, s.collected_at, s.request_id, q.number as request_number, q.patient_id, q.ticket_code
-       from lab.specimens s join lab.requests q on q.id = s.request_id
-      where ($1::text is null or s.status = $1) order by s.collected_at, s.number limit 200`,
+    // Un échantillon garde le statut « reçu » après sa validation : ceux des demandes en cours sont pris d'abord, puis les
+    // plus récents.
+    `with chosen as (
+       (select s.id from lab.specimens s join lab.requests q on q.id = s.request_id
+         where q.status in ('pending', 'in_progress') and ($1::text is null or s.status = $1)
+         order by s.collected_at desc limit ${WORKLIST_SIZE})
+       union
+       (select id from lab.specimens where ($1::text is null or status = $1)
+         order by collected_at desc limit ${WORKLIST_SIZE}))
+     select s.id, s.number, s.status, s.specimen_type, s.collected_at, s.request_id, q.number as request_number, q.patient_id, q.ticket_code
+       from chosen join lab.specimens s on s.id = chosen.id join lab.requests q on q.id = s.request_id
+      order by s.collected_at, s.number`,
     [filter.status ?? null],
   );
   const people = await patientSummaries(
     db,
     res.rows.map((r) => r.patient_id),
   );
-  const out = [];
-  for (const r of res.rows) {
-    const tests = await db.query<{
-      test_code: string;
-      label_fr: string;
-      label_ar: string;
-      unit: string | null;
-      value_kind: string;
-      value_numeric: string | null;
-      value_text: string | null;
-      flag: Flag | null;
-      rstatus: string | null;
-    }>(
-      `select t.code as test_code, t.label_fr, t.label_ar, t.unit, t.value_kind, r.value_numeric, r.value_text, r.flag, r.status as rstatus
+  const tests = groupBy(
+    (
+      await db.query<{
+        specimen_id: string;
+        test_code: string;
+        label_fr: string;
+        label_ar: string;
+        unit: string | null;
+        value_kind: string;
+        value_numeric: string | null;
+        value_text: string | null;
+        flag: Flag | null;
+        rstatus: string | null;
+      }>(
+        `select rt.specimen_id, t.code as test_code, t.label_fr, t.label_ar, t.unit, t.value_kind, r.value_numeric, r.value_text, r.flag, r.status as rstatus
          from lab.request_tests rt join lab.tests t on t.code = rt.test_code left join lab.results r on r.request_test_id = rt.id
-        where rt.specimen_id = $1 order by rt.id`,
-      [r.id],
-    );
-    out.push({
-      id: r.id,
-      number: r.number,
-      payload: specimenPayload(r.number),
-      status: r.status,
-      specimenType: r.specimen_type,
-      collectedAt: r.collected_at.toISOString(),
-      requestId: r.request_id,
-      requestNumber: r.request_number,
-      ticketCode: r.ticket_code,
-      patient: people.get(r.patient_id) ?? null,
-      tests: tests.rows.map((t) => ({
-        testCode: t.test_code,
-        labelFr: t.label_fr,
-        labelAr: t.label_ar,
-        unit: t.unit,
-        valueKind: t.value_kind,
-        value: t.value_numeric !== null ? Number(t.value_numeric) : t.value_text,
-        flag: t.flag,
-        resultStatus: t.rstatus,
-      })),
-    });
-  }
-  return out;
+        where rt.specimen_id = any($1::uuid[]) order by rt.id`,
+        [res.rows.map((r) => r.id)],
+      )
+    ).rows,
+    (t) => t.specimen_id,
+  );
+  return res.rows.map((r) => ({
+    id: r.id,
+    number: r.number,
+    payload: specimenPayload(r.number),
+    status: r.status,
+    specimenType: r.specimen_type,
+    collectedAt: r.collected_at.toISOString(),
+    requestId: r.request_id,
+    requestNumber: r.request_number,
+    ticketCode: r.ticket_code,
+    patient: people.get(r.patient_id) ?? null,
+    tests: (tests.get(r.id) ?? []).map((t) => ({
+      testCode: t.test_code,
+      labelFr: t.label_fr,
+      labelAr: t.label_ar,
+      unit: t.unit,
+      valueKind: t.value_kind,
+      value: t.value_numeric !== null ? Number(t.value_numeric) : t.value_text,
+      flag: t.flag,
+      resultStatus: t.rstatus,
+    })),
+  }));
 }
 
 /* ------------------------------------------------------------------ prélèvement et étiquettes (F7-2) */
@@ -680,7 +716,8 @@ export async function enterResultIn(
   source: string,
 ) {
   const sp = await tx.query<{ id: string; status: string; request_id: string }>(
-    "select id, status, request_id from lab.specimens where id = $1",
+    // Verrou partagé avec le rejet : un résultat ne peut pas être saisi pendant que l'échantillon est rejeté.
+    "select id, status, request_id from lab.specimens where id = $1 for update",
     [specimenId],
   );
   const s = sp.rows[0];
@@ -971,6 +1008,17 @@ async function specimenResults(tx: Tx, specimenId: string) {
 
 export async function technicalValidation(db: Db, ctx: RequestContext, specimenId: string) {
   return withTransaction(db, async (tx) => {
+    const sp = await tx.query<{ status: string }>(
+      "select status from lab.specimens where id = $1 for update",
+      [specimenId],
+    );
+    if (!sp.rows[0]) throw notFound("Échantillon");
+    if (sp.rows[0].status !== "received")
+      throw new DomainError(
+        "specimen_not_received",
+        "L'échantillon doit d'abord être reçu au laboratoire.",
+        409,
+      );
     const { expected, results } = await specimenResults(tx, specimenId);
     if (results.length < expected)
       throw new DomainError(
@@ -1371,7 +1419,9 @@ export async function qcSeries(db: Db, testCode: string, level: string) {
   ).rows[0];
   if (!target) throw notFound("Cible de contrôle");
   const runs = await db.query<{ value: string; z_score: string; status: string; run_at: Date }>(
-    "select value, z_score, status, run_at from lab.qc_runs where test_code = $1 and level = $2 order by run_at, id limit 200",
+    // Les 200 derniers points, dans l'ordre du temps : la carte de contrôle doit montrer aujourd'hui, pas l'origine.
+    `select * from (select id, value, z_score, status, run_at from lab.qc_runs
+        where test_code = $1 and level = $2 order by run_at desc, id desc limit 200) last order by run_at, id`,
     [testCode, level],
   );
   const mean = Number(target.mean);

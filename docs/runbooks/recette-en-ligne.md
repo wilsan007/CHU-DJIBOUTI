@@ -35,3 +35,16 @@ Stock, recettes d'actes, lits (6 lits de base), personnel : à saisir en suivant
 ## Pour une recette durable (plusieurs jours, plusieurs testeurs)
 
 Un Codespace n'est pas fait pour cela : utiliser le déploiement préparé dans `deploy/fly/` (non essayé) ou un petit serveur.
+
+## Sur un Mac, sans Internet (répétition ou secours)
+
+Prérequis : Docker Desktop lancé, Java 21, Keycloak 26.8.1 décompressé dans `~/keycloak-26.8.1` (téléchargé au premier lancement s'il manque).
+
+```bash
+bash tools/dev-stack/codespaces.sh       # démarre tout et charge les données fictives (environ 1 min 30)
+cat /tmp/chu-dev-stack/dev_password      # mot de passe commun des comptes dev-*
+bash tools/dev-stack/stack.sh stop       # arrête cette pile seulement
+```
+
+Ouvrir <http://localhost:8080>. **Chaque démarrage repart d'une base vide** et change le mot de passe. Sans passerelle SMS, le code de
+l'espace patient (`/patient`) s'écrit dans `/tmp/chu-dev-stack/api.log`.

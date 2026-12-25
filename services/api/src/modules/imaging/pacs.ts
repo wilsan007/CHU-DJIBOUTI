@@ -4,6 +4,7 @@ import { localDate } from "../../common/time.ts";
 import type { Db } from "../../db.ts";
 import { patientSummaries } from "../identity/interface.ts";
 import { buildWorklistFile } from "./dicom.ts";
+import { NOT_CANCELLED } from "./service.ts";
 
 /**
  * Liaison avec Orthanc (serveur d'images DICOM). Orthanc n'est jamais exposé aux utilisateurs : seul le noyau lui parle
@@ -84,11 +85,12 @@ const atomicWrite = (dir: string, name: string, data: Buffer): void => {
 /** Écrit la liste de travail des examens à faire ; la retire une fois l'examen rapporté. */
 export async function syncWorklists(db: Db, cfg: PacsConfig, now = new Date()) {
   const rows = await db.query<WlRow>(
-    `select id, patient_id, act_code, label_fr, status, scheduled_for, accession, worklist_state
-       from imaging.requests
+    `select id, patient_id, act_code, label_fr, case when ${NOT_CANCELLED} then status else 'cancelled' end as status,
+            scheduled_for, accession, worklist_state
+       from imaging.requests q
       where accession is not null
-        and ((status in ('pending', 'scheduled') and worklist_state is null)
-             or (status = 'reported' and worklist_state = 'written'))`,
+        and ((status in ('pending', 'scheduled') and worklist_state is null and ${NOT_CANCELLED})
+             or (worklist_state = 'written' and (status = 'reported' or not ${NOT_CANCELLED})))`,
   );
   const people = await patientSummaries(
     db,
@@ -97,7 +99,7 @@ export async function syncWorklists(db: Db, cfg: PacsConfig, now = new Date()) {
   let written = 0;
   let removed = 0;
   for (const r of rows.rows) {
-    if (r.status === "reported") {
+    if (r.status === "reported" || r.status === "cancelled") {
       rmSync(join(cfg.worklistDir, `${r.accession}.wl`), { force: true });
       await db.query("update imaging.requests set worklist_state = 'removed' where id = $1", [
         r.id,

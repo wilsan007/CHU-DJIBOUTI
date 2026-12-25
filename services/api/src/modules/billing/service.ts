@@ -3,6 +3,7 @@ import { can } from "../../auth/permissions.ts";
 import { toCsv } from "../../common/csv.ts";
 import { allocate, LOCAL_OFFSET_HOURS, splitAmount } from "../../common/money.ts";
 import { nextNumber } from "../../common/numbering.ts";
+import { formatLocal, localDays } from "../../common/time.ts";
 import { withTransaction, type Db, type Tx } from "../../db.ts";
 import { DomainError, notFound } from "../../errors.ts";
 import { appendEvent } from "../../events/outbox.ts";
@@ -331,6 +332,39 @@ export async function issueInvoice(
 
 /* ------------------------------------------------------------------ admission (F2-1) */
 
+/**
+ * Clôt les passages terminés du patient dans ce service avant une nouvelle admission. Sans cela, un patient venu une fois
+ * ne pourrait plus jamais être réadmis dans le même service. Un passage est terminé quand il n'a pas de séjour en cours et
+ * que sa dernière consultation est clôturée, que le patient a quitté la file sans consultation en cours, ou qu'il date de
+ * plus de 24 heures sans consultation en cours. Un passage encore actif garde le refus « déjà admis ».
+ */
+async function closeFinishedEncounters(
+  tx: Tx,
+  ctx: RequestContext,
+  patientId: string,
+  departmentCode: string,
+): Promise<void> {
+  const closed = await tx.query<{ id: string }>(
+    `update billing.encounters e set status = 'closed', closed_at = now()
+      where e.patient_id = $1 and e.department_code = $2 and e.status = 'open'
+        and not exists (select 1 from hosp.stays s where s.encounter_id = e.id and s.status in ('awaiting_payment', 'admitted', 'discharge_pending'))
+        and not exists (select 1 from clinical.consultations c where c.encounter_id = e.id and c.status = 'draft')
+        and (exists (select 1 from clinical.consultations c where c.encounter_id = e.id)
+             or exists (select 1 from appointments.queue_entries q where q.encounter_id = e.id and q.status in ('done', 'left'))
+             or e.opened_at < now() - interval '24 hours')
+      returning e.id`,
+    [patientId, departmentCode],
+  );
+  for (const { id } of closed.rows)
+    await writeAudit(tx, ctx, {
+      action: "encounter.close",
+      entityType: "encounter",
+      entityId: id,
+      patientId,
+      detail: { departmentCode, reason: "nouvelle admission" },
+    });
+}
+
 export async function admit(
   db: Db,
   ctx: RequestContext,
@@ -355,19 +389,32 @@ export async function admit(
         400,
       );
     }
-    const open = await tx.query<{ id: string }>(
-      `select id from billing.encounters
-        where patient_id = $1 and department_code = $2 and status = 'open'`,
+    // Deux guichets qui admettent le même patient en même temps : le second attend, puis voit la première admission.
+    await tx.query("select pg_advisory_xact_lock(hashtext($1))", [`admission:${patient.id}`]);
+    await closeFinishedEncounters(tx, ctx, patient.id, department.code);
+    const open = await tx.query<{
+      id: string;
+      draft_since: Date | null;
+      practitioner_name: string | null;
+    }>(
+      `select e.id, c.opened_at as draft_since, c.practitioner_name
+         from billing.encounters e
+         left join clinical.consultations c on c.encounter_id = e.id and c.status = 'draft'
+        where e.patient_id = $1 and e.department_code = $2 and e.status = 'open'
+        order by e.opened_at desc limit 1`,
       [patient.id, department.code],
     );
-    if (open.rows[0]) {
+    const current = open.rows[0];
+    if (current) {
+      // Une consultation laissée ouverte bloque la réadmission : dire laquelle, pour qu'elle soit clôturée.
+      const draft = current.draft_since
+        ? ` Une consultation ouverte le ${formatLocal(current.draft_since).date}${current.practitioner_name ? ` par ${current.practitioner_name}` : ""} n'est pas clôturée.`
+        : "";
       throw new DomainError(
         "encounter_already_open",
-        "Ce patient est déjà admis dans ce service.",
+        `Ce patient est déjà admis dans ce service.${draft}`,
         409,
-        {
-          encounterId: open.rows[0].id,
-        },
+        { encounterId: current.id },
       );
     }
     const enc = await tx.query<{ id: string }>(
@@ -477,9 +524,10 @@ const SESSION_COLUMNS =
 export async function currentCashSession(
   db: Db | Tx,
   cashierId: string,
+  lock = false,
 ): Promise<CashSession | null> {
   const res = await db.query<SessionRow>(
-    `select ${SESSION_COLUMNS} from billing.cash_sessions where cashier_id = $1 and closed_at is null`,
+    `select ${SESSION_COLUMNS} from billing.cash_sessions where cashier_id = $1 and closed_at is null${lock ? " for share" : ""}`,
     [cashierId],
   );
   return res.rows[0] ? toSession(res.rows[0]) : null;
@@ -487,6 +535,8 @@ export async function currentCashSession(
 
 export async function openCashSession(db: Db, ctx: RequestContext): Promise<CashSession> {
   return withTransaction(db, async (tx) => {
+    // Double clic ou deux postes : la seconde ouverture attend la première, puis reçoit un refus clair.
+    await tx.query("select pg_advisory_xact_lock(hashtext($1))", [`cash:${ctx.user.id}`]);
     if (await currentCashSession(tx, ctx.user.id)) {
       throw new DomainError("cash_session_open", "Votre caisse est déjà ouverte.", 409);
     }
@@ -581,7 +631,9 @@ export async function payInvoice(
     if (row.status === "credited")
       throw new DomainError("credited", "Cette facture a été annulée par un avoir.", 409);
 
-    const session = await currentCashSession(tx, ctx.user.id);
+    // Verrou partagé : une clôture en cours attend la fin de l'encaissement (ou l'inverse). Un paiement ne peut donc pas
+    // tomber dans une caisse déjà comptée.
+    const session = await currentCashSession(tx, ctx.user.id, true);
     if (!session)
       throw new DomainError("no_cash_session", "Ouvrez votre caisse avant d'encaisser.", 409);
 
@@ -860,12 +912,21 @@ export async function listInvoices(
     patientIds = await relatedPatientIds(db, filter.patientId);
   }
   const res = await db.query<InvoiceRow>(
-    `select ${INVOICE_COLUMNS} from billing.invoices
-      where kind = 'invoice'
-        and ($1::text is null or status = $1)
-        and ($2::uuid[] is null or patient_id = any($2))
-        and ($3::text is null or order_number = $3)
-      order by ${filter.newest ? "issued_at desc, number desc" : "issued_at, number"} limit $4`,
+    // Sans `newest` (file de la caisse) : les factures des dernières 24 heures dans l'ordre d'arrivée, complétées par les
+    // plus récentes des autres. Trier simplement de la plus ancienne à la plus récente remplirait la file de vieilles
+    // factures jamais payées, et les patients du jour n'y apparaîtraient plus.
+    `select * from (
+       select ${INVOICE_COLUMNS} from billing.invoices
+        where kind = 'invoice'
+          and ($1::text is null or status = $1)
+          and ($2::uuid[] is null or patient_id = any($2))
+          and ($3::text is null or order_number = $3)
+        order by ${
+          filter.newest
+            ? "issued_at desc, number desc"
+            : "(issued_at > now() - interval '24 hours') desc, case when issued_at > now() - interval '24 hours' then issued_at end, issued_at desc"
+        } limit $4) chosen
+      order by ${filter.newest ? "issued_at desc, number desc" : "issued_at, number"}`,
     [filter.status ?? null, patientIds, filter.orderNumber ?? null, filter.limit],
   );
   const invoices = res.rows.map(toInvoice);
@@ -955,7 +1016,7 @@ export async function revenueReport(
   input: { from: string; to: string; groupBy: "day" | "department" | "cashier" },
 ): Promise<RevenueReport> {
   // Les jours suivent l'heure locale de Djibouti.
-  const range = `(p.paid_at + interval '${LOCAL_OFFSET_HOURS} hours')::date between $1::date and $2::date`;
+  const range = localDays("p.paid_at", "$1", "$2");
   const pays = await db.query<{
     id: string;
     invoice_id: string;
@@ -964,7 +1025,7 @@ export async function revenueReport(
     cashier_id: string;
     cashier_name: string | null;
   }>(
-    `select p.id, p.invoice_id, p.amount, ((p.paid_at + interval '${LOCAL_OFFSET_HOURS} hours')::date)::text as day,
+    `select p.id, p.invoice_id, p.amount, to_char(p.paid_at at time zone 'UTC' + interval '${LOCAL_OFFSET_HOURS} hours', 'YYYY-MM-DD') as day,
             p.cashier_id, p.cashier_name
        from billing.payments p where ${range} order by p.paid_at`,
     [input.from, input.to],
@@ -1027,7 +1088,7 @@ export async function revenueReport(
        from billing.invoices c join billing.invoices o on o.id = c.credit_of
        join billing.payments p on p.invoice_id = o.id
       where c.kind = 'credit_note'
-        and (c.issued_at + interval '${LOCAL_OFFSET_HOURS} hours')::date between $1::date and $2::date`,
+        and ${localDays("c.issued_at", "$1", "$2")}`,
     [input.from, input.to],
   );
   return {

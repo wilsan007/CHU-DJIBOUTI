@@ -159,6 +159,42 @@ async function released() {
   };
 }
 
+test("examen reprogrammé : la liste de travail de l'appareil prend la nouvelle date ; annulé par un avoir : elle est retirée", async () => {
+  const { request } = await released();
+  await syncWorklists(db.app, cfg);
+  const file = join(dir, `${request.accession}.wl`);
+  const when = new Date(Date.now() + 5 * 86_400_000);
+  const day = new Date(when.getTime() + 3 * 3_600_000).toISOString().slice(0, 10);
+  assert.ok(!readFileSync(file).includes(Buffer.from(day.replaceAll("-", ""))));
+  const res = await call(
+    "imaging",
+    "POST",
+    `/api/imaging/requests/${request.id}/schedule`,
+    { scheduledFor: when.toISOString() },
+    TECH,
+  );
+  assert.equal(res.status, 200, res.raw);
+  await syncWorklists(db.app, cfg);
+  assert.ok(readFileSync(file).includes(Buffer.from(day.replaceAll("-", ""))));
+
+  const invoice = await db.owner.query<{ id: string }>(
+    "select i.id from billing.invoices i join imaging.requests r on r.order_id = i.order_id where r.id = $1",
+    [request.id],
+  );
+  const credit = await call(
+    "cashier",
+    "POST",
+    `/api/billing/invoices/${invoice.rows[0]?.id}/credit-note`,
+    { reason: "examen annulé" },
+  );
+  assert.equal(credit.status, 201, credit.raw);
+  await t.dispatcher.drain();
+  await syncWorklists(db.app, cfg);
+  assert.ok(!existsSync(file), "l'appareil ne propose plus un examen annulé");
+  const list = await call("imaging", "GET", "/api/imaging/requests", undefined, TECH);
+  assert.ok(!list.body.requests.some((r: { id: string }) => r.id === request.id));
+});
+
 test("modalité déduite du code de l'acte", () => {
   assert.equal(modalityOf("IMG-RX"), "CR");
   assert.equal(modalityOf("IMG-ECHO-ABD"), "US");

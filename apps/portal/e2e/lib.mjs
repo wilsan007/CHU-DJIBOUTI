@@ -57,14 +57,45 @@ export async function login(
     }
   }, lang);
   const page = await context.newPage();
-  page.on("dialog", (d) => void d.accept()); // confirmations avant les actions graves
+  page.on("dialog", (d) => void d.accept()); // « quitter la page ? » du navigateur quand une saisie est en cours
   await page.goto(PORTAL);
   await page.waitForSelector("#username");
   await page.fill("#username", user);
   await page.fill("#password", PASSWORD);
   await page.click("#kc-login");
   await page.waitForSelector(".shell");
+  // Le cadre s'affiche avant la réponse de /api/me : attendre que le menu du rôle soit là.
+  await page.waitForSelector("nav[aria-label='principal'] button");
   return page;
+}
+
+/**
+ * Confirmation avant une action grave : la boîte s'ouvre avec le bon texte, « Annuler » a le focus (la touche Entrée d'une
+ * douchette ne confirme rien), Échap la ferme SANS rien envoyer à l'API ; puis l'action est redemandée et confirmée.
+ */
+export async function confirmed(page, click, text) {
+  const box = page.locator("dialog[data-confirm]");
+  const writes = [];
+  const onRequest = (r) => {
+    if (r.method() !== "GET" && r.url().includes("/api/")) writes.push(`${r.method()} ${r.url()}`);
+  };
+  page.on("request", onRequest);
+  await click();
+  await box.waitFor();
+  assert.match(await box.textContent(), text);
+  assert.equal(
+    await box.locator("[data-confirm-no]").evaluate((b) => b === document.activeElement),
+    true,
+    "« Annuler » doit avoir le focus",
+  );
+  await page.keyboard.press("Escape");
+  await box.waitFor({ state: "detached" });
+  await page.waitForTimeout(150);
+  page.off("request", onRequest);
+  assert.deepEqual(writes, [], "rien ne part sans confirmation");
+  await click();
+  await box.locator("[data-confirm-yes]").click();
+  await box.waitFor({ state: "detached" });
 }
 
 export const shot = async (page, name) => {

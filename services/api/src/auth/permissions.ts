@@ -182,6 +182,7 @@ const BASE_ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
     "patient:import",
     "catalog:read",
     "catalog:manage",
+    "lab:configure",
     "billing:credit",
     "billing:report",
     "order:read",
@@ -217,6 +218,13 @@ export const DEPARTMENT_ACCESS: Partial<Record<Role, readonly string[]>> = {
   nurse: ["HOSP"],
 };
 
+/**
+ * Services d'un équipement ou d'un métier propre (laboratoire, imagerie) : seuls leurs rôles les servent.
+ * Tout autre service du catalogue (urgences, maternité, consultation, ou un service ajouté ensuite) est servi par le personnel
+ * infirmier : sans cette règle, un service créé par l'administrateur n'aurait personne pour traiter ses tickets.
+ */
+const SPECIALIST_DEPARTMENTS: readonly string[] = ["LAB", "IMG"];
+
 export function isRole(value: string): value is Role {
   return (ROLES as readonly string[]).includes(value);
 }
@@ -226,5 +234,6 @@ export function can(roles: readonly Role[], permission: Permission): boolean {
 }
 
 export function canServeDepartment(roles: readonly Role[], department: string): boolean {
+  if (roles.includes("nurse") && !SPECIALIST_DEPARTMENTS.includes(department)) return true;
   return roles.some((role) => DEPARTMENT_ACCESS[role]?.includes(department));
 }

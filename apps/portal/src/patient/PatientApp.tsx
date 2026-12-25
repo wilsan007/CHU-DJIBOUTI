@@ -1,8 +1,21 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { ApiError } from "../api.ts";
-import { label, setLang, t, useLang } from "../i18n.ts";
-import { confirmAction, ErrorBox, fdj, Notice, ProgressBar, Btn } from "../ui.tsx";
-import { EnvBanner } from "../App.tsx";
+import { label, t, useLang } from "../i18n.ts";
+import { Icon, Isobaths, Mark } from "../icons.tsx";
+import { EnvBanner, LanguageButton, OfflineBanner, ThemeButton } from "../shell/parts.tsx";
+import {
+  Btn,
+  ConfirmHost,
+  Empty,
+  ErrorBox,
+  Guard,
+  Notice,
+  ProgressBar,
+  Skeleton,
+  Tabs,
+  confirmAction,
+  fdj,
+} from "../ui.tsx";
 import { getToken, papi, setToken } from "./patientApi.ts";
 
 interface Appt {
@@ -33,44 +46,54 @@ type Tab = "appointments" | "results" | "invoices";
 export function PatientApp(): ReactNode {
   useLang();
   const [signedIn, setSignedIn] = useState(getToken() !== null);
-  const toggle = (
-    <button
-      className="ghost"
-      onClick={() => setLang(document.documentElement.lang === "ar" ? "fr" : "ar")}
-    >
-      {t("nav.language")}
-    </button>
-  );
+  useEffect(() => {
+    document.title = t("patient.brand");
+  });
+  const signOut = useCallback(() => {
+    setToken(null);
+    setSignedIn(false);
+  }, []);
   return (
-    <div className="shell patient">
+    <div className="patient">
       <a className="skip" href="#contenu">
         {t("common.skip")}
       </a>
       <ProgressBar />
       <EnvBanner />
-      <header className="bar">
-        <strong className="brand">{t("patient.brand")}</strong>
+      <OfflineBanner />
+      <header className="bar abyss">
+        <Mark size={34} />
+        <strong className="patient-brand">{t("patient.brand")}</strong>
         <span className="spacer" />
-        {toggle}
+        <LanguageButton />
+        <ThemeButton />
         {signedIn && (
           <button
+            className="ghost logout"
+            title={t("nav.logout")}
             onClick={() => {
               void papi("/api/portal/logout", { method: "POST", body: {} }).catch(() => {});
-              setToken(null);
-              setSignedIn(false);
+              signOut();
             }}
           >
-            {t("nav.logout")}
+            <Icon name="logout" />
+            <span className="logout-label">{t("nav.logout")}</span>
           </button>
         )}
       </header>
       <main id="contenu" tabIndex={-1}>
-        {signedIn ? (
-          <Home onExpired={() => (setToken(null), setSignedIn(false))} />
-        ) : (
-          <Login onDone={() => setSignedIn(true)} />
-        )}
+        <Guard>
+          {signedIn ? (
+            <Home onExpired={signOut} />
+          ) : (
+            <div className="login">
+              <Isobaths />
+              <Login onDone={() => setSignedIn(true)} />
+            </div>
+          )}
+        </Guard>
       </main>
+      <ConfirmHost />
     </div>
   );
 }
@@ -82,6 +105,7 @@ function Login({ onDone }: { onDone: () => void }): ReactNode {
   const [error, setError] = useState<unknown>(null);
   const [busy, setBusy] = useState(false);
   const run = async (fn: () => Promise<void>): Promise<void> => {
+    if (busy) return;
     setBusy(true);
     setError(null);
     try {
@@ -97,7 +121,19 @@ function Login({ onDone }: { onDone: () => void }): ReactNode {
       <h1>{t("patient.login.title")}</h1>
       <ErrorBox error={error} />
       {step === "id" ? (
-        <>
+        <form
+          className="form"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void run(async () => {
+              await papi("/api/portal/otp/request", {
+                body: { identifier: identifier.trim() },
+                auth: false,
+              });
+              setStep("code");
+            });
+          }}
+        >
           <label>
             {t("patient.login.identifier")}
             <input
@@ -110,26 +146,33 @@ function Login({ onDone }: { onDone: () => void }): ReactNode {
           <p className="muted">{t("patient.login.hint")}</p>
           <Btn
             className="primary"
+            type="submit"
             why={busy ? null : identifier.trim().length < 3 ? t("why.id") : null}
-            onClick={() =>
-              void run(async () => {
-                await papi("/api/portal/otp/request", {
-                  body: { identifier: identifier.trim() },
-                  auth: false,
-                });
-                setStep("code");
-              })
-            }
           >
             {t("patient.login.send")}
           </Btn>
-        </>
+        </form>
       ) : (
-        <>
-          <Notice>{t("patient.login.sent")}</Notice>
+        <form
+          className="form"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void run(async () => {
+              const r = await papi<{ token: string }>("/api/portal/otp/verify", {
+                body: { identifier: identifier.trim(), code },
+                auth: false,
+              });
+              setToken(r.token);
+              onDone();
+            });
+          }}
+        >
+          <Notice keep>{t("patient.login.sent")}</Notice>
           <label>
             {t("patient.login.code")}
             <input
+              className="otp"
+              autoFocus
               inputMode="numeric"
               autoComplete="one-time-code"
               maxLength={6}
@@ -140,29 +183,22 @@ function Login({ onDone }: { onDone: () => void }): ReactNode {
           <div className="actions">
             <Btn
               className="primary"
+              type="submit"
               why={busy ? null : code.length !== 6 ? t("why.code6") : null}
-              onClick={() =>
-                void run(async () => {
-                  const r = await papi<{ token: string }>("/api/portal/otp/verify", {
-                    body: { identifier: identifier.trim(), code },
-                    auth: false,
-                  });
-                  setToken(r.token);
-                  onDone();
-                })
-              }
             >
               {t("patient.login.verify")}
             </Btn>
-            <button onClick={() => (setStep("id"), setCode(""), setError(null))}>
+            <button type="button" onClick={() => (setStep("id"), setCode(""), setError(null))}>
               {t("patient.login.back")}
             </button>
           </div>
-        </>
+        </form>
       )}
     </section>
   );
 }
+
+const TABS: Tab[] = ["appointments", "results", "invoices"];
 
 function Home({ onExpired }: { onExpired: () => void }): ReactNode {
   const [tab, setTab] = useState<Tab>("appointments");
@@ -176,19 +212,17 @@ function Home({ onExpired }: { onExpired: () => void }): ReactNode {
   }, [onExpired]);
   return (
     <>
-      <h1 data-patient-name>{me ? t("patient.hello", { name: me.name }) : ""}</h1>
-      <nav aria-label="patient" className="subtabs">
-        {(["appointments", "results", "invoices"] as Tab[]).map((x) => (
-          <button
-            key={x}
-            className={tab === x ? "tab active" : "tab"}
-            data-tab={x}
-            onClick={() => setTab(x)}
-          >
-            {t(`patient.tab.${x}`)}
-          </button>
-        ))}
-      </nav>
+      <div className="patient-hello">
+        <h1 data-patient-name>{me ? t("patient.hello", { name: me.name }) : ""}</h1>
+        {me && <p className="muted code">{me.identifier}</p>}
+      </div>
+      <Tabs
+        name={t("patient.brand")}
+        tabs={TABS}
+        current={tab}
+        onPick={setTab}
+        label={(x) => t(`patient.tab.${x}`)}
+      />
       {tab === "appointments" && <Appointments onExpired={onExpired} />}
       {tab === "results" && <Results onExpired={onExpired} />}
       {tab === "invoices" && <Invoices onExpired={onExpired} />}
@@ -214,10 +248,13 @@ const useLoad = <T,>(path: string, onExpired: () => void) => {
 };
 
 const when = (iso: string): string =>
-  new Date(iso).toLocaleString(document.documentElement.lang === "ar" ? "ar-DJ" : "fr-FR", {
-    dateStyle: "medium",
-    timeStyle: "short",
-  });
+  new Date(iso).toLocaleString(
+    document.documentElement.lang === "ar" ? "ar-DJ-u-nu-latn" : "fr-FR",
+    {
+      dateStyle: "medium",
+      timeStyle: "short",
+    },
+  );
 
 function Appointments({ onExpired }: { onExpired: () => void }): ReactNode {
   const list = useLoad<{ appointments: Appt[] }>("/api/portal/me/appointments", onExpired);
@@ -258,19 +295,34 @@ function Appointments({ onExpired }: { onExpired: () => void }): ReactNode {
       <div className="card" data-appointments>
         <h2>{t("patient.appointments.mine")}</h2>
         <ErrorBox error={list.error} />
-        {list.data?.appointments.length === 0 && <p className="muted">{t("common.none")}</p>}
+        {!list.data && !list.error && <Skeleton rows={2} />}
+        {list.data?.appointments.length === 0 && (
+          <Empty icon="mySpace">{t("patient.appointments.empty")}</Empty>
+        )}
         <ul className="plain">
           {list.data?.appointments.map((a) => (
-            <li key={a.id} data-appointment={a.id}>
-              <strong>{when(a.startsAt)}</strong> · {a.practitionerName}{" "}
-              <span className="badge">{t(`patient.appt.${a.status}`)}</span>
+            <li key={a.id} className="item" data-appointment={a.id}>
+              <span className="grow">
+                <strong>{when(a.startsAt)}</strong>
+                <br />
+                <span className="muted">{a.practitionerName}</span>
+              </span>
+              <span className={a.status === "booked" ? "badge go" : "badge"}>
+                {t(`patient.appt.${a.status}`)}
+              </span>
               {a.status === "booked" && (
                 <button
                   onClick={() =>
-                    confirmAction(t("confirm.cancelAppt")) &&
-                    void act(
-                      () => papi(`/api/portal/me/appointments/${a.id}/cancel`, { body: {} }),
-                      t("patient.appointments.cancelled"),
+                    void confirmAction(
+                      t("confirm.cancelAppt"),
+                      t("patient.appointments.cancel"),
+                    ).then((ok) =>
+                      ok
+                        ? act(
+                            () => papi(`/api/portal/me/appointments/${a.id}/cancel`, { body: {} }),
+                            t("patient.appointments.cancelled"),
+                          )
+                        : undefined,
                     )
                   }
                 >
@@ -288,7 +340,7 @@ function Appointments({ onExpired }: { onExpired: () => void }): ReactNode {
         <label>
           {t("patient.appointments.doctor")}
           <select value={pid} onChange={(e) => setPid(e.target.value)}>
-            <option value="" />
+            <option value="">{t("patient.appointments.choose")}</option>
             {practitioners.map((p) => (
               <option key={p.id} value={p.id}>
                 {p.name}
@@ -324,7 +376,7 @@ function Appointments({ onExpired }: { onExpired: () => void }): ReactNode {
               }
             >
               {new Date(s.startsAt).toLocaleTimeString(
-                document.documentElement.lang === "ar" ? "ar-DJ" : "fr-FR",
+                document.documentElement.lang === "ar" ? "ar-DJ-u-nu-latn" : "fr-FR",
                 {
                   hour: "2-digit",
                   minute: "2-digit",
@@ -349,24 +401,32 @@ function Results({ onExpired }: { onExpired: () => void }): ReactNode {
       <ErrorBox error={r.error} />
       <p className="muted">{t("patient.results.policy")}</p>
       {r.data && r.data.withheld > 0 && (
-        <p role="status" className="notice" data-withheld>
+        <p role="status" className="warn" data-withheld>
+          <Icon name="info" />
           {t("patient.results.withheld", { n: r.data.withheld })}
         </p>
       )}
       {r.data && r.data.pendingCount > 0 && (
         <p className="muted">{t("patient.results.pending", { n: r.data.pendingCount })}</p>
       )}
+      {!r.data && !r.error && <Skeleton rows={3} />}
       {r.data?.results.length === 0 && r.data.withheld === 0 && r.data.pendingCount === 0 && (
-        <p className="muted">{t("common.none")}</p>
+        <Empty icon="lab">{t("patient.results.empty")}</Empty>
       )}
       <ul className="plain">
         {r.data?.results.map((x, i) => (
-          <li key={i}>
-            {label(x.labelFr, x.labelAr)} : <strong>{x.value}</strong> {x.unit}{" "}
+          <li key={i} className="item">
+            <span className="grow">
+              {label(x.labelFr, x.labelAr)}
+              <br />
+              <span className="muted">{when(x.validatedAt)}</span>
+            </span>
+            <span>
+              <strong className="reading">{x.value}</strong> {x.unit}
+            </span>
             <span className={x.flag === "normal" ? "flag ok" : "flag abnormal"}>
               {t(`lab.flag.${x.flag}`)}
-            </span>{" "}
-            <span className="muted">{when(x.validatedAt)}</span>
+            </span>
           </li>
         ))}
       </ul>
@@ -380,11 +440,17 @@ function Invoices({ onExpired }: { onExpired: () => void }): ReactNode {
     <div className="card" data-invoices>
       <h2>{t("patient.invoices.title")}</h2>
       <ErrorBox error={r.error} />
-      {r.data?.invoices.length === 0 && <p className="muted">{t("common.none")}</p>}
+      {!r.data && !r.error && <Skeleton rows={3} />}
+      {r.data?.invoices.length === 0 && <Empty icon="cashier">{t("patient.invoices.empty")}</Empty>}
       <ul className="plain">
         {r.data?.invoices.map((i) => (
-          <li key={i.number}>
-            <strong>{i.number}</strong> · {when(i.issuedAt)} · {fdj(i.patientAmount)}{" "}
+          <li key={i.number} className="item">
+            <span className="grow">
+              <span className="code">{i.number}</span>
+              <br />
+              <span className="muted">{when(i.issuedAt)}</span>
+            </span>
+            <strong>{fdj(i.patientAmount)}</strong>
             <span className={i.status === "paid" ? "flag ok" : "flag abnormal"}>
               {t(`patient.invoice.${i.status}`)}
             </span>

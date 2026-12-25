@@ -10,6 +10,7 @@ import {
   patientSummaries,
   relatedPatientIds,
   requireActivePatient,
+  survivingPatient,
   type PatientSummary,
 } from "../identity/interface.ts";
 import { renderPrescription } from "./print.ts";
@@ -470,10 +471,12 @@ export async function listPrescriptions(
 ) {
   const ids = filter.patientId ? await relatedPatientIds(db, filter.patientId) : null;
   const res = await db.query<Row & { line_count: string }>(
-    `select ${COLUMNS}, (select count(*) from prescriptions.lines l where l.prescription_id = p.id) as line_count
-       from prescriptions.prescriptions p
-      where ($1::text is null or status = $1) and ($2::uuid[] is null or patient_id = any($2))
-      order by signed_at, number limit 200`,
+    // Les 200 plus récentes, rendues dans l'ordre de signature.
+    `select r.*, (select count(*) from prescriptions.lines l where l.prescription_id = r.id) as line_count
+       from (select ${COLUMNS} from prescriptions.prescriptions
+              where ($1::text is null or status = $1) and ($2::uuid[] is null or patient_id = any($2))
+              order by signed_at desc, number desc limit 200) r
+      order by r.signed_at, r.number`,
     [filter.status ?? null, ids],
   );
   const list = res.rows.map((r) => ({ ...toPrescription(r), lineCount: Number(r.line_count) }));
@@ -541,8 +544,7 @@ export async function revisePrescription(
     }
     if (old.status !== "pending")
       throw new DomainError("not_revisable", "Cette ordonnance n'est plus en vigueur.", 409);
-    const patient = await requireActivePatient(tx, old.patient_id).catch(() => null);
-    const patientId = patient?.id ?? old.patient_id;
+    const patientId = (await survivingPatient(tx, old.patient_id)).id;
     const prescription = await insertPrescription(tx, ctx, {
       patientId,
       consultationId: old.consultation_id,
@@ -575,10 +577,7 @@ export async function renewPrescription(
     if (!old) throw notFound("Ordonnance");
     if (old.status === "cancelled")
       throw new DomainError("not_renewable", "Cette ordonnance a été annulée.", 409);
-    const patient = await requireActivePatient(tx, old.patient_id).catch(async () => {
-      const family = await relatedPatientIds(tx, old.patient_id);
-      return requireActivePatient(tx, family[0] as string);
-    });
+    const patient = await survivingPatient(tx, old.patient_id);
     await requireOwnDraftConsultation(tx, ctx, patient.id, input.consultationId);
     const lines = (await linesOf(tx, id)).map((l) => ({
       drugCode: l.drugCode,

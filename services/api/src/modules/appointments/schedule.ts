@@ -149,6 +149,8 @@ export async function addAbsence(
   practitionerId: string,
   input: { from: string; to: string; reason?: string | undefined },
 ): Promise<void> {
+  if (input.to < input.from)
+    throw new DomainError("bad_dates", "La fin de l'absence précède son début.", 400);
   await withTransaction(db, async (tx) => {
     await requirePractitioner(tx, practitionerId);
     await tx.query(
@@ -175,8 +177,8 @@ export async function slotsFor(tx: Tx | Db, practitionerId: string, date: string
     "select 1 from appointments.absences where practitioner_id = $1 and $2::date between from_date and to_date",
     [practitionerId, date],
   );
-  const booked = await tx.query<{ starts_at: Date }>(
-    `select starts_at from appointments.appointments
+  const booked = await tx.query<{ starts_at: Date; ends_at: Date }>(
+    `select starts_at, ends_at from appointments.appointments
       where practitioner_id = $1 and status in ('booked', 'arrived')
         and starts_at >= $2 and starts_at < $3`,
     [
@@ -185,7 +187,10 @@ export async function slotsFor(tx: Tx | Db, practitionerId: string, date: string
       new Date(localToUtc(date, "00:00").getTime() + 86_400_000),
     ],
   );
-  const taken = new Set(booked.rows.map((b) => b.starts_at.getTime()));
+  // Chevauchement et non égalité : après un changement de durée des créneaux, un rendez-vous déjà pris de 9 h 00 à 9 h 30
+  // occupe aussi le nouveau créneau de 9 h 15.
+  const taken = (start: Date, end: Date) =>
+    booked.rows.some((b) => b.starts_at < end && b.ends_at > start);
   const slots: Slot[] = [];
   for (const r of rules.rows) {
     const startMin = minutesOfDay(hhmm(r.start_time));
@@ -198,7 +203,7 @@ export async function slotsFor(tx: Tx | Db, practitionerId: string, date: string
       slots.push({
         startsAt: start.toISOString(),
         endsAt: end.toISOString(),
-        status: absent.rowCount ? "absent" : taken.has(start.getTime()) ? "booked" : "free",
+        status: absent.rowCount ? "absent" : taken(start, end) ? "booked" : "free",
       });
     }
   }
@@ -225,5 +230,11 @@ export async function assertBookableSlot(
     );
   if (slot.status === "absent")
     throw new DomainError("practitioner_absent", "Le praticien est absent ce jour-là.", 409);
+  if (slot.status === "booked")
+    throw new DomainError(
+      "slot_taken",
+      "Ce créneau vient d'être pris. Choisissez-en un autre.",
+      409,
+    );
   return { endsAt: new Date(slot.endsAt) };
 }

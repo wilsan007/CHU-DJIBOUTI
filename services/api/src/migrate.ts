@@ -1,9 +1,11 @@
 import { createHash } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import type { Db } from "./db.ts";
 
-export const MIGRATIONS_DIR = new URL("../migrations/", import.meta.url).pathname;
+// fileURLToPath (et non `.pathname`) : décode les espaces et accents d'un chemin d'installation (« CHU DJIBOUTI »).
+export const MIGRATIONS_DIR = fileURLToPath(new URL("../migrations/", import.meta.url));
 
 const LOCK_KEY = 727_001;
 

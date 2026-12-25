@@ -1,4 +1,5 @@
 import { execFileSync, spawnSync } from "node:child_process";
+import { randomBytes } from "node:crypto";
 import { chownSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
@@ -9,21 +10,81 @@ export interface TempPostgres {
   stop: () => void;
 }
 
-/** Dossier des binaires PostgreSQL : variable PG_BIN, sinon /usr/lib/postgresql/<version>/bin. */
-function findBinDir(): string {
+/**
+ * Dossier des binaires PostgreSQL : variable PG_BIN, sinon les emplacements habituels (Debian et Ubuntu, Homebrew,
+ * Postgres.app), version la plus récente d'abord. `null` si rien n'est installé.
+ */
+function findBinDir(): string | null {
   const fromEnv = process.env.PG_BIN;
-  if (fromEnv && existsSync(join(fromEnv, "initdb"))) return fromEnv;
-  const root = "/usr/lib/postgresql";
-  if (existsSync(root)) {
-    const versions = readdirSync(root)
-      .filter((v) => existsSync(join(root, v, "bin", "initdb")))
-      .sort((a, b) => Number(b) - Number(a));
-    if (versions[0]) return join(root, versions[0], "bin");
+  if (fromEnv) {
+    if (existsSync(join(fromEnv, "initdb"))) return fromEnv;
+    throw new Error(`PG_BIN ne contient pas initdb : ${fromEnv}`);
   }
-  throw new Error(
-    "PostgreSQL introuvable. Installez-le, indiquez PG_BIN, ou fournissez TEST_DATABASE_ADMIN_URL.",
-  );
+  const roots = [
+    "/usr/lib/postgresql",
+    "/opt/homebrew/opt",
+    "/usr/local/opt",
+    "/Applications/Postgres.app/Contents/Versions",
+  ];
+  for (const root of roots) {
+    if (!existsSync(root)) continue;
+    const found = readdirSync(root)
+      .map((name) => ({
+        dir: join(root, name, "bin"),
+        version: /^(?:postgresql@)?(\d+)$/.exec(name),
+      }))
+      .filter((c) => c.version && existsSync(join(c.dir, "initdb")))
+      .sort((x, y) => Number(y.version?.[1]) - Number(x.version?.[1]));
+    if (found[0]) return found[0].dir;
+  }
+  return null;
 }
+
+/** Sans PostgreSQL installé : le même serveur jetable dans un conteneur, données en mémoire, joignable de cette machine seule. */
+async function startDockerPostgres(): Promise<TempPostgres> {
+  const docker = (...args: string[]) => spawnSync("docker", args, { encoding: "utf8" });
+  if (docker("info", "--format", "{{.ServerVersion}}").status !== 0) {
+    throw new Error(
+      "Ni PostgreSQL ni Docker disponibles. Démarrez Docker, installez PostgreSQL 16 (ou indiquez PG_BIN), ou fournissez TEST_DATABASE_ADMIN_URL.",
+    );
+  }
+  const image = process.env.TEST_POSTGRES_IMAGE ?? "postgres:16";
+  console.warn(`PostgreSQL n'est pas installé : conteneur temporaire ${image}.`);
+  const run = docker(
+    ...["run", "-d", "--rm", "--name", `chu-tests-${randomBytes(4).toString("hex")}`],
+    ...["-p", "127.0.0.1::5432", "-e", "POSTGRES_HOST_AUTH_METHOD=trust"],
+    ...["--tmpfs", "/var/lib/postgresql/data", image],
+    ...FAST_SETTINGS.flatMap((s) => ["-c", s]),
+  );
+  if (run.status !== 0) throw new Error(`Conteneur PostgreSQL impossible à lancer : ${run.stderr}`);
+  const id = run.stdout.trim();
+  const stop = () => void docker("rm", "-f", id);
+  try {
+    // Par TCP : pendant son initialisation, l'image ne répond que sur sa prise locale.
+    const limit = Date.now() + 60_000;
+    while (
+      docker("exec", id, "pg_isready", "-q", "-h", "127.0.0.1", "-U", "postgres").status !== 0
+    ) {
+      if (Date.now() > limit)
+        throw new Error(`PostgreSQL ne démarre pas : ${docker("logs", "--tail", "20", id).stderr}`);
+      await new Promise((r) => setTimeout(r, 200));
+    }
+    const port = docker("port", id, "5432/tcp").stdout.trim().split(":").pop();
+    if (!port) throw new Error("Port du conteneur PostgreSQL introuvable.");
+    return { adminUrl: `postgres://postgres@127.0.0.1:${port}/postgres`, stop };
+  } catch (error) {
+    stop();
+    throw error;
+  }
+}
+
+/** Base jetable : aucune garantie d'écriture sur disque, vitesse maximale. */
+const FAST_SETTINGS = [
+  "fsync=off",
+  "synchronous_commit=off",
+  "full_page_writes=off",
+  "max_connections=200",
+];
 
 function freePort(): Promise<number> {
   return new Promise((resolve, reject) => {
@@ -43,6 +104,7 @@ function freePort(): Promise<number> {
  */
 export async function startTempPostgres(): Promise<TempPostgres> {
   const bin = findBinDir();
+  if (!bin) return startDockerPostgres();
   const asRoot = typeof process.getuid === "function" && process.getuid() === 0;
   const root = mkdtempSync(join(tmpdir(), "chu-pg-"));
   const data = join(root, "data");
@@ -93,10 +155,7 @@ export async function startTempPostgres(): Promise<TempPostgres> {
     `-p ${port}`,
     `-k ${sock}`,
     "-c listen_addresses=127.0.0.1",
-    "-c fsync=off",
-    "-c synchronous_commit=off",
-    "-c full_page_writes=off",
-    "-c max_connections=200",
+    ...FAST_SETTINGS.map((setting) => `-c ${setting}`),
   ].join(" ");
   const start = run(join(bin, "pg_ctl"), [
     "-D",

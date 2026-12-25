@@ -5,8 +5,8 @@
   "type": "module",
   "description": "Noyau applicatif du CHU : modules métier, migrations SQL, événements, audit",
   "scripts": {
-    "start": "node src/server.ts",
-    "migrate": "node src/migrate-cli.ts",
+    "start": "node --env-file-if-exists=../../.env src/server.ts",
+    "migrate": "node --env-file-if-exists=../../.env src/migrate-cli.ts",
     "bootstrap": "node src/bootstrap-cli.ts"
   },
   "dependencies": {

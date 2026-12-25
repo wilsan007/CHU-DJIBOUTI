@@ -25,7 +25,7 @@ import {
   transfer,
 } from "./service.ts";
 
-const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+const date = z.iso.date();
 const qty = z.number().int().positive().max(1_000_000);
 const Depot = z.object({
   code: z.string().trim().min(1).max(20),

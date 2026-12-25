@@ -1,7 +1,16 @@
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { api, ApiError, can } from "../api.ts";
 import { label, t } from "../i18n.ts";
-import { ErrorBox, Notice, confirmAction, ScrollTable, Btn } from "../ui.tsx";
+import {
+  Btn,
+  ErrorBox,
+  Notice,
+  ScrollTable,
+  SearchBox,
+  Skeleton,
+  confirmAction,
+  useDraft,
+} from "../ui.tsx";
 
 interface Vital {
   kind: string;
@@ -54,6 +63,7 @@ export function ConsultationPanel({
   const [consultation, setConsultation] = useState<Consultation | null | undefined>(undefined);
   const [error, setError] = useState<unknown>(null);
   const [notice, setNotice] = useState("");
+  const [draft, setDraft] = useDraft<TextDraft>(`texts:${encounterId}`);
 
   const load = useCallback(async () => {
     try {
@@ -61,6 +71,7 @@ export function ConsultationPanel({
       setConsultation(
         (await api<Consultation | null>(`/api/encounters/${encounterId}/consultation`)) ?? null,
       );
+      setError(null);
     } catch (e) {
       setError(e);
     }
@@ -71,7 +82,7 @@ export function ConsultationPanel({
     void load();
   }, [load]);
 
-  if (consultation === undefined) return <ErrorBox error={error} />;
+  if (consultation === undefined) return error ? <ErrorBox error={error} /> : <Skeleton rows={3} />;
   if (consultation === null)
     return (
       <StartConsultation
@@ -84,16 +95,18 @@ export function ConsultationPanel({
 
   const closed = consultation.status === "closed";
   return (
-    <div className="form" data-consultation={consultation.id}>
+    <div className="block form" data-consultation={consultation.id}>
       <h3>{t("consult.title")}</h3>
       <ErrorBox error={error} />
-      <Notice>{closed ? t("consult.closed") : notice}</Notice>
+      <Notice keep={closed}>{closed ? t("consult.closed") : notice}</Notice>
       <Texts
         consultation={consultation}
         disabled={closed}
-        onSaved={(m) => {
-          setNotice(m);
-          void load();
+        draft={closed ? null : draft}
+        onDraft={setDraft}
+        onSaved={(current, message) => {
+          setConsultation({ ...consultation, ...current });
+          setNotice(message);
         }}
       />
       <Vitals consultation={consultation} disabled={closed} onChanged={load} />
@@ -104,7 +117,13 @@ export function ConsultationPanel({
       {!closed && (
         <CloseButton
           consultationId={consultation.id}
-          disabled={(consultation.diagnoses ?? []).length === 0}
+          why={
+            (consultation.diagnoses ?? []).length === 0
+              ? t("why.diagnosis")
+              : draft
+                ? t("why.unsaved")
+                : null
+          }
           onClosed={() => {
             setNotice(t("consult.close.done"));
             void load();
@@ -147,7 +166,7 @@ function StartConsultation({
     }
   };
   return (
-    <div className="form">
+    <div className="block form">
       <h3>{t("consult.title")}</h3>
       {templates.length > 0 && (
         <label>
@@ -170,45 +189,58 @@ function StartConsultation({
   );
 }
 
+interface TextFields {
+  reason: string;
+  exam: string;
+  notes: string;
+}
+/** Texte tapé mais pas encore enregistré, avec la version sur laquelle il s'appuie (contrôle des conflits). */
+interface TextDraft extends TextFields {
+  base: number;
+}
 interface Conflict {
-  current: { reason: string; exam: string; notes: string; version: number };
+  current: TextFields & { version: number };
 }
 
 function Texts({
   consultation,
   disabled,
+  draft,
+  onDraft,
   onSaved,
 }: {
   consultation: Consultation;
   disabled: boolean;
-  onSaved: (message: string) => void;
+  draft: TextDraft | null;
+  onDraft: (d: TextDraft | null) => void;
+  onSaved: (current: TextFields & { version: number }, message: string) => void;
 }): ReactNode {
-  const [fields, setFields] = useState({
-    reason: consultation.reason,
-    exam: consultation.exam,
-    notes: consultation.notes,
-  });
   const [conflict, setConflict] = useState<Conflict | null>(null);
   const [error, setError] = useState<unknown>(null);
-  useEffect(() => {
-    setFields({ reason: consultation.reason, exam: consultation.exam, notes: consultation.notes });
-  }, [
-    consultation.id,
-    consultation.version,
-    consultation.reason,
-    consultation.exam,
-    consultation.notes,
-  ]);
+  const latest = useRef(draft);
+  latest.current = draft;
+  const fields: TextFields = {
+    reason: (draft ?? consultation).reason,
+    exam: (draft ?? consultation).exam,
+    notes: (draft ?? consultation).notes,
+  };
 
   const save = async (expectedVersion: number): Promise<void> => {
     setError(null);
+    const sent = draft;
     try {
       const saved = await api<Consultation>(`/api/consultations/${consultation.id}`, {
         method: "PUT",
         body: { expectedVersion, ...fields },
       });
       setConflict(null);
-      onSaved(t("consult.saved", { version: saved.version }));
+      // Frappes arrivées pendant l'enregistrement : elles restent, à enregistrer sur la nouvelle version.
+      const now = latest.current;
+      onDraft(now && now !== sent ? { ...now, base: saved.version } : null);
+      onSaved(
+        { ...fields, version: saved.version },
+        t("consult.saved", { version: saved.version }),
+      );
     } catch (e) {
       if (e instanceof ApiError && e.code === "edit_conflict") setConflict(e.details as Conflict);
       else setError(e);
@@ -216,18 +248,26 @@ function Texts({
   };
 
   return (
-    <div>
-      {(["reason", "exam", "notes"] as const).map((k) => (
-        <label key={k}>
-          {t(`consult.${k}`)}
-          <textarea
-            rows={k === "notes" ? 4 : 3}
-            disabled={disabled}
-            value={fields[k]}
-            onChange={(e) => setFields({ ...fields, [k]: e.target.value })}
-          />
-        </label>
-      ))}
+    <div className="stack">
+      <div className="texts">
+        {(["reason", "exam", "notes"] as const).map((k) => (
+          <label key={k} className={k === "notes" ? "full" : undefined}>
+            {t(`consult.${k}`)}
+            <textarea
+              rows={4}
+              disabled={disabled}
+              value={fields[k]}
+              onChange={(e) =>
+                onDraft({
+                  ...fields,
+                  [k]: e.target.value,
+                  base: draft?.base ?? consultation.version,
+                })
+              }
+            />
+          </label>
+        ))}
+      </div>
       <ErrorBox error={error} />
       {conflict && (
         <div role="alert" className="warn">
@@ -242,13 +282,10 @@ function Texts({
             </button>
             <button
               onClick={() => {
-                setFields({
-                  reason: conflict.current.reason,
-                  exam: conflict.current.exam,
-                  notes: conflict.current.notes,
-                });
+                const { reason, exam, notes, version } = conflict.current;
+                onDraft(null);
                 setConflict(null);
-                onSaved("");
+                onSaved({ reason, exam, notes, version }, "");
               }}
             >
               {t("consult.conflict.theirs")}
@@ -257,7 +294,15 @@ function Texts({
         </div>
       )}
       {!disabled && (
-        <button onClick={() => void save(consultation.version)}>{t("consult.save")}</button>
+        <div className="actions">
+          <button
+            className={draft ? "primary" : ""}
+            onClick={() => void save(draft?.base ?? consultation.version)}
+          >
+            {t("consult.save")}
+          </button>
+          {draft && <span className="unsaved">{t("consult.unsaved")}</span>}
+        </div>
       )}
     </div>
   );
@@ -294,13 +339,16 @@ function Vitals({
   };
 
   return (
-    <div>
+    <div className="stack">
       <h4>{t("consult.vitals")}</h4>
-      <ul className="plain" data-vitals>
+      <ul className="readouts" data-vitals>
         {(consultation.vitals ?? []).map((v, i) => (
           <li key={i}>
-            {t(`consult.vital.${v.kind}`)} : <strong>{v.value}</strong>{" "}
-            {v.confirmedUnusual && <span className="flag abnormal">!</span>}
+            <span>{t(`consult.vital.${v.kind}`)}</span>{" "}
+            <strong className="reading">{v.value}</strong>{" "}
+            {v.confirmedUnusual && (
+              <span className="flag abnormal">{t("consult.vital.unusual")}</span>
+            )}
           </li>
         ))}
       </ul>
@@ -341,6 +389,7 @@ function Vitals({
       <ErrorBox error={error} />
       {needsConfirm && (
         <div role="alert" className="warn">
+          <p>{t("consult.vital.unusualHint", { value })}</p>
           <button onClick={() => void add(true)}>{t("consult.vital.confirm")}</button>
         </div>
       )}
@@ -400,12 +449,13 @@ function Diagnoses({
   };
 
   return (
-    <div>
+    <div className="stack">
       <h4>{t("consult.diagnoses")}</h4>
       <ul className="plain" data-diagnoses>
         {(consultation.diagnoses ?? []).map((d) => (
-          <li key={d.code}>
-            <strong>{d.code}</strong> {label(d.labelFr, d.labelAr)}{" "}
+          <li key={d.code} className="item">
+            <strong className="code">{d.code}</strong>
+            <span className="grow">{label(d.labelFr, d.labelAr)}</span>
             {d.primary && <span className="badge">{t("consult.diagnosis.primary")}</span>}
             {!disabled && (
               <button className="ghost" onClick={() => void remove(d.code)}>
@@ -417,9 +467,8 @@ function Diagnoses({
       </ul>
       {!disabled && (
         <>
-          <input
+          <SearchBox
             aria-label={t("consult.diagnosis.search")}
-            placeholder={t("consult.diagnosis.search")}
             value={q}
             onChange={(e) => setQ(e.target.value)}
           />
@@ -469,7 +518,9 @@ function Prescription({
 }): ReactNode {
   const [q, setQ] = useState("");
   const [hits, setHits] = useState<Drug[]>([]);
-  const [lines, setLines] = useState<RxLine[]>([]);
+  const [draft, setDraft] = useDraft<RxLine[]>(`rx:${consultationId}`);
+  const lines = draft ?? [];
+  const setLines = (next: RxLine[]): void => setDraft(next.length > 0 ? next : null);
   const [alerts, setAlerts] = useState<Alert[] | null>(null);
   const [reasons, setReasons] = useState<Record<string, string>>({});
   const [error, setError] = useState<unknown>(null);
@@ -552,12 +603,11 @@ function Prescription({
   };
 
   return (
-    <div data-prescription>
+    <div className="stack" data-prescription>
       <h4>{t("rx.title")}</h4>
-      <Notice>{notice}</Notice>
-      <input
+      <Notice keep>{notice}</Notice>
+      <SearchBox
         aria-label={t("rx.drug.search")}
-        placeholder={t("rx.drug.search")}
         value={q}
         onChange={(e) => setQ(e.target.value)}
       />
@@ -582,16 +632,16 @@ function Prescription({
           <table className="table">
             <thead>
               <tr>
-                <th />
+                <th>{t("rx.drug")}</th>
                 <th>{t("rx.dose")}</th>
                 <th>{t("rx.perDay")}</th>
                 <th>{t("rx.days")}</th>
-                <th />
+                <td />
               </tr>
             </thead>
             <tbody>
               {lines.map((l, i) => (
-                <tr key={l.drug.code} data-rx-line={l.drug.code}>
+                <tr key={`${l.drug.code}-${i}`} data-rx-line={l.drug.code}>
                   <td>
                     {l.drug.dci} {l.drug.strength}
                   </td>
@@ -667,16 +717,16 @@ function Prescription({
 
 function CloseButton({
   consultationId,
-  disabled,
+  why,
   onClosed,
 }: {
   consultationId: string;
-  disabled: boolean;
+  why: string | null;
   onClosed: () => void;
 }): ReactNode {
   const [error, setError] = useState<unknown>(null);
   const close = async (): Promise<void> => {
-    if (!confirmAction(t("confirm.closeConsult"))) return;
+    if (!(await confirmAction(t("confirm.closeConsult"), t("consult.close")))) return;
     setError(null);
     try {
       await api(`/api/consultations/${consultationId}/close`, { method: "POST" });
@@ -686,13 +736,9 @@ function CloseButton({
     }
   };
   return (
-    <div>
+    <div className="closing">
       <ErrorBox error={error} />
-      <Btn
-        className="primary"
-        why={disabled ? t("why.diagnosis") : null}
-        onClick={() => void close()}
-      >
+      <Btn className="primary" why={why} onClick={() => void close()}>
         {t("consult.close")}
       </Btn>
     </div>

@@ -32,3 +32,18 @@ export function formatLocal(instant: Date): { date: string; time: string } {
   const local = new Date(instant.getTime() + OFFSET_MS).toISOString();
   return { date: local.slice(0, 10), time: local.slice(11, 16) };
 }
+
+/**
+ * Condition SQL « `column` tombe entre ces deux jours locaux (inclus) ». Écrite en bornes UTC fixes : le résultat ne dépend
+ * pas du fuseau de la session PostgreSQL et un index sur la colonne reste utilisable. `from` et `to` sont des paramètres SQL.
+ */
+export const localDays = (column: string, from: string, to: string = from): string =>
+  `(${column} >= (${from}::date::timestamp - interval '${LOCAL_OFFSET_HOURS} hours') at time zone 'UTC'
+    and ${column} < ((${to}::date + 1)::timestamp - interval '${LOCAL_OFFSET_HOURS} hours') at time zone 'UTC')`;
+
+/** Date AAAA-MM-JJ qui existe réellement au calendrier (2026-02-31 est refusée). */
+export function isCalendarDate(value: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const d = new Date(`${value}T00:00:00Z`);
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === value;
+}

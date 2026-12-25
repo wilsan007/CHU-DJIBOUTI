@@ -1,4 +1,4 @@
-import { ApiError } from "../api.ts";
+import { readAnswer } from "../api.ts";
 
 /** Session du patient : jeton de courte durée gardé pour l'onglet seulement (jamais dans un stockage durable). */
 const KEY = "patient-token";
@@ -31,11 +31,5 @@ export async function papi<T>(
     },
     ...(options.body !== undefined ? { body: JSON.stringify(options.body) } : {}),
   });
-  const text = await res.text();
-  const data: unknown = text ? JSON.parse(text) : null;
-  if (!res.ok) {
-    const e = (data as { error?: { code?: string; message?: string } } | null)?.error;
-    throw new ApiError(res.status, e?.code ?? "error", e?.message ?? res.statusText, undefined);
-  }
-  return data as T;
+  return readAnswer<T>(res);
 }

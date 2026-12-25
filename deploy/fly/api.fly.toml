@@ -10,6 +10,7 @@ primary_region = "cdg" # Paris : région la plus proche de Djibouti proposée pa
 
 [env]
   PORT = "3000"
+  HOST = "::" # le réseau privé .internal de Fly est en IPv6
   LOG_LEVEL = "info"
   TRUST_PROXY = "true"
   KEYCLOAK_REALM = "chu"

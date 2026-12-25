@@ -1,7 +1,22 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { api, type Me } from "../api.ts";
 import { label, t } from "../i18n.ts";
-import { ErrorBox, fdj, Notice, confirmAction, Btn } from "../ui.tsx";
+import { Icon } from "../icons.tsx";
+import {
+  Btn,
+  Empty,
+  ErrorBox,
+  Notice,
+  PageHead,
+  PatientBand,
+  SearchBox,
+  Skeleton,
+  Split,
+  Tabs,
+  confirmAction,
+  fdj,
+  useLive,
+} from "../ui.tsx";
 
 const NIGHT_ACT = "HOSP-1J";
 
@@ -59,28 +74,33 @@ type Tab = "stays" | "beds" | "new";
 export function Hospitalization({ me }: { me: Me }): ReactNode {
   const [tab, setTab] = useState<Tab>("stays");
   const [selected, setSelected] = useState<string | null>(null);
+  const [sent, setSent] = useState("");
   const can = (p: string): boolean => me.permissions.includes(p);
   const tabs: Tab[] = ["stays", "beds", ...(can("stay:manage") ? (["new"] as Tab[]) : [])];
   return (
     <section>
-      <h1>{t("hosp.title")}</h1>
-      <nav aria-label="hospitalisation" className="subtabs">
-        {tabs.map((x) => (
-          <button
-            key={x}
-            className={tab === x ? "tab active" : "tab"}
-            onClick={() => setTab(x)}
-            data-tab={x}
-          >
-            {t(`hosp.tab.${x}`)}
-          </button>
-        ))}
-      </nav>
+      <PageHead title={t("hosp.title")} />
+      <Notice>{sent}</Notice>
+      <Tabs
+        name={t("hosp.title")}
+        tabs={tabs}
+        current={tab}
+        onPick={setTab}
+        label={(x) => t(`hosp.tab.${x}`)}
+      />
       {tab === "stays" && <Stays me={me} selected={selected} onSelect={setSelected} />}
-      {tab === "beds" && <Beds />}
+      {tab === "beds" && (
+        <Beds
+          onOpen={(id) => {
+            setSelected(id);
+            setTab("stays");
+          }}
+        />
+      )}
       {tab === "new" && (
         <NewStay
-          onCreated={(id) => {
+          onCreated={(id, number) => {
+            setSent(t("hosp.new.sent", { number }));
             setSelected(id);
             setTab("stays");
           }}
@@ -99,80 +119,124 @@ function Stays({
   selected: string | null;
   onSelect: (id: string) => void;
 }): ReactNode {
-  const [list, setList] = useState<Stay[]>([]);
-  const [error, setError] = useState<unknown>(null);
-  const load = useCallback(async () => {
-    try {
-      setList(
+  const live = useLive(
+    useCallback(
+      async () =>
         (await api<{ stays: Stay[] }>("/api/stays")).stays.filter(
           (s) => s.status !== "discharged" && s.status !== "cancelled",
         ),
-      );
-    } catch (e) {
-      setError(e);
-    }
-  }, []);
-  useEffect(() => {
-    void load();
-    const timer = setInterval(() => void load(), 5000);
-    return () => clearInterval(timer);
-  }, [load]);
+      [],
+    ),
+    5000,
+  );
   return (
-    <div className="cols">
-      <div className="card">
-        <ErrorBox error={error} />
-        {list.length === 0 && <p className="muted empty">{t("hosp.emptyStays")}</p>}
-        <ul className="list">
-          {list.map((s) => (
-            <li key={s.id}>
-              <button
-                className={selected === s.id ? "row active" : "row"}
-                data-stay={s.number}
-                onClick={() => onSelect(s.id)}
-              >
-                <strong>{s.number}</strong> {s.patient?.name}{" "}
-                <span className="badge">{t(`hosp.status.${s.status}`)}</span>{" "}
-                {s.bedCode && <span className="muted">{s.bedCode}</span>}
-              </button>
-            </li>
-          ))}
-        </ul>
-      </div>
-      <div className="card">
-        {selected ? (
-          <StayPanel key={selected} id={selected} me={me} onChanged={load} />
-        ) : (
-          <p className="muted empty">{t("hosp.pickStay")}</p>
-        )}
-      </div>
-    </div>
+    <Split
+      picked={selected}
+      list={
+        <>
+          <ErrorBox error={live.error} />
+          {!live.data && !live.error && <Skeleton />}
+          {live.data?.length === 0 && <Empty icon="hosp">{t("hosp.emptyStays")}</Empty>}
+          <ul className="list">
+            {live.data?.map((s) => (
+              <li key={s.id}>
+                <button
+                  className={selected === s.id ? "row active" : "row"}
+                  data-stay={s.number}
+                  onClick={() => onSelect(s.id)}
+                >
+                  <span className="row-top">
+                    <strong>{s.patient?.name}</strong>
+                    <span className="code">{s.number}</span>
+                  </span>
+                  <span className="row-flags">
+                    <span className={STATUS_CLASS[s.status] ?? "badge"}>
+                      {t(`hosp.status.${s.status}`)}
+                    </span>
+                    {s.bedCode && <span className="muted">{s.bedCode}</span>}
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </>
+      }
+    >
+      {selected ? (
+        <StayPanel key={selected} id={selected} me={me} onChanged={live.reload} />
+      ) : (
+        <Empty icon="hosp" big>
+          {t("hosp.pickStay")}
+        </Empty>
+      )}
+    </Split>
   );
 }
 
-function Beds(): ReactNode {
-  const [beds, setBeds] = useState<Bed[]>([]);
-  useEffect(() => {
-    const load = (): void => {
-      api<{ beds: Bed[] }>("/api/beds")
-        .then((r) => setBeds(r.beds))
-        .catch(() => setBeds([]));
-    };
-    load();
-    const timer = setInterval(load, 5000);
-    return () => clearInterval(timer);
-  }, []);
+const STATUS_CLASS: Record<string, string> = {
+  awaiting_payment: "badge unpaid",
+  admitted: "badge go",
+};
+
+/** Plan des lits par unité : libre ou occupé se lit au mot et au motif, pas seulement à la couleur. */
+function Beds({ onOpen }: { onOpen: (stayId: string) => void }): ReactNode {
+  const live = useLive(
+    useCallback(async () => (await api<{ beds: Bed[] }>("/api/beds")).beds, []),
+    5000,
+  );
+  const wards = [...new Set((live.data ?? []).map((b) => b.ward))];
   return (
-    <div className="grid">
-      {beds.map((b) => (
-        <article key={b.code} className="card" data-bed={b.code} data-occupied={b.occupied}>
-          <h2>{b.label}</h2>
-          <p className={b.occupied ? "warn" : "muted"}>
-            {b.occupied
-              ? `${b.stay?.patient?.name ?? ""} · ${b.stay?.number ?? ""}`
-              : t("hosp.free")}
-          </p>
-        </article>
-      ))}
+    <div className="stack">
+      <ErrorBox error={live.error} />
+      {!live.data && !live.error && <Skeleton />}
+      {live.data?.length === 0 && (
+        <div className="card">
+          <Empty icon="hosp">{t("hosp.noBeds")}</Empty>
+        </div>
+      )}
+      <div className="wards">
+        {wards.map((ward) => {
+          const beds = (live.data ?? []).filter((b) => b.ward === ward);
+          return (
+            <div key={ward} className="card">
+              <h2>
+                {ward}{" "}
+                <span className="badge">
+                  {t("hosp.wardFree", { n: beds.filter((b) => !b.occupied).length })}
+                </span>
+              </h2>
+              <div className="bedmap">
+                {beds.map((b) => (
+                  <article
+                    key={b.code}
+                    className={b.occupied ? "bed taken" : "bed"}
+                    data-bed={b.code}
+                    data-occupied={b.occupied}
+                  >
+                    <h3>
+                      <Icon name="hosp" />
+                      {b.label}
+                    </h3>
+                    {b.occupied ? (
+                      <>
+                        <p>{b.stay?.patient?.name}</p>
+                        {b.stay && (
+                          <button className="ghost" onClick={() => onOpen(b.stay?.id ?? "")}>
+                            <span className="code">{b.stay.number}</span>
+                            <Icon name="forward" size={16} />
+                          </button>
+                        )}
+                      </>
+                    ) : (
+                      <p className="muted">{t("hosp.free")}</p>
+                    )}
+                  </article>
+                ))}
+              </div>
+            </div>
+          );
+        })}
+      </div>
     </div>
   );
 }
@@ -195,13 +259,16 @@ function StayPanel({
   const [orderAct, setOrderAct] = useState("");
   const [reason, setReason] = useState("");
   const [error, setError] = useState<unknown>(null);
+  /** Échec de la mise à jour automatique : à part, pour ne pas effacer l'erreur d'une action. */
+  const [stale, setStale] = useState<unknown>(null);
   const [notice, setNotice] = useState("");
 
   const load = useCallback(async () => {
     try {
       setD(await api<StayDetail>(`/api/stays/${id}`));
+      setStale(null);
     } catch (e) {
-      setError(e);
+      setStale(e);
     }
   }, [id]);
   useEffect(() => {
@@ -229,23 +296,27 @@ function StayPanel({
     }
   };
 
-  if (!d) return <ErrorBox error={error} />;
+  if (!d) return stale ? <ErrorBox error={stale} /> : <Skeleton />;
   const careActs = acts.filter((a) => a.category === "hospitalization" && a.code !== NIGHT_ACT);
   const heavyActs = acts.filter((a) => a.category !== "consultation" && a.code !== NIGHT_ACT);
   return (
     <div className="form" data-stay-panel={d.number}>
-      <h2>
-        {d.patient?.name} <span className="muted">{d.number}</span>{" "}
-        <span className="badge">{t(`hosp.status.${d.status}`)}</span>
-      </h2>
-      <ErrorBox error={error} />
-      <Notice>{notice}</Notice>
+      <PatientBand
+        name={d.patient?.name}
+        id={d.patient?.identifier}
+        meta={[d.number, d.bedCode].filter(Boolean).join(" · ")}
+      >
+        <span className={STATUS_CLASS[d.status] ?? "badge"}>{t(`hosp.status.${d.status}`)}</span>
+      </PatientBand>
+      <ErrorBox error={error ?? stale} />
+      <Notice keep>{notice}</Notice>
 
       <h3>{t("hosp.detail.orders")}</h3>
       <ul className="plain" data-orders>
         {d.orders.map((o) => (
-          <li key={o.id} data-order-status={o.status}>
-            {o.number} · {t(`hosp.order.kind.${o.kind}`)} ·{" "}
+          <li key={o.id} className="item" data-order-status={o.status}>
+            <span className="code">{o.number}</span>
+            <span className="grow">{t(`hosp.order.kind.${o.kind}`)}</span>
             <span className="badge">{t(`hosp.order.status.${o.status}`)}</span>
           </li>
         ))}
@@ -256,7 +327,7 @@ function StayPanel({
           <p className="muted">{t("hosp.admit.hint")}</p>
           <div className="inline">
             <select aria-label={t("hosp.bed")} value={bed} onChange={(e) => setBed(e.target.value)}>
-              <option value="" />
+              <option value="">{t("hosp.bed.choose")}</option>
               {beds.map((b) => (
                 <option key={b.code} value={b.code}>
                   {b.label}
@@ -281,7 +352,7 @@ function StayPanel({
       {d.status === "admitted" && (
         <>
           {d.projected && (
-            <p className="muted" data-projected>
+            <p className="callout info" data-projected>
               {t("hosp.detail.projected", {
                 nights: d.projected.nights,
                 extra: d.projected.extraNights,
@@ -292,8 +363,12 @@ function StayPanel({
           <h3>{t("hosp.detail.charges")}</h3>
           <ul className="plain" data-charges>
             {d.charges.map((c) => (
-              <li key={c.id}>
-                {c.actCode} × {c.quantity} · {fdj(c.unitPrice * c.quantity)} {c.invoiced && "✓"}
+              <li key={c.id} className="item">
+                <span className="grow">
+                  <span className="code">{c.actCode}</span> × {c.quantity}
+                </span>
+                <strong>{fdj(c.unitPrice * c.quantity)}</strong>
+                {c.invoiced && <span className="flag ok">{t("hosp.charge.invoiced")}</span>}
               </li>
             ))}
           </ul>
@@ -305,10 +380,10 @@ function StayPanel({
                   value={charge.act}
                   onChange={(e) => setCharge({ ...charge, act: e.target.value })}
                 >
-                  <option value="" />
+                  <option value="">{t("hosp.charge.act")}</option>
                   {careActs.map((a) => (
                     <option key={a.code} value={a.code}>
-                      {label(a.labelFr, a.labelAr)} · {a.tariff} FDJ
+                      {label(a.labelFr, a.labelAr)} · {fdj(a.tariff)}
                     </option>
                   ))}
                 </select>
@@ -338,10 +413,10 @@ function StayPanel({
                   value={orderAct}
                   onChange={(e) => setOrderAct(e.target.value)}
                 >
-                  <option value="" />
+                  <option value="">{t("hosp.order.add")}</option>
                   {heavyActs.map((a) => (
                     <option key={a.code} value={a.code}>
-                      {label(a.labelFr, a.labelAr)} · {a.tariff} FDJ
+                      {label(a.labelFr, a.labelAr)} · {fdj(a.tariff)}
                     </option>
                   ))}
                 </select>
@@ -364,10 +439,11 @@ function StayPanel({
           )}
           {can("stay:discharge") && (
             <button
-              className="primary"
+              className="primary end-action"
               onClick={() =>
                 void run(async () => {
-                  if (!confirmAction(t("confirm.discharge"))) return undefined;
+                  if (!(await confirmAction(t("confirm.discharge"), t("hosp.discharge"))))
+                    return undefined;
                   const r = await api<{ finalInvoiceId: string | null }>(
                     `/api/stays/${id}/discharge`,
                     { method: "POST" },
@@ -385,7 +461,10 @@ function StayPanel({
       {d.status === "discharge_pending" && (
         <>
           {d.finalInvoice ? (
-            <p data-final-invoice className="warn">
+            <p
+              data-final-invoice
+              className={d.finalInvoice.status === "paid" ? "callout info" : "warn"}
+            >
               {t("hosp.invoice", {
                 number: d.finalInvoice.number,
                 due: d.finalInvoice.amountDue,
@@ -409,7 +488,7 @@ function StayPanel({
                 className="primary"
                 onClick={() =>
                   void run(async () => {
-                    if (!confirmAction(t("confirm.exit"))) return undefined;
+                    if (!(await confirmAction(t("confirm.exit"), t("hosp.exit")))) return undefined;
                     await api(`/api/stays/${id}/exit`, {
                       method: "POST",
                       body: reason.trim() ? { unpaidReason: reason.trim() } : {},
@@ -428,13 +507,12 @@ function StayPanel({
   );
 }
 
-function NewStay({ onCreated }: { onCreated: (id: string) => void }): ReactNode {
+function NewStay({ onCreated }: { onCreated: (id: string, number: string) => void }): ReactNode {
   const [queue, setQueue] = useState<QueueEntry[]>([]);
   const [acts, setActs] = useState<Act[]>([]);
   const [entry, setEntry] = useState("");
   const [initial, setInitial] = useState<Set<string>>(new Set());
   const [error, setError] = useState<unknown>(null);
-  const [notice, setNotice] = useState("");
   useEffect(() => {
     api<{ queue: QueueEntry[] }>("/api/queue?department=CONS")
       .then((r) => setQueue(r.queue.filter((e) => e.encounterId)))
@@ -443,7 +521,11 @@ function NewStay({ onCreated }: { onCreated: (id: string) => void }): ReactNode 
       .then(setActs)
       .catch(() => setActs([]));
   }, []);
+  const [filter, setFilter] = useState("");
   const night = acts.find((a) => a.code === NIGHT_ACT);
+  const others = acts.filter(
+    (a) => (a.category === "other" || a.category === "hospitalization") && a.code !== NIGHT_ACT,
+  );
   const create = async (): Promise<void> => {
     const e = queue.find((x) => x.id === entry);
     if (!e) return;
@@ -460,15 +542,13 @@ function NewStay({ onCreated }: { onCreated: (id: string) => void }): ReactNode 
           ],
         },
       });
-      setNotice(t("hosp.new.sent", { number: r.number }));
-      onCreated(r.id);
+      onCreated(r.id, r.number);
     } catch (err) {
       setError(err);
     }
   };
   return (
-    <div className="card form">
-      <Notice>{notice}</Notice>
+    <div className="card form narrow-form">
       <label>
         {t("hosp.new.patient")}
         <select
@@ -476,7 +556,7 @@ function NewStay({ onCreated }: { onCreated: (id: string) => void }): ReactNode 
           value={entry}
           onChange={(e) => setEntry(e.target.value)}
         >
-          <option value="" />
+          <option value="">{t("hosp.new.choose")}</option>
           {queue.map((q) => (
             <option key={q.id} value={q.id}>
               {q.ticket} · {q.patient?.name}
@@ -484,37 +564,52 @@ function NewStay({ onCreated }: { onCreated: (id: string) => void }): ReactNode 
           ))}
         </select>
       </label>
-      <p>
+      <div className="checks">
         <label>
-          <input type="checkbox" checked disabled /> {t("hosp.new.firstNight")}{" "}
-          {night && <span className="muted">· {night.tariff} FDJ</span>}
+          <input type="checkbox" checked disabled />{" "}
+          <span className="grow">{t("hosp.new.firstNight")}</span>
+          {night && <span className="muted price">{fdj(night.tariff)}</span>}
         </label>
-      </p>
+      </div>
       <h2>{t("hosp.new.initialActs")}</h2>
-      <ul className="checks">
-        {acts
-          .filter(
-            (a) =>
-              (a.category === "other" || a.category === "hospitalization") && a.code !== NIGHT_ACT,
-          )
-          .map((a) => (
-            <li key={a.code}>
-              <label>
-                <input
-                  type="checkbox"
-                  checked={initial.has(a.code)}
-                  onChange={(ev) => {
-                    const next = new Set(initial);
-                    if (ev.target.checked) next.add(a.code);
-                    else next.delete(a.code);
-                    setInitial(next);
-                  }}
-                />
-                {label(a.labelFr, a.labelAr)} <span className="muted">· {a.tariff} FDJ</span>
-              </label>
-            </li>
-          ))}
-      </ul>
+      {others.length > 8 && (
+        <SearchBox
+          type="search"
+          aria-label={t("doctor.orderFilter")}
+          value={filter}
+          onChange={(e) => setFilter(e.target.value)}
+        />
+      )}
+      <div className="order-scroll">
+        <ul className="checks two">
+          {others
+            .filter(
+              (a) =>
+                initial.has(a.code) ||
+                `${a.labelFr} ${a.labelAr} ${a.code}`
+                  .toLowerCase()
+                  .includes(filter.trim().toLowerCase()),
+            )
+            .map((a) => (
+              <li key={a.code}>
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={initial.has(a.code)}
+                    onChange={(ev) => {
+                      const next = new Set(initial);
+                      if (ev.target.checked) next.add(a.code);
+                      else next.delete(a.code);
+                      setInitial(next);
+                    }}
+                  />
+                  <span className="grow">{label(a.labelFr, a.labelAr)}</span>
+                  <span className="muted price">{fdj(a.tariff)}</span>
+                </label>
+              </li>
+            ))}
+        </ul>
+      </div>
       <ErrorBox error={error} />
       <Btn
         className="primary"

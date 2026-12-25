@@ -8,22 +8,24 @@ la décision d'architecture est dans [`docs/adr/0001-noyau-applicatif-leger.md`]
 
 ## État d'avancement
 
-| Étape du plan                                                                              | État                                                                                                                |
-| ------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------- |
-| Section 3 : préparation (versions, dépôt, intégration continue, secrets, données fictives) | Faite, voir ci-dessous                                                                                              |
-| Phase 0 : audit et cadrage                                                                 | À faire sur le terrain ; modèles prêts dans `docs/audit/`                                                           |
-| Phase 1 : socle (API, migrations, authentification, audit, outbox)                         | Étapes 5.2, 5.3, 5.5 et 5.6 faites et testées ; Keycloak, Nginx, supervision, sauvegarde, `make up` restent à faire |
-| Module F1 identité patient (phase 4)                                                       | Fait et testé (F1-1 à F1-6), en avance sur le calendrier du plan                                                    |
-| Phases 2, 3, 5, 6                                                                          | À faire                                                                                                             |
+| Partie                                                                                                                                                                  | État                                                                                         |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| Section 3 : préparation (versions, dépôt, intégration continue, secrets, données fictives)                                                                              | Faite                                                                                        |
+| Phase 0 : audit et cadrage                                                                                                                                              | À faire sur le terrain ; modèles prêts dans `docs/audit/`                                    |
+| Socle : API, migrations, audit, événements, Keycloak, Nginx (HTTPS), sauvegarde chiffrée et restauration                                                                | Fait et essayé ; reste le certificat réel, la copie hors site et la durée sur le volume réel |
+| Supervision (Prometheus, alertes, Grafana)                                                                                                                              | Prometheus et 3 alertes en place ; aucun tableau de bord Grafana                             |
+| Modules : identité, facturation, rendez-vous, consultation, ordonnances, pharmacie, laboratoire, imagerie, hospitalisation, stocks, personnel, comptes, tableau de bord | Faits et testés avec des données fictives                                                    |
+| Portail du personnel et espace patient (`apps/portal`)                                                                                                                  | Faits, français et arabe                                                                     |
+| Pont des automates de laboratoire, serveur d'images DICOM                                                                                                               | Faits, essayés avec des appareils simulés seulement                                          |
+| Pilote, formation, bascule                                                                                                                                              | À faire ; documents dans `docs/formation` et `docs/bascule`                                  |
 
-La validation **V0** du plan (« un nouvel arrivant clone le dépôt et obtient un environnement vide qui démarre en
-moins de 30 minutes ») n'est **pas encore atteinte** : il manque les fichiers Docker Compose de la phase 1.
-Aujourd'hui, `make check` et `make seed` fonctionnent ; l'API se lance avec une base PostgreSQL (voir `services/api/README.md`).
+La preuve de chaque point, et ce qui n'est **pas** vérifié, sont dans [`docs/verification.md`](docs/verification.md).
 
 ## Démarrer
 
-Prérequis : Git, Node.js 22.18 ou plus récent, pnpm (version fixée dans `package.json`), PostgreSQL 16 ou plus pour les tests
-(sans variable d'environnement, `pnpm test` démarre un PostgreSQL temporaire à partir des binaires installés).
+Prérequis : Git, Node.js 22.18 ou plus récent, pnpm (version fixée dans `package.json`), et, pour les tests, PostgreSQL 16 ou plus
+**ou** Docker : sans variable d'environnement, `make test` démarre un PostgreSQL temporaire à partir des binaires installés, à
+défaut dans un conteneur `postgres:16` supprimé à la fin.
 
 ```bash
 make install      # dépendances
@@ -31,20 +33,34 @@ make check        # contrôle du dépôt, style, types, analyse, tests
 make seed         # 200 patients fictifs dans tools/seed/out/dataset.json
 ```
 
-Autres commandes : `make help`.
+Toute l'application en local (Docker, Java 21 et l'archive Keycloak 26.8.1 décompressée) :
+
+```bash
+KEYCLOAK_HOME=/chemin/keycloak-26.8.1 make up   # base, Keycloak, API, portail ; mots de passe tirés au hasard
+make smoke                                      # l'API répond et joint sa base
+make down                                       # arrête tout et efface la base fictive
+```
+
+`make migrate` et `make api` utilisent le fichier `.env` : vérifier la base visée avant de les lancer. Autres commandes : `make help`.
 
 ## Organisation
 
-| Dossier                                                         | Contenu                                                          |
-| --------------------------------------------------------------- | ---------------------------------------------------------------- |
-| `services/api`                                                  | Noyau applicatif (modules, migrations SQL, audit, événements)    |
-| `packages/events`                                               | Schémas des événements entre modules                             |
-| `packages/i18n`                                                 | Textes FR et AR (jamais de texte en dur dans le code)            |
-| `tools/seed`                                                    | Générateur de données fictives, reproductible                    |
-| `tools/repo-check`                                              | Refuse les secrets et fichiers sensibles dans le dépôt           |
-| `tools/test-runner`                                             | Lance les tests, avec un PostgreSQL temporaire au besoin         |
-| `docs`                                                          | Versions, décisions (ADR), procédures, audit, questions ouvertes |
-| `infra`, `apps`, `services/notifications`, `services/reporting` | Phases suivantes                                                 |
+| Dossier                                                               | Contenu                                                                  |
+| --------------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| `services/api`                                                        | Noyau applicatif (modules, migrations SQL, audit, événements)            |
+| `services/lab-bridge`                                                 | Pont entre les automates de laboratoire et l'API                         |
+| `apps/portal`                                                         | Portail du personnel et espace patient                                   |
+| `packages/events`                                                     | Schémas des événements entre modules                                     |
+| `packages/i18n`                                                       | Textes FR et AR (jamais de texte en dur dans le code)                    |
+| `packages/design-system`                                              | Règles et valeurs visuelles                                              |
+| `infra`, `deploy`                                                     | Nginx, Keycloak, supervision, sauvegarde, Supabase, Fly.io               |
+| `tools/dev-stack`                                                     | Pile locale et parcours de bout en bout                                  |
+| `tools/backup`                                                        | Sauvegarde, restauration et exercices                                    |
+| `tools/seed`                                                          | Générateur de données fictives, reproductible                            |
+| `tools/repo-check`                                                    | Refuse les secrets et fichiers sensibles dans le dépôt                   |
+| `tools/test-runner`                                                   | Lance les tests, avec un PostgreSQL temporaire au besoin                 |
+| `docs`                                                                | Versions, décisions (ADR), procédures, audit, questions ouvertes         |
+| `services/notifications`, `services/reporting`, `apps/patient-portal` | Emplacements réservés, sans code (fonctions dans l'API et `apps/portal`) |
 
 ## Règles de travail
 

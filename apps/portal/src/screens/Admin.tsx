@@ -1,7 +1,17 @@
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useCallback, useState, type ReactNode } from "react";
 import { api } from "../api.ts";
 import { t } from "../i18n.ts";
-import { ErrorBox, Notice, confirmAction, Btn } from "../ui.tsx";
+import {
+  Btn,
+  Empty,
+  ErrorBox,
+  Notice,
+  PageHead,
+  SearchBox,
+  Skeleton,
+  confirmAction,
+  useLive,
+} from "../ui.tsx";
 
 const ROLES = [
   "reception",
@@ -29,7 +39,6 @@ interface User {
 
 /** Administration des comptes : désactivation immédiate (tous modules), création et changement de rôle par Keycloak. */
 export function Admin(): ReactNode {
-  const [users, setUsers] = useState<User[]>([]);
   const [reasons, setReasons] = useState<Record<string, string>>({});
   const [roles, setRoles] = useState<Record<string, string>>({});
   const [form, setForm] = useState({ username: "", email: "", role: "nurse", password: "" });
@@ -37,16 +46,11 @@ export function Admin(): ReactNode {
   const [error, setError] = useState<unknown>(null);
   const [notice, setNotice] = useState("");
 
-  const load = useCallback(async () => {
-    try {
-      setUsers((await api<{ users: User[] }>("/api/admin/users")).users);
-    } catch (e) {
-      setError(e);
-    }
-  }, []);
-  useEffect(() => {
-    void load();
-  }, [load]);
+  const live = useLive(
+    useCallback(async () => (await api<{ users: User[] }>("/api/admin/users")).users, []),
+  );
+  const users = live.data ?? [];
+  const load = live.reload;
 
   const run = async (fn: () => Promise<string | undefined>): Promise<void> => {
     setError(null);
@@ -62,25 +66,34 @@ export function Admin(): ReactNode {
 
   return (
     <section>
-      <h1>{t("admin.title")}</h1>
-      <ErrorBox error={error} />
+      <PageHead title={t("admin.title")} />
+      <ErrorBox error={error ?? live.error} />
       <Notice>{notice}</Notice>
-      <div className="cols">
+      <div className="cols wide-first after-messages">
         <div className="card">
-          <h2>{t("admin.users")}</h2>
-          <input
+          <h2>
+            {t("admin.users")} {live.data && <span className="badge">{users.length}</span>}
+          </h2>
+          <SearchBox
             aria-label={t("common.search")}
-            placeholder={t("common.search")}
             value={q}
             onChange={(e) => setQ(e.target.value)}
           />
-          <ul className="list">
+          {!live.data && !live.error && <Skeleton rows={6} />}
+          {live.data && shown.length === 0 && (
+            <Empty icon="search">{t("common.noMatch", { q: q.trim() })}</Empty>
+          )}
+          <ul className="plain users">
             {shown.map((u) => (
-              <li key={u.id} className="card" data-user={u.username} data-status={u.status}>
-                <strong>{u.username}</strong> {u.roles.map((r) => t(`role.${r}`)).join(", ")}{" "}
-                <span className={u.status === "active" ? "flag ok" : "flag critical"}>
-                  {t(`admin.status.${u.status}`)}
-                </span>
+              <li key={u.id} data-user={u.username} data-status={u.status}>
+                <p className="item user-id">
+                  <strong className="grow">{u.username}</strong>
+                  <span className={u.status === "active" ? "flag ok" : "flag critical"}>
+                    {t(`admin.status.${u.status}`)}
+                  </span>
+                  <span className="muted">{u.roles.map((r) => t(`role.${r}`)).join(", ")}</span>
+                  {u.disabledReason && <span className="muted">· {u.disabledReason}</span>}
+                </p>
                 <div className="inline">
                   {u.status === "active" ? (
                     <>
@@ -96,7 +109,13 @@ export function Admin(): ReactNode {
                         }
                         onClick={() =>
                           void run(async () => {
-                            if (!confirmAction(t("confirm.disableAccount"))) return undefined;
+                            if (
+                              !(await confirmAction(
+                                t("confirm.disableAccount", { username: u.username }),
+                                t("admin.disable"),
+                              ))
+                            )
+                              return undefined;
                             await api(`/api/admin/users/${u.id}/disable`, {
                               method: "POST",
                               body: { reason: reasons[u.id]?.trim() },
@@ -185,6 +204,7 @@ export function Admin(): ReactNode {
             {t("admin.new.password")}
             <input
               type="password"
+              autoComplete="new-password"
               value={form.password}
               onChange={(e) => setForm({ ...form, password: e.target.value })}
             />

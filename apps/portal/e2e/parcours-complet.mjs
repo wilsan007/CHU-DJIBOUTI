@@ -14,11 +14,15 @@ import {
   cardPayload,
   clearCriticalNotifications,
   chromium,
+  confirmed,
   importCatalogs,
   login,
   shot,
   sleep,
 } from "./lib.mjs";
+
+/** Conteneur PostgreSQL de la pile testée (lecture du journal d'audit et des événements). */
+const PG = process.env.CHU_PG_CONTAINER ?? "chu-pg";
 
 const suffix = String(Date.now()).slice(-6);
 const NAME = `Parcours${suffix}`;
@@ -710,11 +714,19 @@ try {
       await doc.reload();
       await doc.click("nav[aria-label='principal'] button:has-text('Hospitalisation')");
       await doc.click(`[data-stay='${stayNumber}']`);
-      await doc.locator("button:has-text('Ordonner la sortie')").click();
+      await confirmed(
+        doc,
+        () => doc.locator("button:has-text('Ordonner la sortie')").click(),
+        /facture de sortie/,
+      );
       await doc.locator("[data-final-invoice]").waitFor();
       await nurse.click("nav[aria-label='principal'] button:has-text('Hospitalisation')");
       await nurse.click(`[data-stay='${stayNumber}']`);
-      await nurse.locator("button:has-text('Enregistrer la sortie du patient')").click();
+      await confirmed(
+        nurse,
+        () => nurse.locator("button:has-text('Enregistrer la sortie du patient')").click(),
+        /lit sera libéré/,
+      );
       await nurse.locator("[role=alert], .error").first().waitFor();
       const fin = (await api("dev-doctor", `/api/stays/${stayId}`)).data;
       await api("dev-cashier", `/api/billing/invoices/${fin.finalInvoiceId}/pay`, {
@@ -722,7 +734,11 @@ try {
         body: { method: "cash", receivedAmount: 1_000_000 },
         expect: 200,
       });
-      await nurse.locator("button:has-text('Enregistrer la sortie du patient')").click();
+      await confirmed(
+        nurse,
+        () => nurse.locator("button:has-text('Enregistrer la sortie du patient')").click(),
+        /lit sera libéré/,
+      );
       await nurse.locator("[role=status]").waitFor();
       assert.equal((await api("dev-nurse", `/api/stays/${stayId}`)).data.status, "discharged");
     },
@@ -785,7 +801,11 @@ try {
       await page.fill("input[type='date']", day);
       await page.locator("[data-slot]").first().click();
       await page.locator("[data-appointment]").first().waitFor();
-      await page.locator("[data-appointment] button:has-text('Annuler')").click();
+      await confirmed(
+        page,
+        () => page.locator("[data-appointment] button:has-text('Annuler')").click(),
+        /Annuler ce rendez-vous/,
+      );
       await page.locator("[data-appointment]").waitFor({ state: "detached" });
       await page.click("[data-tab='results']");
       await page.locator("[data-withheld]").waitFor();
@@ -812,11 +832,9 @@ try {
     "journal d'audit : chaque étape clé est tracée, avec l'identité de qui l'a faite",
     async () => {
       const sql = (q) =>
-        execFileSync(
-          "docker",
-          ["exec", "chu-pg", "psql", "-U", "postgres", "-d", "chu", "-Atc", q],
-          { encoding: "utf8" },
-        ).trim();
+        execFileSync("docker", ["exec", PG, "psql", "-U", "postgres", "-d", "chu", "-Atc", q], {
+          encoding: "utf8",
+        }).trim();
       const actions = sql(
         `select string_agg(distinct action, ',') from audit.log where patient_id = '${patient.id}'`,
       ).split(",");
@@ -844,11 +862,9 @@ try {
     "événements : aucun abandonné, aucun en échec, tous les consommateurs à jour",
     async () => {
       const sql = (q) =>
-        execFileSync(
-          "docker",
-          ["exec", "chu-pg", "psql", "-U", "postgres", "-d", "chu", "-Atc", q],
-          { encoding: "utf8" },
-        ).trim();
+        execFileSync("docker", ["exec", PG, "psql", "-U", "postgres", "-d", "chu", "-Atc", q], {
+          encoding: "utf8",
+        }).trim();
       await until(
         () =>
           Number(

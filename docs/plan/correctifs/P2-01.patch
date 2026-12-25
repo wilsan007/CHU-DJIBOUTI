@@ -1,0 +1,467 @@
+diff --git a/services/api/migrations/0025_nursing.sql b/services/api/migrations/0025_nursing.sql
+new file mode 100644
+index 0000000..504dbf3
+--- /dev/null
++++ b/services/api/migrations/0025_nursing.sql
+@@ -0,0 +1,34 @@
++-- Dossier de soins du séjour : relevés de constantes et transmissions infirmières. Ajout seul : on ne réécrit pas un soin.
++create schema nursing;
++
++create table nursing.records (
++  id uuid primary key default gen_random_uuid(),
++  stay_id uuid not null references hosp.stays (id),
++  patient_id uuid not null,
++  note text,
++  -- Heure du soin (saisie possible après coup) et heure d'enregistrement : les deux sont conservées.
++  observed_at timestamptz not null,
++  recorded_at timestamptz not null default now(),
++  recorded_by text not null,
++  recorded_by_name text,
++  -- Correction : le nouveau relevé remplace l'ancien, qui reste lisible.
++  corrects uuid unique references nursing.records (id),
++  correction_reason text,
++  check ((corrects is null) = (correction_reason is null))
++);
++create index nursing_records_stay_idx on nursing.records (stay_id, observed_at desc);
++
++create table nursing.vitals (
++  record_id uuid not null references nursing.records (id),
++  kind text not null,
++  value numeric not null,
++  unit text not null,
++  confirmed_unusual boolean not null default false,
++  primary key (record_id, kind)
++);
++
++revoke all on schema nursing from public;
++revoke all on all tables in schema nursing from public;
++grant usage on schema nursing to chu_app;
++-- Ni update ni delete : l'ajout seul est garanti par les droits.
++grant select, insert on nursing.records, nursing.vitals to chu_app;
+diff --git a/services/api/src/app.ts b/services/api/src/app.ts
+index 0dfafdf..1b57fd6 100644
+--- a/services/api/src/app.ts
++++ b/services/api/src/app.ts
+@@ -11,6 +11,7 @@ import { registerAppointmentRoutes } from "./modules/appointments/routes.ts";
+ import { registerHistoryRoutes } from "./history.ts";
+ import { registerClinicalRoutes } from "./modules/clinical/routes.ts";
+ import type { UserDirectory } from "./modules/admin/directory.ts";
++import { registerNursingRoutes } from "./modules/nursing/routes.ts";
+ import { registerAdminRoutes } from "./modules/admin/routes.ts";
+ import { checkAccount } from "./modules/admin/service.ts";
+ import { registerDashboardRoutes } from "./modules/dashboard/routes.ts";
+@@ -179,6 +180,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
+   await registerImagingRoutes(app, deps.db, deps.pacs ?? null);
+   if (deps.portal) await registerPortalRoutes(app, deps.db, deps.portal);
+   await registerHospitalizationRoutes(app, deps.db);
++  await registerNursingRoutes(app, deps.db);
+   await registerAdminRoutes(app, deps.db, deps.directory ?? null);
+   await registerStaffRoutes(app, deps.db, deps.directory ?? null);
+   await registerDashboardRoutes(app, deps.db);
+diff --git a/services/api/src/modules/hospitalization/service.ts b/services/api/src/modules/hospitalization/service.ts
+index 83e0ac7..20f4ebe 100644
+--- a/services/api/src/modules/hospitalization/service.ts
++++ b/services/api/src/modules/hospitalization/service.ts
+@@ -279,6 +279,24 @@ export async function admitToBed(db: Db, ctx: RequestContext, stayId: string, be
+   });
+ }
+ 
++/* ------------------------------------------------------------------ interface pour les autres modules */
++
++/** Ce qu'un autre module a le droit de savoir d'un séjour : il ne lit jamais `hosp.stays` directement. */
++export async function stayRef(tx: Tx | Db, stayId: string) {
++  const res = await tx.query<StayRow>(`select ${COLS} from hosp.stays where id = $1`, [stayId]);
++  const row = res.rows[0];
++  if (!row) throw notFound("Séjour");
++  return {
++    id: row.id,
++    number: row.number,
++    patientId: row.patient_id,
++    encounterId: row.encounter_id,
++    status: row.status,
++    bedCode: row.bed_code,
++    admittedAt: row.admitted_at,
++  };
++}
++
+ /* ------------------------------------------------------------------ pendant le séjour */
+ 
+ /** Acte lourd en cours de séjour : demande à part, payée à la caisse avant exécution (comme une radio). */
+diff --git a/services/api/src/modules/nursing/routes.ts b/services/api/src/modules/nursing/routes.ts
+new file mode 100644
+index 0000000..444a9e5
+--- /dev/null
++++ b/services/api/src/modules/nursing/routes.ts
+@@ -0,0 +1,29 @@
++import type { FastifyInstance } from "fastify";
++import type { Db } from "../../db.ts";
++import { contextOf, parseWith, requirePermission } from "../../http.ts";
++import { RecordSchema } from "./schemas.ts";
++import { addRecord, listRecords } from "./service.ts";
++
++export async function registerNursingRoutes(app: FastifyInstance, db: Db): Promise<void> {
++  const id = (request: { params: unknown }) => (request.params as { id: string }).id;
++  app.get(
++    "/api/stays/:id/nursing-records",
++    { preHandler: requirePermission("clinical:read") },
++    async (request) => ({ records: await listRecords(db, contextOf(request), id(request)) }),
++  );
++  app.post(
++    "/api/stays/:id/nursing-records",
++    { preHandler: requirePermission("clinical:write") },
++    async (request, reply) =>
++      reply
++        .status(201)
++        .send(
++          await addRecord(
++            db,
++            contextOf(request),
++            id(request),
++            parseWith(RecordSchema, request.body),
++          ),
++        ),
++  );
++}
+diff --git a/services/api/src/modules/nursing/schemas.ts b/services/api/src/modules/nursing/schemas.ts
+new file mode 100644
+index 0000000..32ed3cd
+--- /dev/null
++++ b/services/api/src/modules/nursing/schemas.ts
+@@ -0,0 +1,21 @@
++import { z } from "zod";
++
++export const RecordSchema = z
++  .object({
++    note: z.string().trim().min(1).max(4000).optional(),
++    vitals: z
++      .array(z.object({ kind: z.string().trim().min(1).max(40), value: z.number().finite() }))
++      .max(20)
++      .default([]),
++    observedAt: z.iso.datetime({ offset: true }).optional(),
++    /** Valeurs inhabituelles relues et confirmées par la personne qui saisit. */
++    confirm: z.boolean().default(false),
++    corrects: z.string().uuid().optional(),
++    correctionReason: z.string().trim().min(5).max(300).optional(),
++  })
++  .refine((r) => r.note !== undefined || r.vitals.length > 0, "note ou constantes obligatoires")
++  .refine((r) => (r.corrects === undefined) === (r.correctionReason === undefined), {
++    message: "motif obligatoire pour une correction",
++    path: ["correctionReason"],
++  });
++export type RecordInput = z.infer<typeof RecordSchema>;
+diff --git a/services/api/src/modules/nursing/service.ts b/services/api/src/modules/nursing/service.ts
+new file mode 100644
+index 0000000..c6a8878
+--- /dev/null
++++ b/services/api/src/modules/nursing/service.ts
+@@ -0,0 +1,188 @@
++import { writeAudit, type RequestContext } from "../../audit/audit.ts";
++import { groupBy } from "../../common/group.ts";
++import { withTransaction, type Db, type Tx } from "../../db.ts";
++import { DomainError, notFound } from "../../errors.ts";
++import { vitalLimits } from "../catalog/clinical.ts";
++import { stayRef } from "../hospitalization/service.ts";
++import type { RecordInput } from "./schemas.ts";
++
++export interface NursingVital {
++  kind: string;
++  value: number;
++  unit: string;
++  unusual: boolean;
++}
++export interface NursingRecord {
++  id: string;
++  note: string | null;
++  vitals: NursingVital[];
++  observedAt: string;
++  recordedAt: string;
++  recordedBy: { id: string; name: string | null };
++  corrects: string | null;
++  correctionReason: string | null;
++  /** Remplacé par une correction : à afficher barré, jamais à cacher. */
++  superseded: boolean;
++}
++
++interface Row {
++  id: string;
++  note: string | null;
++  observed_at: Date;
++  recorded_at: Date;
++  recorded_by: string;
++  recorded_by_name: string | null;
++  corrects: string | null;
++  correction_reason: string | null;
++  superseded: boolean;
++}
++
++/** Contrôle les constantes : impossible = refus ; inhabituelle = confirmation demandée une fois pour toutes. */
++async function checkVitals(tx: Tx, input: RecordInput): Promise<NursingVital[]> {
++  const limits = await vitalLimits(tx);
++  if (new Set(input.vitals.map((v) => v.kind)).size !== input.vitals.length)
++    throw new DomainError("duplicate_vital", "Une constante est saisie deux fois.", 400);
++  const vitals = input.vitals.map((v): NursingVital => {
++    const l = limits.get(v.kind);
++    if (!l) throw new DomainError("unknown_vital", `Constante inconnue : ${v.kind}.`, 400);
++    if (v.value < l.hardMin || v.value > l.hardMax)
++      throw new DomainError(
++        "vital_impossible",
++        `Valeur impossible pour cette constante (${l.hardMin} à ${l.hardMax} ${l.unit}).`,
++        400,
++        { kind: v.kind },
++      );
++    return { ...v, unit: l.unit, unusual: v.value < l.warnMin || v.value > l.warnMax };
++  });
++  const unusual = vitals.filter((v) => v.unusual).map((v) => v.kind);
++  if (unusual.length > 0 && !input.confirm)
++    throw new DomainError(
++      "value_needs_confirmation",
++      "Valeur inhabituelle : vérifiez la mesure puis confirmez.",
++      409,
++      { kinds: unusual },
++    );
++  return vitals;
++}
++
++export async function addRecord(
++  db: Db,
++  ctx: RequestContext,
++  stayId: string,
++  input: RecordInput,
++): Promise<NursingRecord> {
++  return withTransaction(db, async (tx) => {
++    const stay = await stayRef(tx, stayId);
++    if (stay.status !== "admitted" && stay.status !== "discharge_pending")
++      throw new DomainError("stay_not_admitted", "Ce patient n'est pas hospitalisé.", 409);
++    const observedAt = input.observedAt ? new Date(input.observedAt) : new Date();
++    // Cinq minutes de tolérance : l'horloge d'un poste n'est jamais exactement celle du serveur.
++    if (observedAt.getTime() > Date.now() + 5 * 60_000)
++      throw new DomainError("observed_in_future", "L'heure du soin est dans le futur.", 400);
++    if (stay.admittedAt && observedAt < stay.admittedAt)
++      throw new DomainError(
++        "observed_before_stay",
++        "L'heure du soin précède l'entrée au lit.",
++        400,
++      );
++    if (input.corrects) {
++      const old = await tx.query("select 1 from nursing.records where id = $1 and stay_id = $2", [
++        input.corrects,
++        stayId,
++      ]);
++      if (!old.rowCount) throw notFound("Relevé");
++      const twice = await tx.query("select 1 from nursing.records where corrects = $1", [
++        input.corrects,
++      ]);
++      if (twice.rowCount)
++        throw new DomainError("already_corrected", "Ce relevé a déjà été corrigé.", 409);
++    }
++    const vitals = await checkVitals(tx, input);
++    const res = await tx.query<Row>(
++      `insert into nursing.records
++         (stay_id, patient_id, note, observed_at, recorded_by, recorded_by_name, corrects, correction_reason)
++       values ($1, $2, $3, $4, $5, $6, $7, $8) returning *, false as superseded`,
++      [
++        stayId,
++        stay.patientId,
++        input.note ?? null,
++        observedAt,
++        ctx.user.id,
++        ctx.user.name,
++        input.corrects ?? null,
++        input.correctionReason ?? null,
++      ],
++    );
++    const row = res.rows[0] as Row;
++    for (const v of vitals)
++      await tx.query(
++        "insert into nursing.vitals (record_id, kind, value, unit, confirmed_unusual) values ($1, $2, $3, $4, $5)",
++        [row.id, v.kind, v.value, v.unit, v.unusual],
++      );
++    // L'audit dit qui a fait quoi, jamais le contenu médical.
++    await writeAudit(tx, ctx, {
++      action: input.corrects ? "nursing.correct" : "nursing.record",
++      entityType: "stay",
++      entityId: stayId,
++      patientId: stay.patientId,
++      detail: { recordId: row.id, kinds: vitals.map((v) => v.kind) },
++    });
++    return toRecord(row, vitals);
++  });
++}
++
++const toRecord = (r: Row, vitals: NursingVital[]): NursingRecord => ({
++  id: r.id,
++  note: r.note,
++  vitals,
++  observedAt: r.observed_at.toISOString(),
++  recordedAt: r.recorded_at.toISOString(),
++  recordedBy: { id: r.recorded_by, name: r.recorded_by_name },
++  corrects: r.corrects,
++  correctionReason: r.correction_reason,
++  superseded: r.superseded,
++});
++
++export async function listRecords(
++  db: Db,
++  ctx: RequestContext,
++  stayId: string,
++): Promise<NursingRecord[]> {
++  return withTransaction(db, async (tx) => {
++    const stay = await stayRef(tx, stayId);
++    const rows = await tx.query<Row>(
++      `select r.*, exists (select 1 from nursing.records c where c.corrects = r.id) as superseded
++         from nursing.records r where r.stay_id = $1 order by r.observed_at desc, r.recorded_at desc limit 500`,
++      [stayId],
++    );
++    // Une seule requête pour toutes les constantes : la base peut être distante.
++    const vitals = await tx.query<{
++      record_id: string;
++      kind: string;
++      value: string;
++      unit: string;
++      confirmed_unusual: boolean;
++    }>(
++      "select record_id, kind, value, unit, confirmed_unusual from nursing.vitals where record_id = any($1::uuid[]) order by kind",
++      [rows.rows.map((r) => r.id)],
++    );
++    const byRecord = groupBy(vitals.rows, (v) => v.record_id);
++    await writeAudit(tx, ctx, {
++      action: "nursing.read",
++      entityType: "stay",
++      entityId: stayId,
++      patientId: stay.patientId,
++    });
++    return rows.rows.map((r) =>
++      toRecord(
++        r,
++        (byRecord.get(r.id) ?? []).map((v) => ({
++          kind: v.kind,
++          value: Number(v.value),
++          unit: v.unit,
++          unusual: v.confirmed_unusual,
++        })),
++      ),
++    );
++  });
++}
+diff --git a/services/api/test/nursing.test.ts b/services/api/test/nursing.test.ts
+new file mode 100644
+index 0000000..dd2b299
+--- /dev/null
++++ b/services/api/test/nursing.test.ts
+@@ -0,0 +1,116 @@
++import assert from "node:assert/strict";
++import { after, before, test } from "node:test";
++import { createTestApp, type TestApp } from "./support/app.ts";
++import { createTestDatabase, type TestDatabase } from "./support/db.ts";
++import {
++  admitPatient,
++  importCatalogs,
++  makeCaller,
++  newPatient,
++  type Caller,
++} from "./support/scenario.ts";
++
++let db: TestDatabase;
++let t: TestApp;
++let call: Caller;
++let url: string;
++let patientId: string;
++
++before(async () => {
++  db = await createTestDatabase();
++  t = await createTestApp(db.app);
++  call = makeCaller(t);
++  await importCatalogs(call);
++  const patient = await newPatient(call, "Soins");
++  patientId = patient.id;
++  const adm = await admitPatient(call, patient.id);
++  const stay = await call("doctor", "POST", "/api/stays", {
++    patientId: patient.id,
++    encounterId: adm.encounter.id,
++    items: [{ actCode: "HOSP-1J", quantity: 1 }],
++    emergency: { justification: "Entrée immédiate pour le test des soins" },
++  });
++  assert.equal(stay.status, 201, stay.raw);
++  await t.dispatcher.drain();
++  await call("admin", "POST", "/api/beds", { code: "SOIN-1", ward: "Test", label: "Lit 1" });
++  url = `/api/stays/${stay.body.id}/nursing-records`;
++  const early = await call("nurse", "POST", url, { note: "Avant l'entrée au lit" });
++  assert.equal(early.body.error.code, "stay_not_admitted");
++  const bed = await call("nurse", "POST", `/api/stays/${stay.body.id}/admit`, {
++    bedCode: "SOIN-1",
++  });
++  assert.equal(bed.status, 200, bed.raw);
++});
++after(async () => {
++  await t.close();
++  await db.drop();
++});
++
++test("relevé : constantes et transmission, relues par le médecin", async () => {
++  const res = await call("nurse", "POST", url, {
++    note: "Patient calme",
++    vitals: [{ kind: "temperature", value: 37 }],
++  });
++  assert.equal(res.status, 201, res.raw);
++  const list = await call("doctor", "GET", url);
++  assert.equal(list.body.records[0].note, "Patient calme");
++  assert.equal(list.body.records[0].vitals[0].value, 37);
++});
++
++test("constante impossible refusée ; inhabituelle à confirmer", async () => {
++  const send = (value: number, confirm = false) =>
++    call("nurse", "POST", url, { vitals: [{ kind: "temperature", value }], confirm });
++  assert.equal((await send(400)).body.error.code, "vital_impossible");
++  const unusual = await send(44);
++  assert.equal(unusual.status, 409);
++  assert.equal(unusual.body.error.code, "value_needs_confirmation");
++  assert.equal((await send(44, true)).status, 201);
++});
++
++test("correction : l'ancien relevé reste lisible, une seule correction par relevé", async () => {
++  const wrong = await call("nurse", "POST", url, { note: "Erreur de patient" });
++  const fix = {
++    note: "Note corrigée",
++    corrects: wrong.body.id,
++    correctionReason: "Erreur de saisie",
++  };
++  assert.equal(
++    (await call("nurse", "POST", url, { note: "x", corrects: wrong.body.id })).status,
++    400,
++    "motif obligatoire",
++  );
++  assert.equal((await call("nurse", "POST", url, fix)).status, 201);
++  assert.equal((await call("nurse", "POST", url, fix)).body.error.code, "already_corrected");
++  const list = await call("nurse", "GET", url);
++  const old = list.body.records.find((r: { id: string }) => r.id === wrong.body.id);
++  assert.equal(old.superseded, true);
++  assert.equal(old.note, "Erreur de patient");
++});
++
++test("heure du soin : ni future, ni avant l'entrée au lit", async () => {
++  const at = (ms: number) => ({
++    note: "Soin",
++    observedAt: new Date(Date.now() + ms).toISOString(),
++  });
++  assert.equal(
++    (await call("nurse", "POST", url, at(3_600_000))).body.error.code,
++    "observed_in_future",
++  );
++  assert.equal(
++    (await call("nurse", "POST", url, at(-86_400_000))).body.error.code,
++    "observed_before_stay",
++  );
++});
++
++test("droits, audit sans contenu médical, et ajout seul garanti par la base", async () => {
++  for (const role of ["cashier", "reception", "direction", "storekeeper", "lab"] as const)
++    assert.equal((await call(role, "GET", url)).status, 403, role);
++  const audit = await db.owner.query<{ detail: object }>(
++    "select detail from audit.log where action = 'nursing.record' and patient_id = $1",
++    [patientId],
++  );
++  assert.ok((audit.rowCount ?? 0) > 0);
++  assert.ok(!JSON.stringify(audit.rows).includes("Patient calme"));
++  await assert.rejects(db.app.query("update nursing.records set note = 'x'"), /permission denied/);
++  await assert.rejects(db.app.query("delete from nursing.records"), /permission denied/);
++});

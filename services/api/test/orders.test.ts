@@ -273,13 +273,37 @@ test("la règle de la caisse : de la demande du médecin à l'activation du serv
     "l'imagerie n'a pas fini",
   );
   await call("imaging", "POST", `/api/department-tickets/${imgTicket}/start`, undefined, IMAGING);
-  await call(
+  // Sans compte rendu, le ticket d'imagerie ne se termine pas à la main ; il se termine seul avec le compte rendu.
+  const tooSoon = await call(
     "imaging",
     "POST",
     `/api/department-tickets/${imgTicket}/complete`,
     undefined,
     IMAGING,
   );
+  assert.equal(tooSoon.status, 409, tooSoon.raw);
+  assert.equal(tooSoon.body.error.code, "result_missing");
+  const exam = (
+    await db.owner.query<{ id: string }>("select id from imaging.requests where ticket_id = $1", [
+      imgTicket,
+    ])
+  ).rows[0]?.id;
+  const performed = await call(
+    "imaging",
+    "POST",
+    `/api/imaging/requests/${exam}/perform`,
+    {},
+    IMAGING,
+  );
+  assert.equal(performed.status, 200, performed.raw);
+  const reported = await call(
+    "imaging",
+    "POST",
+    `/api/imaging/requests/${exam}/report`,
+    { findings: "Exemple de test.", conclusion: "Exemple de test." },
+    IMAGING,
+  );
+  assert.ok(reported.status < 300, reported.raw);
   assert.equal(
     (await call("doctor", "GET", `/api/service-orders/${order.body.id}`, undefined, DOCTOR)).body
       .status,

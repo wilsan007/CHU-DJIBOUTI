@@ -101,6 +101,15 @@ export async function relatedPatientIds(tx: Tx | Db, id: string): Promise<string
   return res.rows.length > 0 ? res.rows.map((r) => r.id) : [id];
 }
 
+/**
+ * Dossier actif qui remplace celui-ci : le même, ou le dossier conservé après une fusion. Pour continuer un travail déjà
+ * commencé (séjour en cours, rendez-vous à reporter) quand le dossier a été fusionné entre-temps.
+ */
+export async function survivingPatient(tx: Tx | Db, id: string): Promise<PatientSummary> {
+  const [root] = await relatedPatientIds(tx, id);
+  return requireActivePatient(tx, root ?? id);
+}
+
 /** Coordonnées pour un rappel : le numéro et le refus éventuel du patient. */
 export async function getReminderContact(
   tx: Tx | Db,

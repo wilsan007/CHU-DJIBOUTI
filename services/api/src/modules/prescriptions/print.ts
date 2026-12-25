@@ -1,3 +1,4 @@
+import { localDate } from "../../common/time.ts";
 import { esc } from "../../common/html.ts";
 import { qrSvg } from "../../common/qr.ts";
 import type { Prescription } from "./service.ts";
@@ -25,7 +26,7 @@ export function renderPrescription(input: { prescription: Prescription; payload:
         `<li><strong dir="ltr">${esc(l.dci)} ${esc(l.strength)}</strong> — ${l.dose} × ${l.perDay} يوميا لمدة ${l.days} أيام، ${ROUTE[l.route]?.ar ?? l.route} — الكمية : ${l.quantity}</li>`,
     )
     .join("");
-  const date = p.signedAt.slice(0, 10);
+  const date = localDate(new Date(p.signedAt));
   const name = p.patient?.name ?? "—";
   const id = p.patient?.identifier ?? "—";
   return `<!doctype html><html><head><meta charset="utf-8"><title>Ordonnance ${esc(p.number)}</title></head><body>

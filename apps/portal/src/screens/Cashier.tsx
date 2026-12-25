@@ -1,7 +1,18 @@
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useCallback, useId, useState, type ReactNode } from "react";
 import { api } from "../api.ts";
 import { t } from "../i18n.ts";
-import { ErrorBox, fdj, Notice, confirmAction, Btn } from "../ui.tsx";
+import {
+  Btn,
+  Empty,
+  ErrorBox,
+  Notice,
+  PageHead,
+  SearchBox,
+  Skeleton,
+  confirmAction,
+  fdj,
+  useLive,
+} from "../ui.tsx";
 
 interface Invoice {
   id: string;
@@ -14,32 +25,26 @@ interface Invoice {
 }
 
 export function Cashier(): ReactNode {
-  const [session, setSession] = useState<{ id: string } | null | undefined>(undefined);
-  const [invoices, setInvoices] = useState<Invoice[]>([]);
-  const [paid, setPaid] = useState<Invoice[]>([]);
   const [filter, setFilter] = useState("");
   const [error, setError] = useState<unknown>(null);
-  const [notice, setNotice] = useState("");
+  /** Un écart de caisse se recopie : il reste affiché. Un reçu ou un avoir passe en message flottant. */
+  const [notice, setNotice] = useState<{ text: string; keep: boolean }>({ text: "", keep: false });
 
-  const load = useCallback(async () => {
-    try {
+  const live = useLive(
+    useCallback(async () => {
       const [s, i, p] = await Promise.all([
         api<{ session: { id: string } | null }>("/api/billing/cash-sessions/current"),
-        api<{ invoices: Invoice[] }>("/api/billing/invoices?status=pending"),
+        api<{ invoices: Invoice[] }>("/api/billing/invoices?status=pending&limit=200"),
         api<{ invoices: Invoice[] }>("/api/billing/invoices?status=paid&newest=true&limit=20"),
       ]);
-      setSession(s.session);
-      setInvoices(i.invoices);
-      setPaid(p.invoices);
-    } catch (e) {
-      setError(e);
-    }
-  }, []);
-  useEffect(() => {
-    void load();
-    const timer = setInterval(() => void load(), 5000);
-    return () => clearInterval(timer);
-  }, [load]);
+      return { session: s.session, invoices: i.invoices, paid: p.invoices };
+    }, []),
+    5000,
+  );
+  const load = live.reload;
+  const session = live.data?.session;
+  const invoices = live.data?.invoices ?? [];
+  const paid = live.data?.paid ?? [];
 
   const needle = filter.trim().toLowerCase();
   const shown = invoices.filter(
@@ -62,74 +67,92 @@ export function Cashier(): ReactNode {
 
   return (
     <section>
-      <h1>{t("cashier.title")}</h1>
-      <ErrorBox error={error} />
-      <Notice>{notice}</Notice>
-      {session === null && (
-        <div className="notice" data-no-session>
-          <p>{t("cashier.needSession")}</p>
-          <button className="primary" onClick={() => void open()}>
-            {t("cashier.openSession")}
-          </button>
-        </div>
-      )}
-      {session && <p className="muted">{t("cashier.sessionOpen")}</p>}
-      {session && (
-        <CloseSession
-          sessionId={session.id}
-          onClosed={(m) => {
-            setNotice(m);
-            void load();
-          }}
-        />
-      )}
-      <div className="inline" data-cashier-bar>
-        <input
-          type="search"
-          aria-label={t("cashier.filter")}
-          placeholder={t("cashier.filter")}
-          value={filter}
-          onChange={(e) => setFilter(e.target.value)}
-        />
-        <p className="muted">
-          {t("cashier.count", {
-            n: shown.length,
-            total: fdj(shown.reduce((a, i) => a + i.amountDue, 0)),
-          })}
-        </p>
-      </div>
-      {invoices.length === 0 && <p className="muted empty">{t("cashier.empty")}</p>}
-      <div className="grid">
-        {shown.map((inv) => (
-          <InvoiceCard
-            key={inv.id}
-            invoice={inv}
-            canPay={!!session}
-            onChanged={load}
-            onPaid={(r) => {
-              setNotice(t("cashier.paid", { receipt: r }));
-              void load();
-            }}
+      <PageHead title={t("cashier.title")}>
+        {session && <span className="flag ok">{t("cashier.sessionOpen")}</span>}
+      </PageHead>
+      <div className="stack">
+        <ErrorBox error={error ?? live.error} />
+        <Notice keep={notice.keep}>{notice.text}</Notice>
+        {session === null && (
+          <div className="warn session-closed" data-no-session>
+            <p>
+              <strong>{t("cashier.needSession")}</strong>
+            </p>
+            <button className="primary" onClick={() => void open()}>
+              {t("cashier.openSession")}
+            </button>
+          </div>
+        )}
+        <div className="cash-bar" data-cashier-bar>
+          <SearchBox
+            type="search"
+            aria-label={t("cashier.filter")}
+            value={filter}
+            onChange={(e) => setFilter(e.target.value)}
           />
-        ))}
-      </div>
-      <details className="card" data-credit-section>
-        <summary>{t("cashier.credit.title")}</summary>
-        <p className="muted">{t("cashier.credit.hint")}</p>
-        {paid.length === 0 && <p className="muted">{t("common.none")}</p>}
-        <ul className="plain">
-          {paid.map((inv) => (
-            <PaidRow
+          {live.data && (
+            <p className="cash-total">
+              {t("cashier.count", {
+                n: shown.length,
+                total: fdj(shown.reduce((a, i) => a + i.amountDue, 0)),
+              })}
+            </p>
+          )}
+        </div>
+        {!live.data && !live.error && <Skeleton rows={4} />}
+        {live.data && invoices.length === 0 && (
+          <div className="card">
+            <Empty icon="cashier">{t("cashier.empty")}</Empty>
+          </div>
+        )}
+        {invoices.length > 0 && shown.length === 0 && (
+          <div className="card">
+            <Empty icon="search">{t("common.noMatch", { q: filter.trim() })}</Empty>
+          </div>
+        )}
+        <div className="grid">
+          {shown.map((inv) => (
+            <InvoiceCard
               key={inv.id}
               invoice={inv}
-              onCredited={(n) => {
-                setNotice(t("cashier.credit.done", { number: n }));
+              canPay={!!session}
+              onChanged={load}
+              onPaid={(r) => {
+                setNotice({ text: t("cashier.paid", { receipt: r }), keep: false });
                 void load();
               }}
             />
           ))}
-        </ul>
-      </details>
+        </div>
+        <div className="cash-foot">
+          <details className="card" data-credit-section>
+            <summary>{t("cashier.credit.title")}</summary>
+            <p className="muted">{t("cashier.credit.hint")}</p>
+            {paid.length === 0 && <p className="muted">{t("common.none")}</p>}
+            <ul className="plain">
+              {paid.map((inv) => (
+                <PaidRow
+                  key={inv.id}
+                  invoice={inv}
+                  onCredited={(n) => {
+                    setNotice({ text: t("cashier.credit.done", { number: n }), keep: true });
+                    void load();
+                  }}
+                />
+              ))}
+            </ul>
+          </details>
+          {session && (
+            <CloseSession
+              sessionId={session.id}
+              onClosed={(text) => {
+                setNotice({ text, keep: true });
+                void load();
+              }}
+            />
+          )}
+        </div>
+      </div>
     </section>
   );
 }
@@ -144,7 +167,13 @@ function CloseSession({
   const [counted, setCounted] = useState("");
   const [error, setError] = useState<unknown>(null);
   const close = async (): Promise<void> => {
-    if (!confirmAction(t("confirm.closeCash", { counted }))) return;
+    if (
+      !(await confirmAction(
+        t("confirm.closeCash", { counted: Number(counted).toLocaleString("fr-FR") }),
+        t("cashier.close.go"),
+      ))
+    )
+      return;
     setError(null);
     try {
       const r = await api<{ expectedCash: number; countedCash: number; difference: number }>(
@@ -163,7 +192,7 @@ function CloseSession({
     }
   };
   return (
-    <details data-close-session>
+    <details className="card" data-close-session>
       <summary>{t("cashier.close.title")}</summary>
       <div className="inline">
         <input
@@ -196,7 +225,13 @@ function PaidRow({
   const [reason, setReason] = useState("");
   const [error, setError] = useState<unknown>(null);
   const credit = async (): Promise<void> => {
-    if (!confirmAction(t("confirm.credit", { number: invoice.number }))) return;
+    if (
+      !(await confirmAction(
+        t("confirm.credit", { number: invoice.number }),
+        t("cashier.credit.go"),
+      ))
+    )
+      return;
     setError(null);
     try {
       const r = await api<{ creditNote: { number: string } }>(
@@ -210,7 +245,11 @@ function PaidRow({
   };
   return (
     <li data-paid-invoice={invoice.number}>
-      <strong>{invoice.number}</strong> {invoice.patient?.name} · {fdj(invoice.patientAmount)}
+      <p className="item">
+        <span className="code">{invoice.number}</span>
+        <span className="grow">{invoice.patient?.name}</span>
+        <strong>{fdj(invoice.patientAmount)}</strong>
+      </p>
       <div className="inline">
         <input
           aria-label={t("cashier.credit.reason")}
@@ -278,27 +317,58 @@ function InvoiceCard({
     }
   };
 
+  const group = useId();
   return (
-    <article className="card" data-invoice={invoice.number}>
-      <h2>
-        {t("cashier.invoice")} {invoice.number}
-      </h2>
-      {invoice.orderNumber && (
-        <p className="muted">{t("cashier.order", { number: invoice.orderNumber })}</p>
-      )}
-      <p>
-        {t("cashier.patient")} : <strong>{invoice.patient?.name}</strong>{" "}
-        <span className="muted">{invoice.patient?.identifier}</span>
-      </p>
+    <article className="card invoice" data-invoice={invoice.number}>
+      <div className="invoice-head">
+        <div>
+          <h2>{invoice.patient?.name}</h2>
+          <p className="muted">
+            <span className="code">{invoice.patient?.identifier}</span>
+          </p>
+        </div>
+        <p className="muted invoice-ref">
+          {t("cashier.invoice")} <span className="code">{invoice.number}</span>
+          {invoice.orderNumber && (
+            <>
+              <br />
+              {t("cashier.order", { number: invoice.orderNumber })}
+            </>
+          )}
+        </p>
+      </div>
       <p className="amount">
-        {t("cashier.due")} : <strong>{fdj(invoice.amountDue)}</strong>
-        {invoice.discount && (
-          <span className="muted">
-            {" "}
-            ({t("cashier.discount")} {fdj(invoice.discount.amount)})
-          </span>
-        )}
+        <span>{t("cashier.due")}</span>
+        <strong>{fdj(invoice.amountDue)}</strong>
       </p>
+      {invoice.discount && (
+        <p className="muted">
+          {t("cashier.discount")} : {fdj(invoice.discount.amount)}
+        </p>
+      )}
+      <div className="segmented" role="radiogroup" aria-label={t("cashier.method")}>
+        {["cash", "mobile", "card"].map((m) => (
+          <label key={m}>
+            <input
+              type="radio"
+              name={group}
+              value={m}
+              checked={method === m}
+              onChange={() => setMethod(m)}
+            />
+            {t(`cashier.method.${m}`)}
+          </label>
+        ))}
+      </div>
+      <div className="pay">
+        <Btn
+          className="primary"
+          why={!canPay ? t("cashier.needSession") : null}
+          onClick={() => void pay()}
+        >
+          {t("cashier.pay")} {fdj(invoice.amountDue)}
+        </Btn>
+      </div>
       <details className="discount">
         <summary>{t("cashier.discount")}</summary>
         <div className="inline">
@@ -323,25 +393,6 @@ function InvoiceCard({
           </Btn>
         </div>
       </details>
-      <div className="inline">
-        <select
-          aria-label={t("cashier.method")}
-          value={method}
-          onChange={(e) => setMethod(e.target.value)}
-        >
-          <option value="cash">{t("cashier.method.cash")}</option>
-          <option value="mobile">{t("cashier.method.mobile")}</option>
-          <option value="card">{t("cashier.method.card")}</option>
-        </select>
-        <Btn
-          className="primary"
-          why={!canPay ? t("cashier.needSession") : null}
-          title={canPay ? undefined : t("cashier.needSession")}
-          onClick={() => void pay()}
-        >
-          {t("cashier.pay")} {fdj(invoice.amountDue)}
-        </Btn>
-      </div>
       <ErrorBox error={error} />
     </article>
   );

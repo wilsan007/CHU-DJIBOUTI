@@ -92,6 +92,9 @@ try {
   await reception.fill("label:text-is('Date de naissance') input", "1990-05-12");
   await reception.click("button:has-text('Enregistrer')");
   await reception.waitForSelector("h2:has-text('Amina')");
+  // Acte et payeur du test, quels que soient les autres catalogues déjà chargés.
+  await reception.selectOption("select:has(option[value='DIRECT'])", "DIRECT");
+  await reception.selectOption("select:has(option[value='CONS-GEN'])", "CONS-GEN");
   await shot(reception, "1-reception-admission");
   await reception.click("button:has-text('Admettre à la consultation')");
   const notice = await reception.waitForSelector("[role=status]");
