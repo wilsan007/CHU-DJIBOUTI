@@ -1,0 +1,116 @@
+{
+  "code": "DENT-EXAM",
+  "fr": "Examen dentaire",
+  "ar": "فحص الأسنان",
+  "departments": ["DENT"],
+  "acts": [],
+  "sections": [
+    {
+      "fr": "Schéma dentaire",
+      "ar": "مخطط الأسنان",
+      "fields": [
+        {
+          "code": "teeth",
+          "type": "teeth",
+          "fr": "Dents",
+          "ar": "الأسنان",
+          "options": [
+            {
+              "code": "caries",
+              "fr": "Carie",
+              "ar": "تسوس"
+            },
+            {
+              "code": "missing",
+              "fr": "Absente",
+              "ar": "مفقودة"
+            },
+            {
+              "code": "filled",
+              "fr": "Obturée",
+              "ar": "محشوة"
+            },
+            {
+              "code": "crown",
+              "fr": "Couronne",
+              "ar": "تاج"
+            },
+            {
+              "code": "mobile",
+              "fr": "Mobile",
+              "ar": "متحركة"
+            },
+            {
+              "code": "painful",
+              "fr": "Douloureuse",
+              "ar": "مؤلمة"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "fr": "Gencives et hygiène",
+      "ar": "اللثة والنظافة",
+      "fields": [
+        {
+          "code": "gums",
+          "type": "choice",
+          "fr": "Gencives",
+          "ar": "اللثة",
+          "options": [
+            {
+              "code": "healthy",
+              "fr": "Saines",
+              "ar": "سليمة"
+            },
+            {
+              "code": "inflamed",
+              "fr": "Enflammées",
+              "ar": "ملتهبة"
+            },
+            {
+              "code": "bleeding",
+              "fr": "Saignement",
+              "ar": "نزيف"
+            },
+            {
+              "code": "retracted",
+              "fr": "Rétractées",
+              "ar": "منحسرة"
+            }
+          ]
+        },
+        {
+          "code": "hygiene",
+          "type": "choice",
+          "fr": "Hygiène bucco-dentaire",
+          "ar": "نظافة الفم والأسنان",
+          "options": [
+            {
+              "code": "good",
+              "fr": "Bonne",
+              "ar": "جيدة"
+            },
+            {
+              "code": "fair",
+              "fr": "Moyenne",
+              "ar": "متوسطة"
+            },
+            {
+              "code": "poor",
+              "fr": "Mauvaise",
+              "ar": "سيئة"
+            }
+          ]
+        },
+        {
+          "code": "comment",
+          "type": "text",
+          "fr": "Commentaire",
+          "ar": "ملاحظة"
+        }
+      ]
+    }
+  ]
+}

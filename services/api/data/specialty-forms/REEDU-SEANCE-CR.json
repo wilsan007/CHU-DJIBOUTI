@@ -1,0 +1,57 @@
+{
+  "code": "REEDU-SEANCE-CR",
+  "fr": "Compte rendu de séance de rééducation",
+  "ar": "تقرير جلسة إعادة التأهيل",
+  "departments": [],
+  "acts": ["REEDU-SEANCE"],
+  "sections": [
+    {
+      "fr": "Compte rendu",
+      "ar": "التقرير",
+      "fields": [
+        {
+          "code": "techniques",
+          "type": "text",
+          "fr": "Techniques réalisées",
+          "ar": "التقنيات المنجزة"
+        },
+        {
+          "code": "tolerance",
+          "type": "choice",
+          "fr": "Tolérance",
+          "ar": "التحمل",
+          "options": [
+            {
+              "code": "good",
+              "fr": "Bonne",
+              "ar": "جيدة"
+            },
+            {
+              "code": "fair",
+              "fr": "Moyenne",
+              "ar": "متوسطة"
+            },
+            {
+              "code": "poor",
+              "fr": "Mauvaise",
+              "ar": "سيئة"
+            }
+          ]
+        },
+        {
+          "code": "next_session",
+          "type": "date",
+          "fr": "Prochaine séance",
+          "ar": "الجلسة القادمة"
+        },
+        {
+          "code": "conclusion",
+          "type": "text",
+          "fr": "Conclusion",
+          "ar": "الخلاصة",
+          "required": true
+        }
+      ]
+    }
+  ]
+}

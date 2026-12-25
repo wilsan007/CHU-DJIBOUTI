@@ -1,0 +1,56 @@
+{
+  "code": "ORL-AUDIO-CR",
+  "fr": "Compte rendu d'audiométrie",
+  "ar": "تقرير قياس السمع",
+  "departments": [],
+  "acts": ["ORL-AUDIO"],
+  "sections": [
+    {
+      "fr": "Compte rendu",
+      "ar": "التقرير",
+      "fields": [
+        {
+          "code": "hearing",
+          "type": "choice",
+          "fr": "Audition",
+          "ar": "السمع",
+          "options": [
+            {
+              "code": "normal",
+              "fr": "Normale",
+              "ar": "طبيعي"
+            },
+            {
+              "code": "mild_loss",
+              "fr": "Perte légère",
+              "ar": "فقدان خفيف"
+            },
+            {
+              "code": "moderate_loss",
+              "fr": "Perte modérée",
+              "ar": "فقدان متوسط"
+            },
+            {
+              "code": "severe_loss",
+              "fr": "Perte sévère",
+              "ar": "فقدان شديد"
+            },
+            {
+              "code": "deafness",
+              "fr": "Surdité",
+              "ar": "صمم"
+            }
+          ],
+          "sides": true
+        },
+        {
+          "code": "conclusion",
+          "type": "text",
+          "fr": "Conclusion",
+          "ar": "الخلاصة",
+          "required": true
+        }
+      ]
+    }
+  ]
+}

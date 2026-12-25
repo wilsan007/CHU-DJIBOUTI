@@ -1,0 +1,83 @@
+{
+  "code": "PSY-EXAM",
+  "fr": "Examen psychiatrique",
+  "ar": "الفحص النفسي",
+  "departments": ["PSY"],
+  "acts": [],
+  "sections": [
+    {
+      "fr": "Entretien",
+      "ar": "المقابلة",
+      "fields": [
+        {
+          "code": "interview",
+          "type": "text",
+          "fr": "Entretien",
+          "ar": "المقابلة"
+        },
+        {
+          "code": "mood",
+          "type": "choice",
+          "fr": "Humeur",
+          "ar": "المزاج",
+          "options": [
+            {
+              "code": "normal",
+              "fr": "Normale",
+              "ar": "عادية"
+            },
+            {
+              "code": "depressed",
+              "fr": "Dépressive",
+              "ar": "مكتئبة"
+            },
+            {
+              "code": "elated",
+              "fr": "Exaltée",
+              "ar": "مرتفعة"
+            },
+            {
+              "code": "anxious",
+              "fr": "Anxieuse",
+              "ar": "قلقة"
+            },
+            {
+              "code": "irritable",
+              "fr": "Irritable",
+              "ar": "سريعة الانفعال"
+            }
+          ]
+        },
+        {
+          "code": "follow_up",
+          "type": "choice",
+          "fr": "Type de suivi",
+          "ar": "نوع المتابعة",
+          "options": [
+            {
+              "code": "first",
+              "fr": "Première visite",
+              "ar": "زيارة أولى"
+            },
+            {
+              "code": "follow_up",
+              "fr": "Suivi",
+              "ar": "متابعة"
+            },
+            {
+              "code": "crisis",
+              "fr": "Crise",
+              "ar": "أزمة"
+            }
+          ]
+        },
+        {
+          "code": "comment",
+          "type": "text",
+          "fr": "Commentaire",
+          "ar": "ملاحظة"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,139 @@
+{
+  "code": "NEURO-EXAM",
+  "fr": "Examen neurologique",
+  "ar": "الفحص العصبي",
+  "departments": ["NEURO"],
+  "acts": [],
+  "sections": [
+    {
+      "fr": "Conscience",
+      "ar": "الوعي",
+      "fields": [
+        {
+          "code": "glasgow",
+          "type": "number",
+          "fr": "Score de Glasgow",
+          "ar": "مقياس غلاسكو",
+          "min": 3,
+          "max": 15
+        },
+        {
+          "code": "orientation",
+          "type": "choice",
+          "fr": "État de conscience",
+          "ar": "حالة الوعي",
+          "options": [
+            {
+              "code": "oriented",
+              "fr": "Orienté",
+              "ar": "واعٍ بالمكان والزمان"
+            },
+            {
+              "code": "confused",
+              "fr": "Confus",
+              "ar": "مشوش"
+            },
+            {
+              "code": "drowsy",
+              "fr": "Somnolent",
+              "ar": "نعسان"
+            },
+            {
+              "code": "unresponsive",
+              "fr": "Ne répond pas",
+              "ar": "لا يستجيب"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "fr": "Nerfs et motricité",
+      "ar": "الأعصاب والحركة",
+      "fields": [
+        {
+          "code": "cranial_nerves",
+          "type": "choice",
+          "fr": "Nerfs crâniens",
+          "ar": "الأعصاب القحفية",
+          "options": [
+            {
+              "code": "normal",
+              "fr": "Normaux",
+              "ar": "طبيعية"
+            },
+            {
+              "code": "deficit",
+              "fr": "Déficit",
+              "ar": "خلل"
+            }
+          ],
+          "sides": true
+        },
+        {
+          "code": "strength",
+          "type": "number",
+          "fr": "Force musculaire (0 à 5)",
+          "ar": "القوة العضلية (0 إلى 5)",
+          "min": 0,
+          "max": 5,
+          "sides": true
+        },
+        {
+          "code": "reflexes",
+          "type": "choice",
+          "fr": "Réflexes",
+          "ar": "المنعكسات",
+          "options": [
+            {
+              "code": "present",
+              "fr": "Présents",
+              "ar": "موجودة"
+            },
+            {
+              "code": "diminished",
+              "fr": "Diminués",
+              "ar": "منخفضة"
+            },
+            {
+              "code": "absent",
+              "fr": "Absents",
+              "ar": "غائبة"
+            }
+          ],
+          "sides": true
+        },
+        {
+          "code": "sensitivity",
+          "type": "choice",
+          "fr": "Sensibilité",
+          "ar": "الحساسية",
+          "options": [
+            {
+              "code": "normal",
+              "fr": "Normale",
+              "ar": "طبيعية"
+            },
+            {
+              "code": "decreased",
+              "fr": "Diminuée",
+              "ar": "منخفضة"
+            },
+            {
+              "code": "absent",
+              "fr": "Absente",
+              "ar": "غائبة"
+            }
+          ],
+          "sides": true
+        },
+        {
+          "code": "comment",
+          "type": "text",
+          "fr": "Commentaire",
+          "ar": "ملاحظة"
+        }
+      ]
+    }
+  ]
+}

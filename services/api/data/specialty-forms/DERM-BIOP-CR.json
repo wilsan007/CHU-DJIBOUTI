@@ -1,0 +1,34 @@
+{
+  "code": "DERM-BIOP-CR",
+  "fr": "Compte rendu de biopsie cutanée",
+  "ar": "تقرير خزعة الجلد",
+  "departments": [],
+  "acts": ["DERM-BIOP"],
+  "sections": [
+    {
+      "fr": "Compte rendu",
+      "ar": "التقرير",
+      "fields": [
+        {
+          "code": "site",
+          "type": "text",
+          "fr": "Siège de la biopsie",
+          "ar": "موضع الخزعة"
+        },
+        {
+          "code": "pathology",
+          "type": "text",
+          "fr": "Résultat anatomopathologique",
+          "ar": "النتيجة التشريحية المرضية"
+        },
+        {
+          "code": "conclusion",
+          "type": "text",
+          "fr": "Conclusion",
+          "ar": "الخلاصة",
+          "required": true
+        }
+      ]
+    }
+  ]
+}

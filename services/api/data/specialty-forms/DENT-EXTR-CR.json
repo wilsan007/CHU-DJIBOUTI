@@ -1,0 +1,86 @@
+{
+  "code": "DENT-EXTR-CR",
+  "fr": "Compte rendu d'extraction dentaire",
+  "ar": "تقرير قلع الأسنان",
+  "departments": [],
+  "acts": ["DENT-EXTR"],
+  "sections": [
+    {
+      "fr": "Compte rendu",
+      "ar": "التقرير",
+      "fields": [
+        {
+          "code": "teeth",
+          "type": "teeth",
+          "fr": "Dents concernées",
+          "ar": "الأسنان المعنية",
+          "options": [
+            {
+              "code": "extracted",
+              "fr": "Extraite",
+              "ar": "مقلوعة"
+            },
+            {
+              "code": "sectioned",
+              "fr": "Sectionnée",
+              "ar": "مقسمة"
+            },
+            {
+              "code": "complication",
+              "fr": "Complication",
+              "ar": "مضاعفة"
+            }
+          ]
+        },
+        {
+          "code": "anesthesia",
+          "type": "choice",
+          "fr": "Anesthésie",
+          "ar": "التخدير",
+          "options": [
+            {
+              "code": "local",
+              "fr": "Locale",
+              "ar": "موضعية"
+            },
+            {
+              "code": "general",
+              "fr": "Générale",
+              "ar": "عامة"
+            },
+            {
+              "code": "none",
+              "fr": "Aucune",
+              "ar": "بدون"
+            }
+          ]
+        },
+        {
+          "code": "hemostasis",
+          "type": "choice",
+          "fr": "Hémostase",
+          "ar": "إيقاف النزيف",
+          "options": [
+            {
+              "code": "good",
+              "fr": "Bonne",
+              "ar": "جيدة"
+            },
+            {
+              "code": "difficult",
+              "fr": "Difficile",
+              "ar": "صعبة"
+            }
+          ]
+        },
+        {
+          "code": "conclusion",
+          "type": "text",
+          "fr": "Conclusion",
+          "ar": "الخلاصة",
+          "required": true
+        }
+      ]
+    }
+  ]
+}

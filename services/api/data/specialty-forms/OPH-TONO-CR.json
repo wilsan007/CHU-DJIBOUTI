@@ -1,0 +1,54 @@
+{
+  "code": "OPH-TONO-CR",
+  "fr": "Compte rendu de tonométrie",
+  "ar": "تقرير قياس ضغط العين",
+  "departments": [],
+  "acts": ["OPH-TONO"],
+  "sections": [
+    {
+      "fr": "Compte rendu",
+      "ar": "التقرير",
+      "fields": [
+        {
+          "code": "pressure",
+          "type": "number",
+          "fr": "Pression intraoculaire",
+          "ar": "ضغط العين",
+          "unit": "mmHg",
+          "min": 0,
+          "sides": true
+        },
+        {
+          "code": "method",
+          "type": "choice",
+          "fr": "Méthode",
+          "ar": "الطريقة",
+          "options": [
+            {
+              "code": "aplanation",
+              "fr": "Applanation",
+              "ar": "تسطيح"
+            },
+            {
+              "code": "air",
+              "fr": "Air pulsé",
+              "ar": "هواء نابض"
+            },
+            {
+              "code": "other",
+              "fr": "Autre",
+              "ar": "أخرى"
+            }
+          ]
+        },
+        {
+          "code": "conclusion",
+          "type": "text",
+          "fr": "Conclusion",
+          "ar": "الخلاصة",
+          "required": true
+        }
+      ]
+    }
+  ]
+}

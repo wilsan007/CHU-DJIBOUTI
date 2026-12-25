@@ -1,0 +1,36 @@
+{
+  "code": "CARDIO-HOLTER-CR",
+  "fr": "Compte rendu de Holter",
+  "ar": "تقرير مراقبة هولتر",
+  "departments": [],
+  "acts": ["CARDIO-HOLTER"],
+  "sections": [
+    {
+      "fr": "Compte rendu",
+      "ar": "التقرير",
+      "fields": [
+        {
+          "code": "duration",
+          "type": "number",
+          "fr": "Durée de l'enregistrement",
+          "ar": "مدة التسجيل",
+          "unit": "h",
+          "min": 0
+        },
+        {
+          "code": "rhythm_disorders",
+          "type": "text",
+          "fr": "Troubles du rythme",
+          "ar": "اضطرابات النظم"
+        },
+        {
+          "code": "conclusion",
+          "type": "text",
+          "fr": "Conclusion",
+          "ar": "الخلاصة",
+          "required": true
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,63 @@
+{
+  "code": "DERM-CRYO-CR",
+  "fr": "Compte rendu de cryothérapie",
+  "ar": "تقرير العلاج بالتبريد",
+  "departments": [],
+  "acts": ["DERM-CRYO"],
+  "sections": [
+    {
+      "fr": "Compte rendu",
+      "ar": "التقرير",
+      "fields": [
+        {
+          "code": "lesion",
+          "type": "text",
+          "fr": "Lésion traitée",
+          "ar": "الآفة المعالجة"
+        },
+        {
+          "code": "sessions",
+          "type": "number",
+          "fr": "Nombre de séances",
+          "ar": "عدد الجلسات",
+          "min": 0
+        },
+        {
+          "code": "result",
+          "type": "choice",
+          "fr": "Résultat",
+          "ar": "النتيجة",
+          "options": [
+            {
+              "code": "resolved",
+              "fr": "Guérison",
+              "ar": "شفاء"
+            },
+            {
+              "code": "partial",
+              "fr": "Amélioration partielle",
+              "ar": "تحسن جزئي"
+            },
+            {
+              "code": "recurrence",
+              "fr": "Récidive",
+              "ar": "انتكاس"
+            },
+            {
+              "code": "complication",
+              "fr": "Complication",
+              "ar": "مضاعفة"
+            }
+          ]
+        },
+        {
+          "code": "conclusion",
+          "type": "text",
+          "fr": "Conclusion",
+          "ar": "الخلاصة",
+          "required": true
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,93 @@
+{
+  "code": "URO-EXAM",
+  "fr": "Examen urologique",
+  "ar": "فحص المسالك البولية",
+  "departments": ["URO"],
+  "acts": [],
+  "sections": [
+    {
+      "fr": "Signes urinaires",
+      "ar": "العلامات البولية",
+      "fields": [
+        {
+          "code": "signs",
+          "type": "multi",
+          "fr": "Signes urinaires",
+          "ar": "العلامات البولية",
+          "options": [
+            {
+              "code": "dysuria",
+              "fr": "Dysurie",
+              "ar": "عسر التبول"
+            },
+            {
+              "code": "frequency",
+              "fr": "Pollakiurie",
+              "ar": "كثرة التبول"
+            },
+            {
+              "code": "urgency",
+              "fr": "Urgence",
+              "ar": "إلحاح"
+            },
+            {
+              "code": "hematuria",
+              "fr": "Hématurie",
+              "ar": "بيلة دموية"
+            },
+            {
+              "code": "retention",
+              "fr": "Rétention",
+              "ar": "احتباس"
+            },
+            {
+              "code": "pain",
+              "fr": "Douleur",
+              "ar": "ألم"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "fr": "Examen",
+      "ar": "الفحص",
+      "fields": [
+        {
+          "code": "exam",
+          "type": "choice",
+          "fr": "Examen urologique",
+          "ar": "الفحص البولي",
+          "options": [
+            {
+              "code": "normal",
+              "fr": "Normal",
+              "ar": "طبيعي"
+            },
+            {
+              "code": "prostate",
+              "fr": "Toucher prostatique anormal",
+              "ar": "فحص البروستاتا غير طبيعي"
+            },
+            {
+              "code": "mass",
+              "fr": "Masse",
+              "ar": "كتلة"
+            },
+            {
+              "code": "tender",
+              "fr": "Douloureux",
+              "ar": "مؤلم"
+            }
+          ]
+        },
+        {
+          "code": "comment",
+          "type": "text",
+          "fr": "Commentaire",
+          "ar": "ملاحظة"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,61 @@
+{
+  "code": "NUTR-EXAM",
+  "fr": "Bilan nutritionnel",
+  "ar": "تقييم التغذية",
+  "departments": ["NUTR"],
+  "acts": [],
+  "sections": [
+    {
+      "fr": "Alimentation",
+      "ar": "التغذية",
+      "fields": [
+        {
+          "code": "diet",
+          "type": "text",
+          "fr": "Alimentation habituelle",
+          "ar": "التغذية المعتادة"
+        },
+        {
+          "code": "appetite",
+          "type": "choice",
+          "fr": "Appétit",
+          "ar": "الشهية",
+          "options": [
+            {
+              "code": "normal",
+              "fr": "Normal",
+              "ar": "عادية"
+            },
+            {
+              "code": "reduced",
+              "fr": "Diminué",
+              "ar": "منخفضة"
+            },
+            {
+              "code": "increased",
+              "fr": "Augmenté",
+              "ar": "مرتفعة"
+            },
+            {
+              "code": "absent",
+              "fr": "Absent",
+              "ar": "منعدمة"
+            }
+          ]
+        },
+        {
+          "code": "weight_loss",
+          "type": "bool",
+          "fr": "Perte de poids",
+          "ar": "فقدان الوزن"
+        },
+        {
+          "code": "comment",
+          "type": "text",
+          "fr": "Commentaire",
+          "ar": "ملاحظة"
+        }
+      ]
+    }
+  ]
+}

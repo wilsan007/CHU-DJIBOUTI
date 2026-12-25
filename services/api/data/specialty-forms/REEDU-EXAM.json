@@ -1,0 +1,56 @@
+{
+  "code": "REEDU-EXAM",
+  "fr": "Bilan de rééducation",
+  "ar": "تقييم إعادة التأهيل",
+  "departments": ["REEDU"],
+  "acts": [],
+  "sections": [
+    {
+      "fr": "Bilan",
+      "ar": "التقييم",
+      "fields": [
+        {
+          "code": "assessment",
+          "type": "text",
+          "fr": "Bilan fonctionnel",
+          "ar": "التقييم الوظيفي"
+        },
+        {
+          "code": "goals",
+          "type": "text",
+          "fr": "Objectifs",
+          "ar": "الأهداف"
+        },
+        {
+          "code": "autonomy",
+          "type": "choice",
+          "fr": "Autonomie",
+          "ar": "الاستقلالية",
+          "options": [
+            {
+              "code": "independent",
+              "fr": "Autonome",
+              "ar": "مستقل"
+            },
+            {
+              "code": "assistance",
+              "fr": "Avec aide",
+              "ar": "بمساعدة"
+            },
+            {
+              "code": "dependent",
+              "fr": "Dépendant",
+              "ar": "معتمد"
+            }
+          ]
+        },
+        {
+          "code": "comment",
+          "type": "text",
+          "fr": "Commentaire",
+          "ar": "ملاحظة"
+        }
+      ]
+    }
+  ]
+}

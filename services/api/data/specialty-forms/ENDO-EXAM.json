@@ -1,0 +1,122 @@
+{
+  "code": "ENDO-EXAM",
+  "fr": "Examen endocrinologique",
+  "ar": "فحص الغدد والسكري",
+  "departments": ["ENDO"],
+  "acts": [],
+  "sections": [
+    {
+      "fr": "Diabète et thyroïde",
+      "ar": "السكري والغدة الدرقية",
+      "fields": [
+        {
+          "code": "diabetes",
+          "type": "choice",
+          "fr": "Diabète",
+          "ar": "داء السكري",
+          "options": [
+            {
+              "code": "none",
+              "fr": "Aucun",
+              "ar": "لا يوجد"
+            },
+            {
+              "code": "type1",
+              "fr": "Type 1",
+              "ar": "النمط 1"
+            },
+            {
+              "code": "type2",
+              "fr": "Type 2",
+              "ar": "النمط 2"
+            },
+            {
+              "code": "gestational",
+              "fr": "Gestationnel",
+              "ar": "حملي"
+            }
+          ]
+        },
+        {
+          "code": "thyroid",
+          "type": "choice",
+          "fr": "Thyroïde",
+          "ar": "الغدة الدرقية",
+          "options": [
+            {
+              "code": "normal",
+              "fr": "Normale",
+              "ar": "طبيعية"
+            },
+            {
+              "code": "goiter",
+              "fr": "Goitre",
+              "ar": "تضخم الغدة"
+            },
+            {
+              "code": "nodule",
+              "fr": "Nodule",
+              "ar": "عقدة"
+            },
+            {
+              "code": "hypo",
+              "fr": "Hypothyroïdie",
+              "ar": "قصور الغدة"
+            },
+            {
+              "code": "hyper",
+              "fr": "Hyperthyroïdie",
+              "ar": "فرط الغدة"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "fr": "Pieds et examen",
+      "ar": "القدمان والفحص",
+      "fields": [
+        {
+          "code": "feet",
+          "type": "choice",
+          "fr": "Examen des pieds",
+          "ar": "فحص القدمين",
+          "options": [
+            {
+              "code": "normal",
+              "fr": "Normaux",
+              "ar": "طبيعيان"
+            },
+            {
+              "code": "wound",
+              "fr": "Plaie",
+              "ar": "جرح"
+            },
+            {
+              "code": "ulcer",
+              "fr": "Ulcère",
+              "ar": "قرحة"
+            },
+            {
+              "code": "infection",
+              "fr": "Infection",
+              "ar": "التهاب"
+            },
+            {
+              "code": "amputation",
+              "fr": "Amputation",
+              "ar": "بتر"
+            }
+          ],
+          "sides": true
+        },
+        {
+          "code": "comment",
+          "type": "text",
+          "fr": "Commentaire",
+          "ar": "ملاحظة"
+        }
+      ]
+    }
+  ]
+}

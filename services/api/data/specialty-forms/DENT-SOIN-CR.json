@@ -1,0 +1,68 @@
+{
+  "code": "DENT-SOIN-CR",
+  "fr": "Compte rendu de soin dentaire",
+  "ar": "تقرير علاج الأسنان",
+  "departments": [],
+  "acts": ["DENT-SOIN"],
+  "sections": [
+    {
+      "fr": "Compte rendu",
+      "ar": "التقرير",
+      "fields": [
+        {
+          "code": "teeth",
+          "type": "teeth",
+          "fr": "Dents traitées",
+          "ar": "الأسنان المعالجة",
+          "options": [
+            {
+              "code": "restored",
+              "fr": "Restaurée",
+              "ar": "مرممة"
+            },
+            {
+              "code": "treated",
+              "fr": "Traitée",
+              "ar": "معالجة"
+            },
+            {
+              "code": "temporary",
+              "fr": "Provisoire",
+              "ar": "مؤقتة"
+            }
+          ]
+        },
+        {
+          "code": "act",
+          "type": "choice",
+          "fr": "Acte réalisé",
+          "ar": "الإجراء المنجز",
+          "options": [
+            {
+              "code": "filling",
+              "fr": "Obturation",
+              "ar": "حشو"
+            },
+            {
+              "code": "endodontics",
+              "fr": "Traitement endodontique",
+              "ar": "علاج لبّي"
+            },
+            {
+              "code": "other",
+              "fr": "Autre",
+              "ar": "أخرى"
+            }
+          ]
+        },
+        {
+          "code": "conclusion",
+          "type": "text",
+          "fr": "Conclusion",
+          "ar": "الخلاصة",
+          "required": true
+        }
+      ]
+    }
+  ]
+}

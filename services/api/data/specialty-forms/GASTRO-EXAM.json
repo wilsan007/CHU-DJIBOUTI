@@ -1,0 +1,139 @@
+{
+  "code": "GASTRO-EXAM",
+  "fr": "Examen digestif",
+  "ar": "فحص الجهاز الهضمي",
+  "departments": ["GASTRO"],
+  "acts": [],
+  "sections": [
+    {
+      "fr": "Symptômes",
+      "ar": "الأعراض",
+      "fields": [
+        {
+          "code": "signs",
+          "type": "multi",
+          "fr": "Signes digestifs",
+          "ar": "العلامات الهضمية",
+          "options": [
+            {
+              "code": "pain",
+              "fr": "Douleur abdominale",
+              "ar": "ألم بطني"
+            },
+            {
+              "code": "nausea",
+              "fr": "Nausées",
+              "ar": "غثيان"
+            },
+            {
+              "code": "vomiting",
+              "fr": "Vomissements",
+              "ar": "قيء"
+            },
+            {
+              "code": "diarrhea",
+              "fr": "Diarrhée",
+              "ar": "إسهال"
+            },
+            {
+              "code": "constipation",
+              "fr": "Constipation",
+              "ar": "إمساك"
+            },
+            {
+              "code": "jaundice",
+              "fr": "Ictère",
+              "ar": "يرقان"
+            },
+            {
+              "code": "bleeding",
+              "fr": "Hémorragie digestive",
+              "ar": "نزيف هضمي"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "fr": "Examen",
+      "ar": "الفحص",
+      "fields": [
+        {
+          "code": "palpation",
+          "type": "choice",
+          "fr": "Palpation de l'abdomen",
+          "ar": "جس البطن",
+          "options": [
+            {
+              "code": "normal",
+              "fr": "Souple, indolore",
+              "ar": "طرية غير مؤلمة"
+            },
+            {
+              "code": "tender",
+              "fr": "Douloureuse",
+              "ar": "مؤلمة"
+            },
+            {
+              "code": "guarding",
+              "fr": "Contracture",
+              "ar": "تصلب"
+            },
+            {
+              "code": "mass",
+              "fr": "Masse palpable",
+              "ar": "كتلة محسوسة"
+            }
+          ]
+        },
+        {
+          "code": "liver",
+          "type": "choice",
+          "fr": "Foie",
+          "ar": "الكبد",
+          "options": [
+            {
+              "code": "not_felt",
+              "fr": "Non perçu",
+              "ar": "غير محسوس"
+            },
+            {
+              "code": "enlarged",
+              "fr": "Augmenté de volume",
+              "ar": "متضخم"
+            },
+            {
+              "code": "tender",
+              "fr": "Douloureux",
+              "ar": "مؤلم"
+            }
+          ]
+        },
+        {
+          "code": "spleen",
+          "type": "choice",
+          "fr": "Rate",
+          "ar": "الطحال",
+          "options": [
+            {
+              "code": "not_felt",
+              "fr": "Non perçue",
+              "ar": "غير محسوسة"
+            },
+            {
+              "code": "enlarged",
+              "fr": "Augmentée de volume",
+              "ar": "متضخمة"
+            }
+          ]
+        },
+        {
+          "code": "comment",
+          "type": "text",
+          "fr": "Commentaire",
+          "ar": "ملاحظة"
+        }
+      ]
+    }
+  ]
+}

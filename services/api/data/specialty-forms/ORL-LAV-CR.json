@@ -1,0 +1,73 @@
+{
+  "code": "ORL-LAV-CR",
+  "fr": "Compte rendu de lavage d'oreille",
+  "ar": "تقرير غسل الأذن",
+  "departments": [],
+  "acts": ["ORL-LAV"],
+  "sections": [
+    {
+      "fr": "Compte rendu",
+      "ar": "التقرير",
+      "fields": [
+        {
+          "code": "side",
+          "type": "choice",
+          "fr": "Côté",
+          "ar": "الجهة",
+          "options": [
+            {
+              "code": "right",
+              "fr": "Droite",
+              "ar": "يمين"
+            },
+            {
+              "code": "left",
+              "fr": "Gauche",
+              "ar": "يسار"
+            },
+            {
+              "code": "both",
+              "fr": "Les deux",
+              "ar": "كلاهما"
+            }
+          ]
+        },
+        {
+          "code": "result",
+          "type": "choice",
+          "fr": "Résultat",
+          "ar": "النتيجة",
+          "options": [
+            {
+              "code": "clear",
+              "fr": "Dégagé",
+              "ar": "سالك"
+            },
+            {
+              "code": "obstruction",
+              "fr": "Obstruction persistante",
+              "ar": "انسداد مستمر"
+            },
+            {
+              "code": "pain",
+              "fr": "Douleur",
+              "ar": "ألم"
+            },
+            {
+              "code": "bleeding",
+              "fr": "Saignement",
+              "ar": "نزيف"
+            }
+          ]
+        },
+        {
+          "code": "conclusion",
+          "type": "text",
+          "fr": "Conclusion",
+          "ar": "الخلاصة",
+          "required": true
+        }
+      ]
+    }
+  ]
+}

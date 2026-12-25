@@ -1,0 +1,78 @@
+{
+  "code": "PSY-SUIVI-CR",
+  "fr": "Compte rendu de suivi psychiatrique",
+  "ar": "تقرير متابعة نفسية",
+  "departments": [],
+  "acts": ["PSY-SUIVI"],
+  "sections": [
+    {
+      "fr": "Compte rendu",
+      "ar": "التقرير",
+      "fields": [
+        {
+          "code": "mood",
+          "type": "choice",
+          "fr": "Humeur",
+          "ar": "المزاج",
+          "options": [
+            {
+              "code": "normal",
+              "fr": "Normale",
+              "ar": "عادية"
+            },
+            {
+              "code": "depressed",
+              "fr": "Dépressive",
+              "ar": "مكتئبة"
+            },
+            {
+              "code": "elated",
+              "fr": "Exaltée",
+              "ar": "مرتفعة"
+            },
+            {
+              "code": "anxious",
+              "fr": "Anxieuse",
+              "ar": "قلقة"
+            },
+            {
+              "code": "irritable",
+              "fr": "Irritable",
+              "ar": "سريعة الانفعال"
+            }
+          ]
+        },
+        {
+          "code": "evolution",
+          "type": "choice",
+          "fr": "Évolution",
+          "ar": "التطور",
+          "options": [
+            {
+              "code": "improved",
+              "fr": "Amélioration",
+              "ar": "تحسن"
+            },
+            {
+              "code": "stable",
+              "fr": "Stable",
+              "ar": "مستقر"
+            },
+            {
+              "code": "worse",
+              "fr": "Aggravation",
+              "ar": "تدهور"
+            }
+          ]
+        },
+        {
+          "code": "conclusion",
+          "type": "text",
+          "fr": "Conclusion",
+          "ar": "الخلاصة",
+          "required": true
+        }
+      ]
+    }
+  ]
+}

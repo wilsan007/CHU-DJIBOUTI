@@ -1,0 +1,130 @@
+{
+  "code": "CARDIO-EXAM",
+  "fr": "Examen cardiologique",
+  "ar": "فحص القلب",
+  "departments": ["CARDIO"],
+  "acts": [],
+  "sections": [
+    {
+      "fr": "Symptômes",
+      "ar": "الأعراض",
+      "fields": [
+        {
+          "code": "chest_pain",
+          "type": "choice",
+          "fr": "Douleur thoracique",
+          "ar": "ألم الصدر",
+          "options": [
+            {
+              "code": "none",
+              "fr": "Aucune",
+              "ar": "لا يوجد"
+            },
+            {
+              "code": "atypical",
+              "fr": "Atypique",
+              "ar": "غير نمطية"
+            },
+            {
+              "code": "typical",
+              "fr": "Typique",
+              "ar": "نمطية"
+            }
+          ]
+        },
+        {
+          "code": "dyspnea",
+          "type": "choice",
+          "fr": "Essoufflement",
+          "ar": "ضيق التنفس",
+          "options": [
+            {
+              "code": "none",
+              "fr": "Aucun",
+              "ar": "لا يوجد"
+            },
+            {
+              "code": "exertion",
+              "fr": "À l'effort",
+              "ar": "عند الجهد"
+            },
+            {
+              "code": "rest",
+              "fr": "Au repos",
+              "ar": "في الراحة"
+            },
+            {
+              "code": "nocturnal",
+              "fr": "Nocturne",
+              "ar": "ليلي"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "fr": "Examen",
+      "ar": "الفحص",
+      "fields": [
+        {
+          "code": "auscultation",
+          "type": "choice",
+          "fr": "Auscultation cardiaque",
+          "ar": "الإصغاء القلبي",
+          "options": [
+            {
+              "code": "normal",
+              "fr": "Normale",
+              "ar": "طبيعي"
+            },
+            {
+              "code": "murmur",
+              "fr": "Souffle",
+              "ar": "لغط"
+            },
+            {
+              "code": "irregular",
+              "fr": "Rythme irrégulier",
+              "ar": "نظم غير منتظم"
+            },
+            {
+              "code": "other",
+              "fr": "Autre",
+              "ar": "أخرى"
+            }
+          ]
+        },
+        {
+          "code": "edema",
+          "type": "choice",
+          "fr": "Œdèmes",
+          "ar": "الوذمة",
+          "options": [
+            {
+              "code": "none",
+              "fr": "Absents",
+              "ar": "غائبة"
+            },
+            {
+              "code": "moderate",
+              "fr": "Modérés",
+              "ar": "متوسطة"
+            },
+            {
+              "code": "marked",
+              "fr": "Importants",
+              "ar": "شديدة"
+            }
+          ],
+          "sides": true
+        },
+        {
+          "code": "comment",
+          "type": "text",
+          "fr": "Commentaire",
+          "ar": "ملاحظة"
+        }
+      ]
+    }
+  ]
+}
