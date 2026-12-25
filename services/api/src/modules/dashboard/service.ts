@@ -1,8 +1,9 @@
 import type { RequestContext } from "../../audit/audit.ts";
 import { writeAudit } from "../../audit/audit.ts";
 import { LOCAL_OFFSET_HOURS } from "../../common/money.ts";
-import { localDate } from "../../common/time.ts";
+import { localDate, localDays } from "../../common/time.ts";
 import type { Db } from "../../db.ts";
+import { DomainError } from "../../errors.ts";
 import { headcount } from "../staff/service.ts";
 import { alerts } from "../stock/service.ts";
 
@@ -221,4 +222,82 @@ export async function dashboardTrends(db: Db, ctx: RequestContext, date?: string
     averageWaitMinutes: minutes(r.avg_wait),
   }));
   return { from: rows[0]?.date ?? to, to, days: rows };
+}
+
+export interface DepartmentStat {
+  code: string;
+  nameFr: string;
+  nameAr: string;
+  /** Consultations ouvertes dans la période, quel que soit leur état. */
+  consultations: number;
+  /** Tickets de prestation terminés dans la période (y compris urgences non payées). */
+  actsCompleted: number;
+  /** Délai moyen, en minutes, entre le paiement et la fin de l'acte ; nul si aucun acte payé. */
+  avgPaymentToDoneMinutes: number | null;
+}
+
+/**
+ * P9-08 : chiffres agrégés par service et par période. Aucun nom de patient, aucun dossier : uniquement des compteurs et
+ * une moyenne. Un ticket d'urgence vitale non payé compte dans les actes terminés mais pas dans le délai (aucun paiement).
+ */
+export async function departmentStats(
+  db: Db,
+  ctx: RequestContext,
+  query: { from?: string | undefined; to?: string | undefined } = {},
+) {
+  const to = query.to ?? localDate(new Date());
+  const from = query.from ?? localDate(new Date(Date.now() - 29 * 86_400_000));
+  const span = (Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000 + 1;
+  if (span < 1)
+    throw new DomainError("invalid_period", "La date de début doit précéder la date de fin.", 400);
+  if (span > 366)
+    throw new DomainError("invalid_period", "La période ne peut pas dépasser 366 jours.", 400);
+
+  const [res] = await Promise.all([
+    db.query<{
+      code: string;
+      name_fr: string;
+      name_ar: string;
+      consultations: number;
+      acts_completed: number;
+      avg_minutes: number | null;
+    }>(
+      `select d.code, d.name_fr, d.name_ar,
+         (select count(*)
+            from clinical.consultations c join billing.encounters e on e.id = c.encounter_id
+           where e.department_code = d.code and ${localDays("c.opened_at", "$1", "$2")})::int as consultations,
+         coalesce(t.acts_completed, 0)::int as acts_completed,
+         t.avg_minutes
+       from catalog.departments d
+       left join lateral (
+         select count(*) as acts_completed,
+                round(avg(extract(epoch from (tk.completed_at - pay.paid_at)) / 60.0)::numeric, 1)::float8 as avg_minutes
+           from orders.department_tickets tk
+           left join lateral (
+             select min(p.paid_at) as paid_at
+               from billing.invoices i join billing.payments p on p.invoice_id = i.id
+              where i.order_id = tk.order_id and i.kind = 'invoice'
+           ) pay on true
+          where tk.department_code = d.code and tk.status = 'completed'
+            and ${localDays("tk.completed_at", "$1", "$2")}
+       ) t on true
+       where d.active
+       order by d.code`,
+      [from, to],
+    ),
+    writeAudit(db, ctx, {
+      action: "dashboard.departments",
+      entityType: "dashboard",
+      detail: { from, to },
+    }),
+  ]);
+  const departments: DepartmentStat[] = res.rows.map((r) => ({
+    code: r.code,
+    nameFr: r.name_fr,
+    nameAr: r.name_ar,
+    consultations: r.consultations,
+    actsCompleted: r.acts_completed,
+    avgPaymentToDoneMinutes: minutes(r.avg_minutes),
+  }));
+  return { from, to, departments };
 }
