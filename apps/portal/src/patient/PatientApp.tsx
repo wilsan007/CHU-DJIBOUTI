@@ -24,6 +24,13 @@ interface Appt {
   status: string;
   practitionerName: string | null;
 }
+interface Practitioner {
+  id: string;
+  name: string;
+  departmentCode: string;
+  departmentNameFr: string;
+  departmentNameAr: string;
+}
 interface Result {
   requestNumber: string;
   labelFr: string;
@@ -258,17 +265,21 @@ const when = (iso: string): string =>
 
 function Appointments({ onExpired }: { onExpired: () => void }): ReactNode {
   const list = useLoad<{ appointments: Appt[] }>("/api/portal/me/appointments", onExpired);
-  const [practitioners, setPractitioners] = useState<{ id: string; name: string }[]>([]);
+  const [practitioners, setPractitioners] = useState<Practitioner[]>([]);
+  const [dep, setDep] = useState("");
   const [pid, setPid] = useState("");
   const [date, setDate] = useState("");
   const [slots, setSlots] = useState<{ startsAt: string }[]>([]);
   const [error, setError] = useState<unknown>(null);
   const [notice, setNotice] = useState("");
   useEffect(() => {
-    papi<{ practitioners: { id: string; name: string }[] }>("/api/portal/practitioners")
+    papi<{ practitioners: Practitioner[] }>("/api/portal/practitioners")
       .then((r) => setPractitioners(r.practitioners))
       .catch(() => setPractitioners([]));
   }, []);
+  // P9-05 : choisir le service avant le médecin ; seuls les services ouverts en ligne sont proposés.
+  const departments = [...new Map(practitioners.map((p) => [p.departmentCode, p])).values()];
+  const doctors = practitioners.filter((p) => p.departmentCode === dep);
   useEffect(() => {
     setSlots([]);
     if (pid && date)
@@ -338,10 +349,29 @@ function Appointments({ onExpired }: { onExpired: () => void }): ReactNode {
         <ErrorBox error={error} />
         <Notice>{notice}</Notice>
         <label>
+          {t("patient.appointments.service")}
+          <select
+            value={dep}
+            onChange={(e) => {
+              setDep(e.target.value);
+              setPid("");
+              setDate("");
+              setSlots([]);
+            }}
+          >
+            <option value="">{t("patient.appointments.chooseService")}</option>
+            {departments.map((d) => (
+              <option key={d.departmentCode} value={d.departmentCode}>
+                {label(d.departmentNameFr, d.departmentNameAr)}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
           {t("patient.appointments.doctor")}
           <select value={pid} onChange={(e) => setPid(e.target.value)}>
             <option value="">{t("patient.appointments.choose")}</option>
-            {practitioners.map((p) => (
+            {doctors.map((p) => (
               <option key={p.id} value={p.id}>
                 {p.name}
               </option>
