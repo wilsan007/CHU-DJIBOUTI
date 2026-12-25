@@ -305,6 +305,69 @@ for (const [givenName, familyName, sex, birthDate] of people)
     body: { givenName, familyName, sex, birthDate, confirmNotDuplicate: true },
     allow: [409],
   }).catch(() => {});
+
+// Une grossesse suivie jusqu'à la naissance, et le carnet du bébé. Personnes et mesures FICTIVES, sans valeur médicale.
+const day = (offset) =>
+  new Date(Date.now() + 3 * 3_600_000 + offset * 86_400_000).toISOString().slice(0, 10);
+const nurse = async (path, body) => (await call("dev-nurse", path, { method: "POST", body })).data;
+const found = (await call("dev-nurse", "/api/patients?q=Amina%20Hassan")).data;
+const mother = found.results.find((p) => p.givenName === "Amina" && p.familyName === "Hassan");
+const known = mother
+  ? (await call("dev-nurse", `/api/patients/${mother.id}/pregnancies`)).data.pregnancies
+  : [];
+if (mother && known.length === 0) {
+  const pregnancy = await nurse(`/api/patients/${mother.id}/pregnancies`, {
+    gravidity: 1,
+    parity: 0,
+    lastPeriodOn: day(-340),
+  });
+  const path = `/api/pregnancies/${pregnancy.id}`;
+  await nurse(`${path}/visits`, { visitedOn: day(-200), weeks: 20, weightG: 61_000 });
+  await nurse(`${path}/visits`, { visitedOn: day(-90), weeks: 35, weightG: 67_500 });
+  const birth = await nurse(`${path}/delivery`, {
+    deliveredAt: `${day(-60)}T08:30:00+03:00`,
+    mode: "vaginal",
+    motherOutcome: "well",
+    practitioner: "Sage-femme (exemple)",
+    newborns: [
+      { vitalStatus: "alive", sex: "female", weightG: 3150, lengthCm: 49, headCm: 34, apgar1: 9 },
+    ],
+  });
+  const child = `/api/patients/${birth.newborns[0].patientId}`;
+  await call("dev-reception", `${child}/newborn-name`, {
+    method: "POST",
+    body: { givenName: "Hibo", familyName: "Hassan" },
+  });
+  for (const [on, weightG, heightCm, headCm] of [
+    [day(-45), 3600, 51.5, 35.4],
+    [day(-30), 4200, 53.5, 36.5],
+    [day(-2), 5100, 57, 38.2],
+  ])
+    await nurse(`${child}/child-health/visits`, {
+      visitedOn: on,
+      reason: "routine",
+      weightG,
+      heightCm,
+      headCm,
+      feeding: "breast",
+    });
+  await nurse(`${child}/child-health/results`, {
+    doneOn: day(-60),
+    results: [
+      { itemCode: "birth_general", result: "normal" },
+      { itemCode: "birth_hips", result: "recheck", detail: "Exemple" },
+      { itemCode: "prev_vitamin_k", result: "done" },
+    ],
+  });
+  await nurse(`${child}/vaccinations`, {
+    vaccineCode: "BCG",
+    doseNo: 1,
+    givenOn: day(-59),
+    source: "here",
+    lotNumber: "EXEMPLE-1",
+    lotExpiresOn: day(200),
+  });
+}
 console.log(
-  "Données d'exemple chargées : services, catalogues, analyses, stock, lits, 4 patients fictifs.",
+  "Données d'exemple chargées : services, catalogues, analyses, stock, lits, 4 patients fictifs et un nouveau-né.",
 );

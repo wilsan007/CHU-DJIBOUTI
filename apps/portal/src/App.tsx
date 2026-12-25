@@ -11,6 +11,7 @@ import {
 import { api, rememberMe, type Me } from "./api.ts";
 import { manager } from "./auth.ts";
 import { setLang, t, useLang } from "./i18n.ts";
+import { onOpenScreen } from "./nav.ts";
 import { Icon, Isobaths, Mark, type IconName } from "./icons.tsx";
 import { ALT, isMac, MOD, Palette, Shortcuts, type Command } from "./shell/Palette.tsx";
 import { SessionDialog } from "./shell/SessionDialog.tsx";
@@ -69,6 +70,16 @@ const SCREENS: Screen[] = [
     permission: "stay:read",
     load: () =>
       import("./screens/Hospitalization.tsx").then((m) => ({ default: m.Hospitalization })),
+  },
+  {
+    id: "maternity",
+    permission: "maternity:read",
+    load: () => import("./screens/Maternity.tsx").then((m) => ({ default: m.Maternity })),
+  },
+  {
+    id: "child",
+    permission: "clinical:write",
+    load: () => import("./screens/Child.tsx").then((m) => ({ default: m.Child })),
   },
   {
     id: "tickets",
@@ -176,6 +187,7 @@ export function App(): ReactNode {
       document.getElementById("contenu")?.focus();
     }, 0);
   };
+  useEffect(() => onOpenScreen(go), []);
   const toggleRail = (): void => {
     keep(local, "rail", narrow ? "wide" : "narrow");
     setNarrow(!narrow);

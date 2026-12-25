@@ -81,6 +81,16 @@ Chaque ligne a un test automatique, sauf indication contraire.
   `stock`, `staff`, `hosp-imaging`, `direction-admin`, `lab-bridge`, `interface`, `caisse-qr`, `audit-ui`, `click-all`.
 - **Non rejoués** : `pacs`, `https-auth`, `import-patients`. **Non vérifié** : vrais téléphones et tablettes.
 
+### Maternité, carnet de l'enfant et vaccination, P4-02 à P4-04 (25 décembre 2026)
+
+- Tests de l'API : `maternity.test.ts` et `child-health.test.ts` (cas normaux, refus, jumeaux, mort-né, fusion de dossiers, deux saisies simultanées, stock, droits).
+- `maternite-enfant.mjs` : grossesse, travail, jumeaux, prénom, tour de tête, examens, vaccin, réaction, carnet imprimé, réglages ; puis arabe sur téléphone.
+- `responsive` (12 rôles et patient, français et arabe), `click-all` (infirmier, médecin, administrateur), `audit-ui` (ces trois rôles dans les 4 modes, les
+  autres sur ordinateur en français), et les scénarios `smoke`, `lab-pharmacy`, `consultation`, `stock`, `staff`, `hosp-imaging`, `direction-admin`,
+  `lab-bridge`, `interface`, `specialites` rejoués.
+- **Non vérifié** : usage par une sage-femme ou un pédiatre, traduction arabe relue, impression sur papier. Calendrier vaccinal, âges des examens et courbes
+  de référence : à fournir par le CHU.
+
 ## Toujours non vérifié
 
 - **Workflow GitHub Actions** : YAML valide et étapes rejouées à la main, mais jamais exécuté sur GitHub (pas de dépôt distant).

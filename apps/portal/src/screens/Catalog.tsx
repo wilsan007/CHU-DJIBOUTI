@@ -16,8 +16,9 @@ import {
   fdj,
   useLive,
 } from "../ui.tsx";
+import { ChildSettings } from "./ChildSettings.tsx";
 
-type Tab = "departments" | "acts" | "tests" | "payers" | "diagnoses" | "drugs" | "forms";
+type Tab = "departments" | "acts" | "tests" | "payers" | "diagnoses" | "drugs" | "forms" | "child";
 
 interface Department {
   code: string;
@@ -1218,6 +1219,7 @@ export function Catalog({ me }: { me: Me }): ReactNode {
     "diagnoses",
     "drugs",
     "forms",
+    "child",
   ];
   return (
     <section>
@@ -1236,6 +1238,17 @@ export function Catalog({ me }: { me: Me }): ReactNode {
       {tab === "diagnoses" && <Diagnoses />}
       {tab === "drugs" && <Drugs me={me} />}
       {tab === "forms" && <Forms />}
+      {tab === "child" && (
+        <ChildSettings
+          importer={(onDone) => (
+            <BulkImport
+              path="/api/child-health/curves/import"
+              header="indicateur,sexe,age_jours,bas,mediane,haut,source,valide_par,date_validation"
+              onDone={onDone}
+            />
+          )}
+        />
+      )}
     </section>
   );
 }

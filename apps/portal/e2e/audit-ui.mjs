@@ -13,6 +13,8 @@ import { chromium, login, PORTAL } from "./lib.mjs";
 
 const require = createRequire(import.meta.url);
 const AXE = readFileSync(require.resolve("axe-core/axe.min.js"), "utf8");
+/** Une partie seulement (ONLY=dev-nurse MODES=bureau-fr), pour lancer plusieurs parties en même temps. */
+const pick = (name) => process.env[name]?.split(",");
 const OUT = process.env.AUDIT_OUT ?? "/tmp/audit-ui.json";
 const USERS = [
   "dev-reception",
@@ -129,7 +131,7 @@ async function auditView(page, ctx, collected) {
   for (let k = 0; k < Math.min(await summaries.count(), 4); k += 1)
     await summaries
       .nth(k)
-      .click()
+      .click({ timeout: 2000 })
       .catch(() => {});
   if (await summaries.count())
     await auditPage(page, { ...ctx, screen: `${ctx.screen} › volets ouverts` }, collected);
@@ -137,7 +139,7 @@ async function auditView(page, ctx, collected) {
   for (let k = 0; k < Math.min(await rows.count(), 2); k += 1) {
     await rows
       .nth(k)
-      .click()
+      .click({ timeout: 2000 })
       .catch(() => {});
     await page.waitForTimeout(900);
     await auditPage(page, { ...ctx, screen: `${ctx.screen} › élément ${k + 1}` }, collected);
@@ -146,8 +148,8 @@ async function auditView(page, ctx, collected) {
 
 const browser = await chromium.launch();
 try {
-  for (const mode of MODES) {
-    for (const user of USERS) {
+  for (const mode of MODES.filter((m) => pick("MODES")?.includes(m.name) ?? true)) {
+    for (const user of pick("ONLY") ?? USERS) {
       const page = await login(
         browser,
         user,

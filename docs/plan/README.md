@@ -17,7 +17,7 @@ Consigne à donner à l'agent pour chaque ticket :
 
 ## Ce qui est déjà prêt
 
-Les tickets P0-00 à P0-05, P2-01 et P9-01 à P9-09 sont **dans le code** de la branche `p9/specialites` : ne plus appliquer les fichiers de [`correctifs/`](correctifs/), gardés pour mémoire. Les vérifications réellement faites sont dans [`docs/verification.md`](../verification.md). Prochain numéro de migration libre pour un travail non prévu ici : **0052**. Les autres tickets sont des spécifications à coder. Les blocs SQL complets de ce plan ont été exécutés sans erreur sur une base jetable ; les tables décrites en texte ou en tableau ne l'ont pas été.
+Les tickets P0-00 à P0-05, P2-01, P4-02 à P4-04 et P9-01 à P9-09 sont **dans le code** : ne plus appliquer les fichiers de [`correctifs/`](correctifs/), gardés pour mémoire. Les vérifications réellement faites sont dans [`docs/verification.md`](../verification.md). Prochain numéro de migration libre pour un travail non prévu ici : **0053**. Les autres tickets sont des spécifications à coder. Les blocs SQL complets de ce plan ont été exécutés sans erreur sur une base jetable ; les tables décrites en texte ou en tableau ne l'ont pas été.
 
 ## Ordre et statut
 
@@ -55,9 +55,9 @@ Statuts : à faire, en cours, en relecture, fait, bloqué. « Taille » : S (un 
 | P3-02                                      | Dettes des sorties impayées                           | P0-03        |            | M      | à faire                                |
 | P3-03                                      | Prix des médicaments                                  |              |            | L      | bloqué (Q17)                           |
 | [P4-01](06-P4-plateau-specialise.md)       | Bloc opératoire et anesthésie                         | P0-02        | 0034       | L      | à faire (mise en service : D-06)       |
-| P4-02                                      | Maternité                                             | P2-07        | 0035       | L      | à faire (mise en service : D-07)       |
-| P4-03                                      | Nouveau-né et pédiatrie                               | P4-02, P2-09 |            | M      | à faire                                |
-| P4-04                                      | Vaccination                                           | P1-10        | 0036       | M      | à faire (calendrier : D-08)            |
+| P4-02                                      | Maternité                                             | P0-02        | 0035       | L      | fait (mise en service : D-07)          |
+| P4-03                                      | Nouveau-né et enfant jusqu’à 5 ans                    | P4-02        | 0052       | M      | fait (courbes et âges : D-07)          |
+| P4-04                                      | Vaccination et réactions                              | P1-10        | 0036       | M      | fait (calendrier : D-08)               |
 | P4-05                                      | Banque du sang                                        | P2-04        | 0037       | L      | à faire (mise en service : D-09)       |
 | P4-06                                      | Réanimation                                           | P2-02, P2-04 | 0038       | M      | à faire (mise en service : D-10)       |
 | [P5-01](07-P5-services-support.md)         | Décès et morgue                                       | P2-06        | 0039       | M      | à faire (mise en service : D-11)       |

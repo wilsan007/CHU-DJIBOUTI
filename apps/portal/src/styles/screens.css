@@ -730,3 +730,100 @@ hr {
     max-height: none;
   }
 }
+
+/* ------------------------------------------------------------------ suivi : maternité, enfant, vaccins */
+.care-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr));
+  gap: 14px 16px;
+  align-items: end;
+}
+.care-fields > * {
+  min-width: 0;
+  margin: 0;
+}
+.care-fields > .wide {
+  grid-column: 1 / -1;
+}
+.field-error {
+  display: block;
+  color: var(--crit);
+}
+fieldset.newborn,
+fieldset.multi {
+  border: 1px solid var(--line);
+  border-radius: var(--r1);
+  padding: 14px;
+  min-width: 0;
+}
+.measures {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
+  gap: 24px;
+}
+.trend .reference {
+  fill: none;
+  stroke: var(--muted);
+  stroke-width: 1;
+  stroke-dasharray: 4 4;
+}
+.trend .reference.median {
+  stroke-dasharray: none;
+}
+.voided {
+  color: var(--muted);
+  text-decoration: line-through;
+}
+.void-reason {
+  display: inline-block;
+  margin-inline-start: 6px;
+  text-decoration: none;
+  font-size: var(--t-sm);
+}
+.row-actions,
+.reaction-follow,
+.due {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 8px 12px;
+}
+.due {
+  align-items: baseline;
+  padding-block: 6px;
+}
+.reaction {
+  padding-block: 12px;
+  border-block-start: 1px solid var(--line);
+}
+.exams {
+  list-style: none;
+  padding: 0;
+}
+.exams > li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 220px);
+  gap: 8px 16px;
+  padding-block: 12px;
+  border-block-end: 1px solid var(--line);
+}
+.exams > li > details {
+  grid-column: 1 / -1;
+}
+.exam-entry {
+  display: grid;
+  gap: 8px;
+}
+.exam-entry > * {
+  min-width: 0;
+  width: 100%;
+}
+.setting {
+  padding-block: 10px;
+  border-block-end: 1px solid var(--line);
+}
+@media (max-width: 560px) {
+  .exams > li {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

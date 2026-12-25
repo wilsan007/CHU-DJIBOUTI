@@ -159,7 +159,7 @@ function inspect(touch) {
       out.push("fin de page cachée par la navigation");
     // Chaque action principale peut être touchée : rien ne la recouvre une fois amenée à l'écran.
     for (const el of [...main.querySelectorAll("button.primary")].slice(0, 6)) {
-      if (el.getBoundingClientRect().width === 0) continue;
+      if (hiddenOnPurpose(el) || el.getBoundingClientRect().width === 0) continue;
       el.scrollIntoView({ block: "center" });
       const r = el.getBoundingClientRect();
       const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
