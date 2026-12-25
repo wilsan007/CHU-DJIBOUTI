@@ -326,6 +326,37 @@ export async function recordForm(
   }
 }
 
+/* ------------------------------------------------------------------ fin de prestation */
+
+/**
+ * P9-06 : un acte du ticket a un formulaire actif (dernière version) sans aucune réponse enregistrée. Appelée par la route
+ * de fin de prestation et non par `orders/service.ts` : ce module importe déjà `orders/service.ts`, l'appel depuis l'autre
+ * sens ferait un cycle.
+ */
+export async function assertTicketReportsPresent(db: Db, ticketId: string): Promise<void> {
+  const missing = await withTransaction(db, async (tx) => {
+    const t = await ticketContext(tx, ticketId);
+    if (t.ticket.status !== "in_progress") return [];
+    const actCodes = t.items.map((i) => i.actCode);
+    if (actCodes.length === 0) return [];
+    const res = await tx.query<{ title: string }>(
+      `select f.definition->>'fr' as title from ${LATEST} f
+        where f.active and f.acts && $1::text[]
+          and not exists (
+            select 1 from clinical.specialty_records r where r.ticket_id = $2 and r.form_code = f.code)
+        order by f.code`,
+      [actCodes, ticketId],
+    );
+    return res.rows.map((r) => r.title);
+  });
+  if (missing.length > 0)
+    throw new DomainError(
+      "result_missing",
+      `Compte rendu à enregistrer avant de terminer la prestation : ${missing.join(", ")}.`,
+      409,
+    );
+}
+
 /* ------------------------------------------------------------------ lecture */
 
 export interface FilledForm {

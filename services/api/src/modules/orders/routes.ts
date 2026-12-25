@@ -2,6 +2,7 @@ import type { FastifyInstance } from "fastify";
 import { contextOf, parseWith, requirePermission } from "../../http.ts";
 import type { Db } from "../../db.ts";
 import { OrderListSchema, PlaceOrderSchema, TicketListSchema } from "./schemas.ts";
+import { assertTicketReportsPresent } from "../clinical/forms.ts";
 import {
   completeTicket,
   getOrder,
@@ -85,7 +86,11 @@ export async function registerOrderRoutes(app: FastifyInstance, db: Db): Promise
   app.post(
     "/api/department-tickets/:id/complete",
     { preHandler: requirePermission("ticket:work") },
-    async (request) =>
-      completeTicket(db, contextOf(request), (request.params as { id: string }).id),
+    async (request) => {
+      const id = (request.params as { id: string }).id;
+      // P9-06 : un acte dont le formulaire est actif doit avoir son compte rendu avant la fin de la prestation.
+      await assertTicketReportsPresent(db, id);
+      return completeTicket(db, contextOf(request), id);
+    },
   );
 }

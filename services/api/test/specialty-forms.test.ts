@@ -333,6 +333,13 @@ test("acte technique : compte rendu lié au ticket payé et commencé, imprimabl
   assert.equal((await call("nurse", "POST", `${path}/start`)).status, 200);
   const forms = await call("nurse", "GET", `${path}/forms`);
   assert.equal(forms.body.forms[0].definition.code, "OPH-FO-CR", forms.raw);
+  const early = await call("nurse", "POST", `${path}/complete`);
+  assert.equal(early.status, 409, early.raw);
+  assert.equal(
+    early.body.error.code,
+    "result_missing",
+    "P9-06 : compte rendu obligatoire avant la fin de la prestation",
+  );
   assert.equal(
     (await send("nurse", 0, {})).body.error.code,
     "validation_error",

@@ -3,7 +3,7 @@ import { api } from "../api.ts";
 import { DepartmentPicker, useDepartment } from "../department.tsx";
 import { label, t } from "../i18n.ts";
 import { SpecialtyForms } from "../SpecialtyForms.tsx";
-import { Empty, ErrorBox, Notice, PageHead, Skeleton, useLive } from "../ui.tsx";
+import { Btn, Empty, ErrorBox, Notice, PageHead, Skeleton, useLive } from "../ui.tsx";
 
 interface Ticket {
   id: string;
@@ -19,6 +19,17 @@ export function Tickets(): ReactNode {
   const department = useDepartment("all", "HOSP");
   const [failure, setFailure] = useState<unknown>(null);
   const [notice, setNotice] = useState("");
+  // P9-06 : une saisie de compte rendu non enregistrée bloque « Terminer ».
+  const [unsaved, setUnsaved] = useState<ReadonlySet<string>>(new Set());
+  const mark = useCallback((id: string, dirty: boolean) => {
+    setUnsaved((old) => {
+      if (old.has(id) === dirty) return old;
+      const next = new Set(old);
+      if (dirty) next.add(id);
+      else next.delete(id);
+      return next;
+    });
+  }, []);
   const live = useLive(
     useCallback(
       async () =>
@@ -70,7 +81,10 @@ export function Tickets(): ReactNode {
                 ))}
               </ul>
               {x.status === "in_progress" && (
-                <SpecialtyForms path={`/api/department-tickets/${x.id}`} />
+                <SpecialtyForms
+                  path={`/api/department-tickets/${x.id}`}
+                  onUnsaved={(dirty) => mark(x.id, dirty)}
+                />
               )}
               <div className="actions">
                 {x.status === "sent" ? (
@@ -78,9 +92,13 @@ export function Tickets(): ReactNode {
                     {t("tickets.start")}
                   </button>
                 ) : (
-                  <button className="primary" onClick={() => void move(x, "complete")}>
+                  <Btn
+                    className="primary"
+                    why={unsaved.has(x.id) ? t("why.formUnsaved") : null}
+                    onClick={() => void move(x, "complete")}
+                  >
                     {t("tickets.complete")}
-                  </button>
+                  </Btn>
                 )}
               </div>
             </li>
