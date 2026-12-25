@@ -48,6 +48,23 @@ test("P9-03 : chaque fichier de formulaire est valide, sans code en double, et v
   );
 });
 
+test("aucune limite médicale inventée : un maximum ne vient que d'une échelle dont il est la définition", () => {
+  // Pourcentage 100, Glasgow 15, douleur 10, force musculaire 5 (et les échelles déjà relues, nommées ici).
+  const scales = [5, 10, 15, 100];
+  for (const { form } of PARSED)
+    for (const field of form.sections.flatMap((s) => s.fields)) {
+      const max = (field as { max?: number }).max;
+      if (max !== undefined)
+        assert.ok(scales.includes(max), `${form.code}.${field.code} : maximum ${max} non justifié`);
+    }
+});
+
+test("chaque service de consultation du catalogue d'exemple a son formulaire d'examen", () => {
+  const covered = new Set(PARSED.flatMap((f) => f.form.departments));
+  for (const code of ["CHIR", "ANEST", "OPH", "DENT", "CARDIO", "ORTHO"])
+    assert.ok(covered.has(code), code);
+});
+
 let db: TestDatabase;
 let t: TestApp;
 let call: Caller;

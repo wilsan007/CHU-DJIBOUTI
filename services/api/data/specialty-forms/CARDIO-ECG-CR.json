@@ -48,8 +48,7 @@
           "fr": "Fréquence cardiaque",
           "ar": "معدل نبض القلب",
           "unit": "/min",
-          "min": 0,
-          "max": 300
+          "min": 0
         },
         {
           "code": "abnormalities",
