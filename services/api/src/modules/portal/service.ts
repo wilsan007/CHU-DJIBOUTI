@@ -12,6 +12,7 @@ import {
 import type { NotificationProvider } from "../appointments/reminders.ts";
 import { listPractitioners, slotsFor } from "../appointments/schedule.ts";
 import { listInvoices } from "../billing/service.ts";
+import { listDepartments } from "../catalog/service.ts";
 import {
   findActiveByIdentifier,
   getReminderContact,
@@ -257,10 +258,25 @@ export async function myAppointments(db: Db, s: PatientSession) {
     .map((a) => ({ ...mineView(a), practitionerName: names.get(a.practitionerId) ?? null }));
 }
 
+/** Médecins réservables en ligne : actifs, dans un service actif que l'administrateur a ouvert aux rendez-vous en ligne (D-19). */
 export async function bookable(db: Db) {
-  return (await listPractitioners(db, "CONS"))
-    .filter((p) => p.active)
-    .map((p) => ({ id: p.id, name: p.displayName }));
+  const open = new Map(
+    (await listDepartments(db)).filter((d) => d.active && d.onlineBooking).map((d) => [d.code, d]),
+  );
+  return (await listPractitioners(db)).flatMap((p) => {
+    const department = open.get(p.departmentCode);
+    return p.active && department
+      ? [
+          {
+            id: p.id,
+            name: p.displayName,
+            departmentCode: p.departmentCode,
+            departmentNameFr: department.nameFr,
+            departmentNameAr: department.nameAr,
+          },
+        ]
+      : [];
+  });
 }
 
 export const freeSlots = async (db: Db, practitionerId: string, date: string) =>
@@ -272,6 +288,10 @@ export async function bookMine(
   input: { practitionerId: string; startsAt: Date },
   requestId: string,
 ) {
+  // Un patient ne peut réserver que dans un service ouvert en ligne, même en connaissant un autre identifiant.
+  const offered = await bookable(db);
+  if (!offered.some((p) => p.id === input.practitionerId))
+    throw new DomainError("not_bookable", "Ce médecin ne prend pas de rendez-vous en ligne.", 400);
   const mine = await listAppointments(db, { patientId: s.patientId, status: "booked" });
   // Un rendez-vous passé que personne n'a clôturé ne compte pas : il bloquerait le patient pour toujours.
   const upcoming = mine.filter((a) => new Date(a.startsAt) > new Date());

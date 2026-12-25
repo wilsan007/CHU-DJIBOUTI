@@ -1,0 +1,84 @@
+{
+  "code": "ORTHO-EXAM",
+  "fr": "Examen orthopédique",
+  "ar": "فحص العظام والمفاصل",
+  "departments": ["ORTHO"],
+  "acts": [],
+  "sections": [
+    {
+      "fr": "Examen",
+      "ar": "الفحص",
+      "fields": [
+        {
+          "code": "joint",
+          "type": "text",
+          "fr": "Articulation examinée",
+          "ar": "المفصل المفحوص"
+        },
+        {
+          "code": "mobility",
+          "type": "choice",
+          "fr": "Mobilité",
+          "ar": "الحركة",
+          "options": [
+            {
+              "code": "normal",
+              "fr": "Normale",
+              "ar": "طبيعية"
+            },
+            {
+              "code": "limited",
+              "fr": "Limitée",
+              "ar": "محدودة"
+            },
+            {
+              "code": "painful",
+              "fr": "Douloureuse",
+              "ar": "مؤلمة"
+            },
+            {
+              "code": "blocked",
+              "fr": "Bloquée",
+              "ar": "متجمدة"
+            }
+          ],
+          "sides": true
+        },
+        {
+          "code": "pain",
+          "type": "number",
+          "fr": "Douleur (0 à 10)",
+          "ar": "الألم (من 0 إلى 10)",
+          "min": 0,
+          "max": 10,
+          "sides": true
+        },
+        {
+          "code": "swelling",
+          "type": "choice",
+          "fr": "Œdème ou tuméfaction",
+          "ar": "وذمة أو تورم",
+          "options": [
+            {
+              "code": "none",
+              "fr": "Absent",
+              "ar": "غائب"
+            },
+            {
+              "code": "present",
+              "fr": "Présent",
+              "ar": "موجود"
+            }
+          ],
+          "sides": true
+        },
+        {
+          "code": "comment",
+          "type": "text",
+          "fr": "Commentaire",
+          "ar": "ملاحظة"
+        }
+      ]
+    }
+  ]
+}

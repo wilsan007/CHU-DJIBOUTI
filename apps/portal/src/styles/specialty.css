@@ -1,0 +1,66 @@
+/* Examens spécialisés : champs, droite et gauche, schéma dentaire. */
+.specialty > * + * {
+  margin-block-start: 12px;
+}
+.specialty fieldset {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 12px;
+  min-width: 0;
+}
+.specialty-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
+  gap: 12px;
+  align-items: start;
+}
+.specialty-fields > .wide,
+.specialty-fields > .sides,
+.specialty-fields > .multi,
+.specialty-fields > .teeth {
+  grid-column: 1 / -1;
+}
+.sides {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px 12px;
+}
+.sides-name {
+  grid-column: 1 / -1;
+  font-weight: 600;
+}
+.jaw {
+  display: grid;
+  gap: 8px;
+  width: max-content;
+}
+.jaw-row {
+  display: flex;
+  justify-content: center;
+  gap: 16px;
+}
+.jaw-half {
+  display: flex;
+  gap: 4px;
+}
+.tooth {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+  font-family: var(--font-code);
+}
+.tooth[aria-pressed="true"] {
+  outline: 3px solid currentColor;
+  outline-offset: -3px;
+  font-weight: 700;
+}
+.answers > div {
+  display: grid;
+  grid-template-columns: minmax(120px, 1fr) 2fr;
+  gap: 8px;
+  padding-block: 4px;
+}
+.answers dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}

@@ -9,10 +9,18 @@ import { escalateOverdue } from "./modules/lab/service.ts";
 import { pacsConfigFromEnv, syncStudies, syncWorklists } from "./modules/imaging/pacs.ts";
 import { portalConfigFromEnv } from "./modules/portal/service.ts";
 import { every } from "./common/periodic.ts";
+import { purgeIdempotencyKeys } from "./idempotency.ts";
+import { refuseTarget } from "./migration-target.ts";
 import { providerFromEnv } from "./common/sms.ts";
 import { sendDueReminders, type NotificationProvider } from "./modules/appointments/reminders.ts";
 
 const config = loadConfig();
+// `make api` lit le fichier `.env` : il ne doit pas ouvrir la base en ligne sans que la personne l'ait demandé.
+const refusal = refuseTarget(config.DATABASE_URL, process.env);
+if (refusal) {
+  console.error(refusal);
+  process.exit(1);
+}
 const db = createPool(config.DATABASE_URL, config.DB_POOL_MAX, {
   connectMs: config.DB_CONNECT_TIMEOUT_MS,
   queryMs: config.DB_QUERY_TIMEOUT_MS,
@@ -61,6 +69,12 @@ dispatcher.start(Number(process.env.DISPATCH_INTERVAL_MS ?? 500));
 
 appLog = (m) => app.log.info(m);
 const jobs = [
+  // Réponses conservées pour l'idempotence : elles contiennent des données de santé, purgées après 48 heures.
+  every(
+    3_600_000,
+    () => purgeIdempotencyKeys(db),
+    (error) => app.log.error({ err: error }, "échec de la purge des clés d'idempotence"),
+  ),
   every(
     Number(process.env.REMINDER_INTERVAL_MS ?? 60_000),
     () => sendDueReminders(db, provider),

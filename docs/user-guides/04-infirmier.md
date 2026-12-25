@@ -18,6 +18,11 @@
 
 **Matériel** : tout ce que vous utilisez (seringue, pansement, perfusion) s'enregistre dans « Matériel utilisé » (patient facultatif + motif).
 
+**Prestations (tickets du service)** : écran **« Prestations »** → choisissez le service → **« Commencer »** la prestation.
+S'il s'agit d'un acte avec compte rendu (ex. fond d'œil), l'encadré du compte rendu apparaît : remplissez-le et **« Enregistrer
+l'examen »**. **« Terminer »** reste bloqué tant que la saisie n'est pas enregistrée ; sans compte rendu enregistré, la fin est
+aussi refusée par le serveur. Une correction après la fin crée une révision, l'ancienne est conservée (fiche 12).
+
 ## العربية
 
 **الشاشة: «الاستشفاء»** (و«المعدات المستعملة»، انظر البطاقة ٧)
@@ -33,3 +38,7 @@
 الفاتورة يُرفض الخروج (الإدارة وحدها تستطيع السماح بخروج غير مدفوع بسبب مكتوب).
 
 **المعدات**: كل ما تستعمله (حقنة، ضمادة، مصل) يُسجَّل في «المعدات المستعملة» (المريض اختياري + السبب).
+
+**الخدمات المطلوبة (بطاقات المصلحة)**: شاشة **«الخدمات المطلوبة»** ← اختر المصلحة ← **«بدء»** الخدمة. إذا كان الإجراء يتطلب
+تقريرًا (مثل قاع العين) يظهر مربع التقرير: املأه ثم **«حفظ الفحص»**. يبقى **«إنهاء»** معطّلًا ما دامت الكتابة غير محفوظة؛ وبدون
+تقرير محفوظ يرفض الخادم الإنهاء أيضًا. التصحيح بعد الإنهاء ينشئ مراجعة ويُحفظ القديم (البطاقة ١٢).

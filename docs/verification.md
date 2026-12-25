@@ -35,6 +35,52 @@ Chaque ligne indique la preuve obtenue dans l'environnement de travail. « Non v
   (environ 2,7 ans d'activité à une ligne toutes les 7 minutes) : de 0,8 à 19 ms par recherche avant, moins de 0,1 ms après ; liste des échantillons : 12 ms, puis 0,5 ms.
 - **Non vérifié** : la migration 0023 et ce code sur la base Supabase ; les écrans du portail n'ont pas été rejoués par cet audit.
 
+## Phase P9 : examens spécialisés (25 décembre 2026)
+
+- **Tests** : `pnpm run check` vert (format, analyse statique, types, **276 tests sur 276**) sur la base `59c6ced` avec les
+  correctifs P0-01 à P0-05, P2-01, P9-01 et P9-02, puis les tickets P9-03 à P9-09.
+  - `specialty-forms.test.ts` : moteur, droits, révisions, `result_missing` (409) avant le compte rendu (P9-06).
+  - `specialty-form-files.test.ts` : 44 fichiers valides, codes uniques, services et actes présents au catalogue d'exemple ;
+    deux chargements successifs laissent la version à 1 (P9-03/P9-04).
+  - `specialty-stats.test.ts` : statistiques par service recalculées depuis les tables sources, aucun nom ni identifiant de
+    patient, période invalide refusée, accès réservé à `dashboard:read` (P9-08).
+  - `clinical.test.ts` : modèles filtrés par service, modèle d'un autre service refusé (`wrong_department`, 400) (P9-07).
+  - `portal.test.ts` : seuls les services ouverts en ligne sont proposés ; réserver ailleurs est refusé (`not_bookable`, 400) (P9-05).
+- **Navigateur** : `apps/portal/e2e/specialites.mjs` réussi contre une pile isolée (PostgreSQL 16, Keycloak 26.8.1, API,
+  portail) : examen des yeux droite/gauche, schéma dentaire, compte rendu d'acte obligatoire (refus API 409 et bouton
+  « Terminer » bloqué), compte rendu imprimable en français et en arabe, affichage arabe sur téléphone 360 px sans
+  débordement, schéma dentaire resté de gauche à droite en arabe. `responsive.mjs` réussi sur la même pile : tous les
+  écrans tiennent sur téléphone (360 px) et tablette (768 px), en français et en arabe.
+- **Non vérifié** : validation des 44 formulaires par un médecin référent (D-21, tous livrés non validés).
+
+### Corrections du 25 décembre 2026
+
+Chaque ligne a un test automatique, sauf indication contraire.
+
+| Défaut                                                                | Correction                                                                                | Preuve                                             |
+| --------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- | -------------------------------------------------- |
+| Même numéro d'appel après minuit pour deux patients                   | numéro sauté tant qu'un patient de la veille le porte                                     | `regressions.test.ts`                              |
+| Report d'un rendez-vous bloqué par sa propre place                    | place ignorée dans la même transaction                                                    | `appointments.test.ts`                             |
+| « Réessayez » alors que l'enregistrement a peut-être abouti           | `outcome_unknown` (503), connexion jetée ; la clé P0-04 empêche le doublon                | `regressions.test.ts` (réponse du serveur simulée) |
+| Demandes anciennes du laboratoire et de l'imagerie invisibles         | tout le travail en cours, les plus anciennes d'abord (2 000 au plus, dépassement affiché) | `regressions.test.ts`                              |
+| L'administrateur voit quel patient occupe un lit                      | séjour masqué sans `stay:read`                                                            | `hospitalization.test.ts`                          |
+| Prestations de pharmacie traitées par le personnel infirmier          | réservées à la pharmacie, qui a l'écran « Prestations »                                   | `orders.test.ts`, navigateur                       |
+| Seuils critiques saisis seuls perdus ; code d'analyse existant écrasé | seuils envoyés ; code existant refusé                                                     | navigateur                                         |
+| Formulaire validable en un clic au nom de l'administrateur            | nom vide, confirmation, date future refusée                                               | `specialty-forms.test.ts`, navigateur              |
+| Limite de 300 inventée pour la fréquence de l'ECG                     | retirée ; un test refuse tout maximum hors d'une échelle définie                          | `specialty-form-files.test.ts`                     |
+| Services ouverts en ligne écrits dans le code                         | case par service dans le catalogue (migration 0051)                                       | `portal.test.ts`, navigateur                       |
+| `make api` ouvre une base distante sans prévenir                      | refus sans `CHU_ALLOW_REMOTE_DB=oui`                                                      | `migration-target.test.ts` (règle commune)         |
+| Client de test Keycloak actif dans l'image publique                   | désactivé à la construction, qui échoue sinon                                             | commande rejouée sous Linux ; image non construite |
+
+### Affichage mobile et tablette joint à P9 (25 décembre 2026)
+
+- `pnpm run check` : **282 tests sur 282**, format, analyse statique, types ; construction du portail.
+- `responsive.mjs` : 12 rôles et l'espace patient, de 320 à 1920 px, téléphone couché, zoom à 200 %, texte à 150 %, en français et en
+  arabe, écrans P9 compris.
+- Rejoués sur la même pile isolée : `parcours-complet`, `patient-portal`, `specialites`, `smoke`, `consultation`, `lab-pharmacy`,
+  `stock`, `staff`, `hosp-imaging`, `direction-admin`, `lab-bridge`, `interface`, `caisse-qr`, `audit-ui`, `click-all`.
+- **Non rejoués** : `pacs`, `https-auth`, `import-patients`. **Non vérifié** : vrais téléphones et tablettes.
+
 ## Toujours non vérifié
 
 - **Workflow GitHub Actions** : YAML valide et étapes rejouées à la main, mais jamais exécuté sur GitHub (pas de dépôt distant).

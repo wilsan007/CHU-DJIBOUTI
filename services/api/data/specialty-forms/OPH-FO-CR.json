@@ -1,0 +1,62 @@
+{
+  "code": "OPH-FO-CR",
+  "fr": "Compte rendu de fond d'œil",
+  "ar": "تقرير قاع العين",
+  "departments": [],
+  "acts": ["OPH-FO"],
+  "sections": [
+    {
+      "fr": "Compte rendu",
+      "ar": "التقرير",
+      "fields": [
+        {
+          "code": "fundus",
+          "type": "choice",
+          "fr": "Fond d'œil",
+          "ar": "قاع العين",
+          "options": [
+            {
+              "code": "normal",
+              "fr": "Normal",
+              "ar": "طبيعي"
+            },
+            {
+              "code": "hemorrhage",
+              "fr": "Hémorragie",
+              "ar": "نزيف"
+            },
+            {
+              "code": "exudate",
+              "fr": "Exsudat",
+              "ar": "إفراز"
+            },
+            {
+              "code": "detachment",
+              "fr": "Décollement",
+              "ar": "انفصال"
+            },
+            {
+              "code": "other",
+              "fr": "Autre",
+              "ar": "أخرى"
+            }
+          ],
+          "sides": true
+        },
+        {
+          "code": "conclusion",
+          "type": "text",
+          "fr": "Conclusion",
+          "ar": "الخلاصة",
+          "required": true
+        },
+        {
+          "code": "plan",
+          "type": "text",
+          "fr": "Conduite à tenir",
+          "ar": "الإجراء المتبع"
+        }
+      ]
+    }
+  ]
+}

@@ -72,7 +72,8 @@
   grid-template-columns: minmax(0, 1fr);
   align-content: start;
 }
-.back-to-list {
+.back-to-list,
+.open-detail {
   display: none;
 }
 /* Formulaire | données */
@@ -91,6 +92,12 @@
   gap: var(--s4);
   align-items: start;
 }
+/* Tablette paysage, petit portable : le tableau garde toutes ses colonnes et ses actions, le reste passe dessous. */
+@media (max-width: 1360px) {
+  .cols.wide-first {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
 @media (max-width: 900px) {
   .split,
   .cols,
@@ -107,6 +114,23 @@
   }
   .detail-pane:not(:has(.back-to-list)) .empty.big {
     min-height: 160px;
+  }
+  .split[data-view="detail"] .list-pane,
+  .split[data-view="list"] .detail-pane {
+    display: none;
+  }
+  .open-detail {
+    display: flex;
+    width: 100%;
+    justify-content: space-between;
+    border-color: var(--brand);
+    color: var(--brand);
+  }
+  .open-detail .icon {
+    scale: -1 1;
+  }
+  :dir(rtl) .open-detail .icon {
+    scale: 1 1;
   }
   .back-to-list {
     display: inline-flex;
@@ -442,14 +466,21 @@ div.warn:not(.item) {
 @media (max-width: 760px) {
   .toasts {
     inset-inline: 12px;
-    inset-block-end: calc(72px + env(safe-area-inset-bottom));
+    inset-block-end: calc(var(--nav) + 12px + env(safe-area-inset-bottom));
     width: auto;
   }
   .sticky-actions {
-    bottom: calc(60px + env(safe-area-inset-bottom));
+    bottom: calc(var(--nav) + env(safe-area-inset-bottom));
     margin-inline: -14px;
     margin-block-end: -14px;
     padding-inline: 14px;
+  }
+}
+
+/* Écran bas : l'action suit le contenu au lieu de le recouvrir. */
+@media (max-height: 620px) {
+  .sticky-actions {
+    position: static;
   }
 }
 
@@ -567,6 +598,12 @@ div.warn:not(.item) {
   border-block-end: 1px solid var(--line);
   overflow-x: auto;
   scrollbar-width: thin;
+  /* Une ombre au bord indique qu'il reste des onglets à voir. */
+  background:
+    linear-gradient(to right, var(--bg) 40%, transparent) left / 32px 100% no-repeat local,
+    linear-gradient(to left, var(--bg) 40%, transparent) right / 32px 100% no-repeat local,
+    linear-gradient(to right, var(--edge), transparent) left / 12px 100% no-repeat scroll,
+    linear-gradient(to left, var(--edge), transparent) right / 12px 100% no-repeat scroll;
 }
 .subtabs .tab {
   flex: none;
@@ -589,6 +626,12 @@ div.warn:not(.item) {
 /* Longue liste : elle défile dans son cadre, les en-têtes restent visibles et la page garde ses actions à portée. */
 .scroll {
   overflow: auto;
+  /* Une ombre au bord indique qu'il reste des colonnes à voir. */
+  background:
+    linear-gradient(to right, var(--card) 40%, transparent) left / 32px 100% no-repeat local,
+    linear-gradient(to left, var(--card) 40%, transparent) right / 32px 100% no-repeat local,
+    linear-gradient(to right, var(--edge), transparent) left / 12px 100% no-repeat scroll,
+    linear-gradient(to left, var(--edge), transparent) right / 12px 100% no-repeat scroll;
   max-height: 70dvh;
   overscroll-behavior: contain;
   max-width: 100%;
@@ -622,7 +665,19 @@ div.warn:not(.item) {
   background: var(--sunken);
 }
 .table input {
-  width: 92px;
+  width: 6.5rem;
+}
+/* Case à cocher seule dans un tableau : toute la zone se touche au doigt. */
+.table .tick {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: var(--tap);
+  min-height: var(--tap);
+  cursor: pointer;
+}
+.table .tick input {
+  width: auto;
 }
 .table .code {
   overflow-wrap: normal;
@@ -645,6 +700,26 @@ div.warn:not(.item) {
 
 /* Téléphone : chaque ligne devient une fiche, pour que la quantité ne soit jamais cachée hors de l'écran. */
 @media (max-width: 640px) {
+  /* Autres tableaux : la colonne qui identifie la ligne reste en place quand on défile. */
+  .table:not(.stacked) :is(th, td):first-child {
+    position: sticky;
+    inset-inline-start: 0;
+    z-index: 1;
+    max-width: 38vw;
+    background: var(--card);
+    box-shadow: inset -1px 0 0 var(--line);
+  }
+  .table:not(.stacked) th:first-child {
+    z-index: 2;
+    background: var(--sunken);
+  }
+  .table:not(.stacked) td:first-child .code,
+  .table:not(.stacked) td.code:first-child {
+    white-space: normal;
+  }
+  .table :is(th, td) {
+    padding-inline: 8px;
+  }
   .table.stacked thead {
     display: none;
   }
@@ -850,6 +925,7 @@ div.warn:not(.item) {
 
 @media print {
   .scroll {
+    background: none;
     max-height: none;
     overflow: visible;
   }

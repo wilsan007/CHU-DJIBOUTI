@@ -24,6 +24,7 @@ const DepartmentPatch = z.object({
   nameFr: z.string().trim().min(2).max(120).optional(),
   nameAr: z.string().trim().min(2).max(120).optional(),
   active: z.boolean().optional(),
+  onlineBooking: z.boolean().optional(),
 });
 
 export async function registerCatalogRoutes(app: FastifyInstance, db: Db): Promise<void> {

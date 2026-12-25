@@ -1,4 +1,5 @@
 import type { FastifyInstance } from "fastify";
+import { can } from "../../auth/permissions.ts";
 import { z } from "zod";
 import type { Db } from "../../db.ts";
 import { contextOf, parseWith, requireAnyPermission, requirePermission } from "../../http.ts";
@@ -24,14 +25,21 @@ const Items = z
   )
   .min(1)
   .max(20);
+/** Urgence vitale : exécution avant paiement, justification écrite, régularisation avant la sortie. */
+const Emergency = z.object({ justification: z.string().trim().min(10).max(500) }).optional();
 const Create = z.object({
   patientId: z.string().uuid(),
   encounterId: z.string().uuid(),
   items: Items,
   note: z.string().trim().max(500).optional(),
+  emergency: Emergency,
 });
 const Admit = z.object({ bedCode: z.string().min(1).max(30) });
-const Extra = z.object({ items: Items, note: z.string().trim().max(500).optional() });
+const Extra = z.object({
+  items: Items,
+  note: z.string().trim().max(500).optional(),
+  emergency: Emergency,
+});
 const Charge = z.object({
   actCode: z.string().trim().min(1).max(40),
   quantity: z.number().int().min(1).max(100),
@@ -49,9 +57,12 @@ export async function registerHospitalizationRoutes(app: FastifyInstance, db: Db
   app.get(
     "/api/beds",
     { preHandler: requireAnyPermission("stay:read", "admin:manage") },
-    async () => ({
-      beds: await listBeds(db),
-    }),
+    async (request) => {
+      const beds = await listBeds(db);
+      // L'administrateur gère les lits, pas les séjours : il voit qu'un lit est occupé, jamais par qui.
+      const seesStays = can(contextOf(request).user.roles, "stay:read");
+      return { beds: seesStays ? beds : beds.map((b) => ({ ...b, stay: null })) };
+    },
   );
   app.post("/api/beds", { preHandler: requirePermission("admin:manage") }, async (request, reply) =>
     reply.status(201).send(await createBed(db, contextOf(request), parseWith(Bed, request.body))),

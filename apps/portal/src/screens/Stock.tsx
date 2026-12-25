@@ -303,7 +303,7 @@ function Levels(): ReactNode {
         <div className="card">
           <h2>{t("stock.alerts")}</h2>
           <ErrorBox error={live.error} />
-          <div className="alert-list">
+          <div className="alert-list" tabIndex={0} role="region" aria-label={t("stock.alerts")}>
             {alerts?.expiry
               .filter((e) => e.status === "expired")
               .map((e) => (

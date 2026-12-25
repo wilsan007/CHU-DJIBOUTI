@@ -199,6 +199,14 @@ test("la règle de la caisse : de la demande du médecin à l'activation du serv
       .status,
     403,
   );
+  // Les prestations de pharmacie reviennent à la pharmacie, pas au personnel infirmier ; elle ne voit rien d'autre.
+  const pharm = "/api/department-tickets?department=PHARM";
+  assert.equal((await call("pharmacy", "GET", pharm)).status, 200);
+  assert.equal((await call("nurse", "GET", pharm)).body.error.code, "wrong_department");
+  assert.equal(
+    (await call("pharmacy", "GET", "/api/department-tickets?department=HOSP")).body.error.code,
+    "wrong_department",
+  );
 
   // 6. Le bon que la caisse remet au patient est maintenant disponible, avec les codes des tickets.
   const voucher = await call(

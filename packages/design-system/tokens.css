@@ -10,6 +10,7 @@
   --card: #ffffff;
   --sunken: #f4f7f8;
   --line: #d2dcdf;
+  --edge: rgb(11 37 48 / 0.2);
   --line-strong: #768a92;
   --ink: #0b2530;
   --muted: #475f6a;
@@ -84,6 +85,7 @@
   --rail: 232px;
   --bar: 60px;
   --tap: 44px;
+  --nav: 0px;
 
   color-scheme: light;
 }
@@ -92,6 +94,7 @@
   --bg: #051720;
   --card: #0b232d;
   --sunken: #081c25;
+  --edge: rgb(0 0 0 / 0.6);
   --line: #20414e;
   --line-strong: #64899a;
   --ink: #e6f1f3;

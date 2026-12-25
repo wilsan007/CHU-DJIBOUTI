@@ -1,0 +1,68 @@
+{
+  "code": "DENT-DETART-CR",
+  "fr": "Compte rendu de détartrage",
+  "ar": "تقرير إزالة الجير",
+  "departments": [],
+  "acts": ["DENT-DETART"],
+  "sections": [
+    {
+      "fr": "Compte rendu",
+      "ar": "التقرير",
+      "fields": [
+        {
+          "code": "calculus",
+          "type": "choice",
+          "fr": "Tartre",
+          "ar": "الجير",
+          "options": [
+            {
+              "code": "light",
+              "fr": "Léger",
+              "ar": "خفيف"
+            },
+            {
+              "code": "moderate",
+              "fr": "Modéré",
+              "ar": "متوسط"
+            },
+            {
+              "code": "heavy",
+              "fr": "Important",
+              "ar": "كثير"
+            }
+          ]
+        },
+        {
+          "code": "gums",
+          "type": "choice",
+          "fr": "Gencives",
+          "ar": "اللثة",
+          "options": [
+            {
+              "code": "healthy",
+              "fr": "Saines",
+              "ar": "سليمة"
+            },
+            {
+              "code": "inflamed",
+              "fr": "Enflammées",
+              "ar": "ملتهبة"
+            },
+            {
+              "code": "bleeding",
+              "fr": "Saignement",
+              "ar": "نزيف"
+            }
+          ]
+        },
+        {
+          "code": "conclusion",
+          "type": "text",
+          "fr": "Conclusion",
+          "ar": "الخلاصة",
+          "required": true
+        }
+      ]
+    }
+  ]
+}

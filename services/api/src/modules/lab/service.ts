@@ -311,8 +311,9 @@ async function testsByRequest(db: Tx | Db, requestIds: readonly string[]) {
   return groupBy(res.rows, (r) => r.request_id);
 }
 
-/** Taille des listes de travail : le travail en cours, plus le plus récent. Une liste triée du plus ancien au plus
- * récent se figerait dès que l'historique dépasse cette taille, et les nouvelles demandes n'apparaîtraient plus. */
+/** Taille des listes de travail : tout le travail en cours, les plus anciens d'abord (plafond de sécurité, signalé par
+ * `truncated`), plus les plus récents. */
+const OPEN_WORK_MAX = 2000;
 const WORKLIST_SIZE = 300;
 
 export async function listRequests(
@@ -325,7 +326,7 @@ export async function listRequests(
     `with chosen as (
        (select id from lab.requests
          where status in ('pending', 'in_progress') and ($2::uuid[] is null or patient_id = any($2))
-         order by created_at desc limit ${WORKLIST_SIZE})
+         order by created_at limit ${OPEN_WORK_MAX + 1})
        union
        (select id from lab.requests
          where ($1::text is null or status = $1 or ($1 = 'cancelled' and status = 'pending'))
@@ -352,7 +353,7 @@ export async function listRequests(
     db,
     res.rows.map((r) => r.patient_id),
   );
-  return res.rows.map((r) => ({
+  const requests = res.rows.map((r) => ({
     id: r.id,
     number: r.number,
     ticketCode: r.ticket_code,
@@ -370,6 +371,8 @@ export async function listRequests(
       resultStatus: t.rstatus,
     })),
   }));
+  const open = res.rows.filter((r) => r.status === "pending" || r.status === "in_progress");
+  return { requests, truncated: open.length > OPEN_WORK_MAX };
 }
 
 /**
@@ -387,17 +390,19 @@ export async function listSpecimens(db: Db, filter: { status?: string | undefine
     request_number: string;
     patient_id: string;
     ticket_code: string;
+    open: boolean;
   }>(
     // Un échantillon garde le statut « reçu » après sa validation : ceux des demandes en cours sont pris d'abord, puis les
     // plus récents.
     `with chosen as (
        (select s.id from lab.specimens s join lab.requests q on q.id = s.request_id
          where q.status in ('pending', 'in_progress') and ($1::text is null or s.status = $1)
-         order by s.collected_at desc limit ${WORKLIST_SIZE})
+         order by s.collected_at limit ${OPEN_WORK_MAX + 1})
        union
        (select id from lab.specimens where ($1::text is null or status = $1)
          order by collected_at desc limit ${WORKLIST_SIZE}))
-     select s.id, s.number, s.status, s.specimen_type, s.collected_at, s.request_id, q.number as request_number, q.patient_id, q.ticket_code
+     select s.id, s.number, s.status, s.specimen_type, s.collected_at, s.request_id, q.number as request_number, q.patient_id, q.ticket_code,
+            q.status in ('pending', 'in_progress') as open
        from chosen join lab.specimens s on s.id = chosen.id join lab.requests q on q.id = s.request_id
       order by s.collected_at, s.number`,
     [filter.status ?? null],
@@ -428,7 +433,7 @@ export async function listSpecimens(db: Db, filter: { status?: string | undefine
     ).rows,
     (t) => t.specimen_id,
   );
-  return res.rows.map((r) => ({
+  const specimens = res.rows.map((r) => ({
     id: r.id,
     number: r.number,
     payload: specimenPayload(r.number),
@@ -450,6 +455,7 @@ export async function listSpecimens(db: Db, filter: { status?: string | undefine
       resultStatus: t.rstatus,
     })),
   }));
+  return { specimens, truncated: res.rows.filter((r) => r.open).length > OPEN_WORK_MAX };
 }
 
 /* ------------------------------------------------------------------ prélèvement et étiquettes (F7-2) */

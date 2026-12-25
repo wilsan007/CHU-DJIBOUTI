@@ -11,6 +11,7 @@
    **partielle** est possible (le reste demeure à servir). Le système prélève sur les **lots qui expirent en premier**.
 4. **Stock insuffisant** : la délivrance est refusée, rien n'est enregistré ; servez ce qui est disponible ou prévenez le magasin.
 5. Onglet **« Stock et alertes »** : stock par lot, **péremption proche** (6 mois) / **périmé**, articles **sous le seuil minimal**.
+6. Écran **« Prestations »** : les actes de pharmacie payés à la caisse (préparation, conseil) : **« Commencer »** puis **« Terminer »**.
 
 **À retenir** : ne jamais délivrer un lot périmé ; une ordonnance déjà servie ne se ressert pas ; la pharmacie ne gère que les
 **médicaments** (le matériel et les réactifs sont au magasin, fiche 7).
@@ -26,6 +27,7 @@
 يسحب النظام من **الدفعات الأقرب انتهاءً** أولًا.
 ٤. **مخزون غير كافٍ**: يُرفض الصرف ولا يُسجَّل شيء؛ اصرف المتوفر أو أبلغ المخزن.
 ٥. تبويب **«المخزون والتنبيهات»**: المخزون حسب الدفعة، **قرب انتهاء الصلاحية** (6 أشهر) / **منتهي الصلاحية**، المواد **دون الحد الأدنى**.
+٦. شاشة **«الخدمات المطلوبة»**: أعمال الصيدلية المدفوعة (تحضير، إرشاد): **«ابدأ»** ثم **«إنهاء»**.
 
 **للتذكير**: لا تصرف دفعة منتهية الصلاحية أبدًا؛ الوصفة المصروفة لا تُصرف ثانية؛ الصيدلية تدير **الأدوية** فقط (المعدات والكواشف في
 المخزن، البطاقة ٧).

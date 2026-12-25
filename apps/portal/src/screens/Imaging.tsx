@@ -6,6 +6,7 @@ import { Icon } from "../icons.tsx";
 import {
   Btn,
   Empty,
+  Callout,
   ErrorBox,
   Lane,
   Notice,
@@ -109,13 +110,13 @@ export async function openImage(id: string): Promise<void> {
 export function Imaging(): ReactNode {
   const [notice, setNotice] = useState("");
   const live = useLive(
-    useCallback(
-      async () =>
-        (await api<{ requests: Request[] }>("/api/imaging/requests")).requests.filter(
-          (r) => r.status !== "reported",
-        ),
-      [],
-    ),
+    useCallback(async () => {
+      const r = await api<{ requests: Request[]; truncated: boolean }>("/api/imaging/requests");
+      return {
+        requests: r.requests.filter((x) => x.status !== "reported"),
+        truncated: r.truncated,
+      };
+    }, []),
     5000,
   );
   const lanes = [
@@ -129,10 +130,11 @@ export function Imaging(): ReactNode {
         <ErrorBox error={live.error} />
         <Notice>{notice}</Notice>
         {!live.data && !live.error && <Skeleton />}
+        {live.data?.truncated && <Callout tone="warn">{t("common.truncated")}</Callout>}
         {live.data && (
           <div className="lanes two">
             {lanes.map(([title, empty, statuses]) => {
-              const items = live.data?.filter((r) =>
+              const items = live.data?.requests.filter((r) =>
                 (statuses as readonly string[]).includes(r.status),
               );
               return (

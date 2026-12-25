@@ -22,6 +22,12 @@ const AXE = readFileSync(createRequire(import.meta.url).resolve("axe-core/axe.mi
 /** Accessibilité (axe-core) de la vue courante : aucune violation sérieuse ou critique. */
 async function axeCheck(page, where) {
   await page.addScriptTag({ content: AXE });
+  // Un message en cours d'apparition (fondu) n'a pas encore son contraste définitif.
+  await page.waitForFunction(() =>
+    document
+      .getAnimations()
+      .every((x) => x.playState !== "running" || x.effect?.getTiming().iterations === Infinity),
+  );
   const v = await page.evaluate(async () => {
     const r = await axe.run(document, {
       runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "best-practice"] },
@@ -225,7 +231,12 @@ try {
 
   // Rendez-vous : prise puis annulation.
   const day = new Date(Date.now() + 3 * 86_400_000).toISOString().slice(0, 10);
-  await page.locator("select").selectOption({ label: `Dr Portail ${suffix}` });
+  if ((await page.locator("select").count()) > 1)
+    await page.locator("select").first().selectOption("CONS");
+  await page
+    .locator("select")
+    .last()
+    .selectOption({ label: `Dr Portail ${suffix}` });
   await page.fill("input[type='date']", day);
   const slot = page.locator("[data-slot]").first();
   await slot.waitFor();

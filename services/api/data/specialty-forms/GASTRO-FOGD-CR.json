@@ -1,0 +1,40 @@
+{
+  "code": "GASTRO-FOGD-CR",
+  "fr": "Compte rendu de fibroscopie digestive",
+  "ar": "تقرير التنظير الهضمي العلوي",
+  "departments": [],
+  "acts": ["GASTRO-FOGD"],
+  "sections": [
+    {
+      "fr": "Compte rendu",
+      "ar": "التقرير",
+      "fields": [
+        {
+          "code": "indication",
+          "type": "text",
+          "fr": "Indication",
+          "ar": "دوافع الفحص"
+        },
+        {
+          "code": "findings",
+          "type": "text",
+          "fr": "Constats",
+          "ar": "النتائج"
+        },
+        {
+          "code": "biopsy",
+          "type": "bool",
+          "fr": "Prélèvements (biopsies)",
+          "ar": "أخذ خزعات"
+        },
+        {
+          "code": "conclusion",
+          "type": "text",
+          "fr": "Conclusion",
+          "ar": "الخلاصة",
+          "required": true
+        }
+      ]
+    }
+  ]
+}

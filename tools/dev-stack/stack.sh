@@ -104,7 +104,7 @@ use_supabase() {
     || { echo "Keycloak ne répond pas : lancez d'abord « stack.sh start »." >&2; exit 1; }
   stop_service api
   # Sans DATABASE_URL dans l'environnement, `pnpm start` prend celle de `.env`.
-  ( cd "$ROOT" && unset DATABASE_URL && AUTH_ISSUER="$issuer" AUTH_AUDIENCE=chu-api \
+  ( cd "$ROOT" && unset DATABASE_URL && CHU_ALLOW_REMOTE_DB=oui AUTH_ISSUER="$issuer" AUTH_AUDIENCE=chu-api \
     AUTH_JWKS_URL="$base/realms/chu/protocol/openid-connect/certs" PORT="$API_PORT" \
     KEYCLOAK_ADMIN_URL="$base" KEYCLOAK_ADMIN_CLIENT_SECRET="$(cat "$STACK_DIR/admin_client_secret")" \
     PORTAL_JWT_SECRET="${PORTAL_JWT_SECRET:-$(rand)$(rand)}" \

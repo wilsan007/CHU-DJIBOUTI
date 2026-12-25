@@ -105,14 +105,10 @@ export async function registerLabRoutes(app: FastifyInstance, db: Db): Promise<v
 
   app.get("/api/lab/requests", { preHandler: requirePermission("lab:write") }, async (request) => {
     const q = request.query as { status?: string; patientId?: string };
-    return { requests: await listRequests(db, q) };
+    return listRequests(db, q);
   });
-  app.get(
-    "/api/lab/specimens",
-    { preHandler: requirePermission("lab:write") },
-    async (request) => ({
-      specimens: await listSpecimens(db, request.query as { status?: string }),
-    }),
+  app.get("/api/lab/specimens", { preHandler: requirePermission("lab:write") }, async (request) =>
+    listSpecimens(db, request.query as { status?: string }),
   );
   app.post(
     "/api/lab/requests/:id/collect",

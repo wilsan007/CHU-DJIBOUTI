@@ -43,6 +43,17 @@ Aucune dépendance, police ou image externe : le portail fonctionne avec une con
 `Ctrl/⌘ K` ouvre la palette (écrans autorisés, thème, langue), `Alt 1` à `9` change d'écran, `Ctrl/⌘ /` affiche l'aide. Les
 raccourcis sont ignorés pendant une saisie (sauf `Ctrl/⌘`) et quand les frappes s'enchaînent en moins de 40 ms : c'est une douchette.
 
+## Toutes les largeurs
+
+- 900 px et moins : une liste et sa fiche ne sont plus côte à côte. On voit la liste, puis la fiche avec « Retour à la liste ».
+- 760 px et moins : la navigation passe en bas ; les actions et notifications s'arrêtent au-dessus (`--nav`).
+- Tableaux au téléphone : cartes (`table.stacked`, avec `data-label`) ou défilement dans un cadre, première colonne figée et
+  ombre au bord tant qu'il reste des colonnes.
+- Champs à 16 px au moins (sinon l'iPhone zoome) ; écran bas (téléphone couché) : plus aucune barre figée.
+- Rien ne disparaît sur petit écran : allergies, valeurs critiques, impayés et urgences restent affichés.
+
+`responsive.mjs` contrôle 11 formats pour chaque rôle et chaque onglet. Le lancer par rôle (`ONLY=dev-doctor`), en parallèle.
+
 ## Vérifier
 
 Textes dans `packages/i18n` (français **et** arabe), propriétés CSS logiques (`inline-start`, pas `left`), cibles de 44 px,

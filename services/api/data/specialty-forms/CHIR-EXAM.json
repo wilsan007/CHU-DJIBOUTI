@@ -1,0 +1,181 @@
+{
+  "code": "CHIR-EXAM",
+  "fr": "Consultation de chirurgie",
+  "ar": "استشارة الجراحة",
+  "departments": ["CHIR"],
+  "acts": [],
+  "sections": [
+    {
+      "fr": "Antécédents",
+      "ar": "السوابق",
+      "fields": [
+        {
+          "code": "past_surgery",
+          "type": "text",
+          "fr": "Opérations antérieures",
+          "ar": "عمليات سابقة"
+        },
+        {
+          "code": "anaesthesia_problem",
+          "type": "bool",
+          "fr": "Problème lors d'une anesthésie antérieure",
+          "ar": "مشكلة أثناء تخدير سابق"
+        },
+        {
+          "code": "anticoagulant",
+          "type": "bool",
+          "fr": "Traitement anticoagulant ou antiagrégant",
+          "ar": "علاج مضاد للتخثر أو للصفيحات"
+        },
+        {
+          "code": "bleeding_history",
+          "type": "bool",
+          "fr": "Antécédent de saignement anormal",
+          "ar": "سوابق نزيف غير طبيعي"
+        }
+      ]
+    },
+    {
+      "fr": "Examen",
+      "ar": "الفحص",
+      "fields": [
+        {
+          "code": "site",
+          "type": "text",
+          "fr": "Zone examinée",
+          "ar": "المنطقة المفحوصة"
+        },
+        {
+          "code": "side",
+          "type": "choice",
+          "fr": "Côté concerné",
+          "ar": "الجهة المعنية",
+          "options": [
+            {
+              "code": "right",
+              "fr": "Droit",
+              "ar": "الأيمن"
+            },
+            {
+              "code": "left",
+              "fr": "Gauche",
+              "ar": "الأيسر"
+            },
+            {
+              "code": "both",
+              "fr": "Les deux",
+              "ar": "كلاهما"
+            },
+            {
+              "code": "not_applicable",
+              "fr": "Sans objet",
+              "ar": "لا ينطبق"
+            }
+          ]
+        },
+        {
+          "code": "signs",
+          "type": "multi",
+          "fr": "Signes locaux",
+          "ar": "العلامات الموضعية",
+          "options": [
+            {
+              "code": "mass",
+              "fr": "Masse",
+              "ar": "كتلة"
+            },
+            {
+              "code": "tenderness",
+              "fr": "Douleur à la palpation",
+              "ar": "ألم عند الجس"
+            },
+            {
+              "code": "guarding",
+              "fr": "Défense abdominale",
+              "ar": "دفاع بطني"
+            },
+            {
+              "code": "hernia",
+              "fr": "Hernie",
+              "ar": "فتق"
+            },
+            {
+              "code": "wound",
+              "fr": "Plaie",
+              "ar": "جرح"
+            },
+            {
+              "code": "infection",
+              "fr": "Signes d'infection",
+              "ar": "علامات التهاب"
+            }
+          ]
+        },
+        {
+          "code": "findings",
+          "type": "text",
+          "fr": "Description",
+          "ar": "الوصف"
+        }
+      ]
+    },
+    {
+      "fr": "Décision",
+      "ar": "القرار",
+      "fields": [
+        {
+          "code": "decision",
+          "type": "choice",
+          "fr": "Conduite proposée",
+          "ar": "الإجراء المقترح",
+          "options": [
+            {
+              "code": "no_surgery",
+              "fr": "Pas d'opération",
+              "ar": "لا عملية"
+            },
+            {
+              "code": "watch",
+              "fr": "Surveillance",
+              "ar": "مراقبة"
+            },
+            {
+              "code": "scheduled",
+              "fr": "Opération programmée",
+              "ar": "عملية مبرمجة"
+            },
+            {
+              "code": "emergency",
+              "fr": "Opération urgente",
+              "ar": "عملية مستعجلة"
+            }
+          ]
+        },
+        {
+          "code": "planned_procedure",
+          "type": "text",
+          "fr": "Opération envisagée",
+          "ar": "العملية المقترحة"
+        },
+        {
+          "code": "informed",
+          "type": "bool",
+          "fr": "Patient informé des bénéfices et des risques",
+          "ar": "أُبلغ المريض بالفوائد والمخاطر"
+        },
+        {
+          "code": "anaesthesia_requested",
+          "type": "bool",
+          "fr": "Consultation d'anesthésie demandée",
+          "ar": "طُلبت استشارة التخدير"
+        },
+        {
+          "code": "comment",
+          "type": "text",
+          "fr": "Commentaire",
+          "ar": "ملاحظة"
+        }
+      ]
+    }
+  ]
+}

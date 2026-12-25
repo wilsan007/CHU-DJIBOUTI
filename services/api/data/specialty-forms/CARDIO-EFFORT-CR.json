@@ -1,0 +1,44 @@
+{
+  "code": "CARDIO-EFFORT-CR",
+  "fr": "Compte rendu d'épreuve d'effort",
+  "ar": "تقرير اختبار الجهد",
+  "departments": [],
+  "acts": ["CARDIO-EFFORT"],
+  "sections": [
+    {
+      "fr": "Compte rendu",
+      "ar": "التقرير",
+      "fields": [
+        {
+          "code": "duration",
+          "type": "number",
+          "fr": "Durée de l'épreuve",
+          "ar": "مدة الاختبار",
+          "unit": "min",
+          "min": 0
+        },
+        {
+          "code": "max_load",
+          "type": "number",
+          "fr": "Charge maximale",
+          "ar": "أقصى حمل",
+          "unit": "W",
+          "min": 0
+        },
+        {
+          "code": "stopping",
+          "type": "text",
+          "fr": "Motif d'arrêt",
+          "ar": "سبب التوقف"
+        },
+        {
+          "code": "conclusion",
+          "type": "text",
+          "fr": "Conclusion",
+          "ar": "الخلاصة",
+          "required": true
+        }
+      ]
+    }
+  ]
+}

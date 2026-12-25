@@ -111,6 +111,7 @@ hr {
 }
 .invoice-head {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   gap: 12px;
 }
@@ -120,6 +121,7 @@ hr {
 }
 .amount {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
   justify-content: space-between;
   gap: 8px;
@@ -336,7 +338,7 @@ hr {
 }
 .bedmap {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(140px, 100%), 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(9.5rem, 100%), 1fr));
   gap: 10px;
 }
 .bed {
@@ -349,6 +351,10 @@ hr {
   align-items: center;
   gap: 8px;
   color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.bed h3 .icon {
+  flex: none;
 }
 .bed.taken {
   border: 1px solid var(--brand);
@@ -522,7 +528,7 @@ hr {
 }
 .dash-cols {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(380px, 100%), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr));
   gap: var(--s4);
 }
 .methods {
@@ -553,6 +559,17 @@ hr {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(420px, 100%), 1fr));
   gap: var(--s5);
+}
+/* Quatre courbes : 1, 2 ou 4 de front, jamais 3 et une orpheline. */
+@media (min-width: 1100px) {
+  .trends {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (min-width: 1700px) {
+  .trends {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
 }
 .trend {
   margin: 0;
@@ -640,6 +657,15 @@ hr {
   font: 700 1.05rem / 1.2 var(--font-display);
   margin-inline-start: 6px;
 }
+@media (max-width: 400px) {
+  .patient-brand {
+    font-size: 0.875rem;
+  }
+}
+.patient .bar button {
+  flex: none;
+  min-width: var(--tap);
+}
 .patient .bar svg {
   flex: none;
 }
@@ -695,5 +721,12 @@ hr {
   }
   .patient .toasts {
     inset-block-end: 16px;
+  }
+}
+
+/* Petits écrans : pas de liste qui défile dans une page qui défile déjà. */
+@media (max-width: 900px) {
+  .alert-list {
+    max-height: none;
   }
 }

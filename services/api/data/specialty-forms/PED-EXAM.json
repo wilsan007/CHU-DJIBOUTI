@@ -1,0 +1,83 @@
+{
+  "code": "PED-EXAM",
+  "fr": "Examen pédiatrique",
+  "ar": "فحص الأطفال",
+  "departments": ["PED"],
+  "acts": [],
+  "sections": [
+    {
+      "fr": "Alimentation et croissance",
+      "ar": "التغذية والنمو",
+      "fields": [
+        {
+          "code": "feeding",
+          "type": "choice",
+          "fr": "Alimentation",
+          "ar": "التغذية",
+          "options": [
+            {
+              "code": "breast",
+              "fr": "Allaitement maternel",
+              "ar": "رضاعة طبيعية"
+            },
+            {
+              "code": "mixed",
+              "fr": "Mixte",
+              "ar": "مختلطة"
+            },
+            {
+              "code": "formula",
+              "fr": "Lait artificiel",
+              "ar": "حليب صناعي"
+            },
+            {
+              "code": "diversified",
+              "fr": "Diversifiée",
+              "ar": "متنوعة"
+            },
+            {
+              "code": "other",
+              "fr": "Autre",
+              "ar": "أخرى"
+            }
+          ]
+        },
+        {
+          "code": "growth",
+          "type": "choice",
+          "fr": "Croissance",
+          "ar": "النمو",
+          "options": [
+            {
+              "code": "normal",
+              "fr": "Normale",
+              "ar": "طبيعي"
+            },
+            {
+              "code": "slow",
+              "fr": "Lente",
+              "ar": "بطيء"
+            },
+            {
+              "code": "excessive",
+              "fr": "Excessive",
+              "ar": "مفرط"
+            }
+          ]
+        },
+        {
+          "code": "development",
+          "type": "text",
+          "fr": "Développement psychomoteur",
+          "ar": "النمو النفسي الحركي"
+        },
+        {
+          "code": "comment",
+          "type": "text",
+          "fr": "Commentaire",
+          "ar": "ملاحظة"
+        }
+      ]
+    }
+  ]
+}

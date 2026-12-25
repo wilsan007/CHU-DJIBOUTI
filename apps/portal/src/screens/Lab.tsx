@@ -5,6 +5,7 @@ import { Icon } from "../icons.tsx";
 import {
   Btn,
   Empty,
+  Callout,
   ErrorBox,
   Lane,
   Notice,
@@ -69,10 +70,14 @@ export function Lab({ me }: { me: Me }): ReactNode {
   const live = useLive(
     useCallback(async () => {
       const [r, s] = await Promise.all([
-        api<{ requests: LabRequest[] }>("/api/lab/requests"),
-        api<{ specimens: Specimen[] }>("/api/lab/specimens"),
+        api<{ requests: LabRequest[]; truncated: boolean }>("/api/lab/requests"),
+        api<{ specimens: Specimen[]; truncated: boolean }>("/api/lab/specimens"),
       ]);
-      return { requests: r.requests, specimens: s.specimens };
+      return {
+        requests: r.requests,
+        specimens: s.specimens,
+        truncated: r.truncated || s.truncated,
+      };
     }, []),
     5000,
   );
@@ -117,6 +122,7 @@ export function Lab({ me }: { me: Me }): ReactNode {
         <ErrorBox error={live.error} />
         <Notice>{notice}</Notice>
         {!live.data && !live.error && <Skeleton />}
+        {live.data?.truncated && <Callout tone="warn">{t("common.truncated")}</Callout>}
         {live.data && (
           <div className="lanes">
             <Lane title={t("lab.toCollect")} count={toCollect.length}>

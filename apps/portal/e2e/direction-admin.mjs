@@ -14,7 +14,7 @@ try {
     "pas d'administration pour la direction",
   );
   await dir.locator("[data-tile='collected']").waitFor();
-  const date = await dir.locator("input[type='date']").inputValue();
+  const date = await dir.locator("input[type='date'][aria-label='Jour']").inputValue();
   const d = (await api("dev-direction", `/api/dashboard?date=${date}`, { expect: 200 })).data;
   const tile = async (id) => (await dir.locator(`[data-tile='${id}']`).textContent()) ?? "";
   assert.equal(digits(await tile("collected")), d.revenue.collected, "encaissements");
@@ -40,9 +40,12 @@ try {
   assert.ok(!/Essai\d+/.test(text), "aucun nom de patient sur le tableau de bord");
 
   // Autre date : un jour sans activité donne des zéros, pas une erreur.
-  await dir.locator("input[type='date']").fill("2020-01-01");
-  await dir.locator("[data-tile='admissions']:has-text('0')").waitFor();
+  await dir.locator("input[type='date'][aria-label='Jour']").fill("2020-01-01");
+  // Attendre les chiffres de ce jour-là : « 10 admissions » du jour courant contient aussi un « 0 ».
+  for (let i = 0; i < 50 && digits(await tile("collected")) !== 0; i += 1)
+    await dir.waitForTimeout(200);
   assert.equal(digits(await tile("collected")), 0);
+  assert.equal(digits(await tile("admissions")), 0);
 
   // Arabe : tuiles présentes, sens de lecture inversé.
   await dir.click("button:has-text('العربية')");

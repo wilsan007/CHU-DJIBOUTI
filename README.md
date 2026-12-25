@@ -41,7 +41,7 @@ make smoke                                      # l'API répond et joint sa base
 make down                                       # arrête tout et efface la base fictive
 ```
 
-`make migrate` et `make api` utilisent le fichier `.env` : vérifier la base visée avant de les lancer. Autres commandes : `make help`.
+`make migrate` et `make api` utilisent le fichier `.env` ; une base distante est refusée sans `CHU_ALLOW_REMOTE_DB=oui`. Autres commandes : `make help`.
 
 ## Organisation
 

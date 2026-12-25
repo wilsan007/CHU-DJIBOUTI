@@ -1,0 +1,68 @@
+{
+  "code": "URO-SONDE-CR",
+  "fr": "Compte rendu de pose de sonde",
+  "ar": "تقرير تركيب القسطرة",
+  "departments": [],
+  "acts": ["URO-SONDE"],
+  "sections": [
+    {
+      "fr": "Compte rendu",
+      "ar": "التقرير",
+      "fields": [
+        {
+          "code": "catheter",
+          "type": "choice",
+          "fr": "Type de sonde",
+          "ar": "نوع القسطرة",
+          "options": [
+            {
+              "code": "bladder",
+              "fr": "Sonde vésicale",
+              "ar": "قسطرة مثانية"
+            },
+            {
+              "code": "ureteral",
+              "fr": "Sonde urétérale",
+              "ar": "قسطرة حالبة"
+            },
+            {
+              "code": "other",
+              "fr": "Autre",
+              "ar": "أخرى"
+            }
+          ]
+        },
+        {
+          "code": "urine",
+          "type": "choice",
+          "fr": "Urines",
+          "ar": "البول",
+          "options": [
+            {
+              "code": "clear",
+              "fr": "Claires",
+              "ar": "صافٍ"
+            },
+            {
+              "code": "turbid",
+              "fr": "Troubles",
+              "ar": "عكر"
+            },
+            {
+              "code": "bloody",
+              "fr": "Hématiques",
+              "ar": "دموي"
+            }
+          ]
+        },
+        {
+          "code": "conclusion",
+          "type": "text",
+          "fr": "Conclusion",
+          "ar": "الخلاصة",
+          "required": true
+        }
+      ]
+    }
+  ]
+}

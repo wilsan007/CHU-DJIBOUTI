@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { api, can } from "../api.ts";
+import { DepartmentPicker, useDepartment } from "../department.tsx";
 import { label, t } from "../i18n.ts";
 import { Icon } from "../icons.tsx";
+import { SpecialtyHistory } from "../SpecialtyForms.tsx";
 import {
   Allergies,
   Btn,
@@ -67,13 +69,16 @@ export function Doctor(): ReactNode {
   const [selected, setSelected] = useState<Entry | null>(null);
   const [error, setError] = useState<unknown>(null);
   const [notice, setNotice] = useState("");
+  const department = useDepartment("consultation", "CONS");
   const live = useLive(
     useCallback(
       async () =>
-        (await api<{ queue: Entry[] }>("/api/queue?department=CONS")).queue.filter((e) =>
-          ACTIVE.includes(e.status),
-        ),
-      [],
+        (
+          await api<{ queue: Entry[] }>(
+            `/api/queue?department=${encodeURIComponent(department.code)}`,
+          )
+        ).queue.filter((e) => ACTIVE.includes(e.status)),
+      [department.code],
     ),
     5000,
   );
@@ -96,8 +101,17 @@ export function Doctor(): ReactNode {
     <section>
       <PageHead title={t("doctor.title")} />
       <div className="stack">
-        <ErrorBox error={error ?? live.error} />
+        <ErrorBox error={error ?? live.error ?? department.error} />
         <Notice>{notice}</Notice>
+        <DepartmentPicker
+          value={department.code}
+          list={department.list}
+          onChange={(code) => {
+            department.choose(code);
+            // Le dossier ouvert appartient à l'autre file : on le referme.
+            setSelected(null);
+          }}
+        />
         {can("lab:read") && <Notifications />}
         <Split
           picked={current?.id ?? null}
@@ -146,7 +160,12 @@ export function Doctor(): ReactNode {
           }
         >
           {current ? (
-            <PatientPanel key={current.id} entry={current} onSent={setNotice} />
+            <PatientPanel
+              key={current.id}
+              entry={current}
+              departmentCode={department.code}
+              onSent={setNotice}
+            />
           ) : (
             <Empty icon="doctor" big>
               {t("doctor.pickPatient")}
@@ -213,7 +232,15 @@ function Notifications(): ReactNode {
   );
 }
 
-function PatientPanel({ entry, onSent }: { entry: Entry; onSent: (m: string) => void }): ReactNode {
+function PatientPanel({
+  entry,
+  departmentCode,
+  onSent,
+}: {
+  entry: Entry;
+  departmentCode: string;
+  onSent: (m: string) => void;
+}): ReactNode {
   const [banner, setBanner] = useState<Banner | null>(null);
   const [error, setError] = useState<unknown>(null);
 
@@ -253,10 +280,12 @@ function PatientPanel({ entry, onSent }: { entry: Entry; onSent: (m: string) => 
       </div>
       {can("lab:read") && <Results patientId={entry.patientId} />}
       {can("imaging:read") && <ImagingReports patientId={entry.patientId} />}
+      {can("clinical:read") && <SpecialtyHistory patientId={entry.patientId} />}
       {entry.encounterId && (
         <ConsultationPanel
           patientId={entry.patientId}
           encounterId={entry.encounterId}
+          departmentCode={departmentCode}
           settled={entry.settled !== false}
         />
       )}
@@ -362,7 +391,7 @@ interface OrderDraft {
   why: string;
 }
 const NO_ORDER: OrderDraft = { picked: [], emergency: false, why: "" };
-const ORDER_GROUPS = ["laboratory", "imaging", "hospitalization"] as const;
+const ORDER_GROUPS = ["laboratory", "imaging", "hospitalization", "other"] as const;
 
 function OrderForm({ entry, onSent }: { entry: Entry; onSent: (m: string) => void }): ReactNode {
   const [acts, setActs] = useState<Act[] | null>(null);

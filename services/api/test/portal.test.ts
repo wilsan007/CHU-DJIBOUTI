@@ -35,6 +35,7 @@ const CASHIER = "caissier-portal";
 const TECH = "tech-portal";
 const BIO = "bio-portal";
 const PRACT = "dr-agenda-portal";
+const OTHER = "dr-urg-portal";
 let ipCounter = 0;
 const newIp = () => `10.0.0.${++ipCounter}`;
 
@@ -55,6 +56,11 @@ before(async () => {
   await call("admin", "PUT", `/api/schedule/practitioners/${PRACT}`, {
     displayName: "Dr Agenda",
     departmentCode: "CONS",
+  });
+  // Un praticien d'un autre service : il ne doit pas être proposé ni réservable en ligne (P9-05).
+  await call("admin", "PUT", `/api/schedule/practitioners/${OTHER}`, {
+    displayName: "Dr Urgences",
+    departmentCode: "URG",
   });
   await call("admin", "PUT", `/api/schedule/practitioners/${PRACT}/availability`, {
     rules: [1, 2, 3, 4, 5, 6, 7].map((weekday) => ({
@@ -256,8 +262,37 @@ test("rendez-vous : créneaux libres, prise, plafond de 3, annulation de ses seu
   const ta = await login(a.identifier);
   const tb = await login(b.identifier);
   assert.deepEqual((await get("/api/portal/practitioners", ta)).json().practitioners, [
-    { id: PRACT, name: "Dr Agenda" },
+    {
+      id: PRACT,
+      name: "Dr Agenda",
+      departmentCode: "CONS",
+      departmentNameFr: "Consultation externe",
+      departmentNameAr: "العيادات الخارجية",
+    },
   ]);
+  const elsewhere = await post(
+    "/api/portal/me/appointments",
+    {
+      practitionerId: OTHER,
+      startsAt: new Date(Date.now() + 4 * 86_400_000).toISOString(),
+    },
+    ta,
+  );
+  assert.equal(elsewhere.statusCode, 400, elsewhere.body);
+  assert.equal(elsewhere.json().error.code, "not_bookable");
+  // D-19 : l'administrateur ouvre puis referme un service depuis le catalogue ; un service fermé n'est jamais proposé.
+  const offered = async () =>
+    ((await get("/api/portal/practitioners", ta)).json().practitioners as { id: string }[]).map(
+      (p) => p.id,
+    );
+  const setUrg = async (body: object) =>
+    assert.equal((await call("admin", "PUT", "/api/catalog/departments/URG", body)).status, 200);
+  await setUrg({ onlineBooking: true });
+  assert.ok((await offered()).includes(OTHER));
+  await setUrg({ active: false });
+  assert.ok(!(await offered()).includes(OTHER));
+  await setUrg({ active: true, onlineBooking: false });
+  assert.ok(!(await offered()).includes(OTHER));
   const day = new Date(Date.now() + 3 * 86_400_000).toISOString().slice(0, 10);
   const slots = (await get(`/api/portal/practitioners/${PRACT}/slots?date=${day}`, ta)).json()
     .slots as { startsAt: string; status: string }[];

@@ -1,0 +1,46 @@
+{
+  "code": "PED-CROIS-CR",
+  "fr": "Compte rendu de croissance",
+  "ar": "تقرير النمو",
+  "departments": [],
+  "acts": ["PED-CROIS"],
+  "sections": [
+    {
+      "fr": "Compte rendu",
+      "ar": "التقرير",
+      "fields": [
+        {
+          "code": "weight",
+          "type": "number",
+          "fr": "Poids",
+          "ar": "الوزن",
+          "unit": "kg",
+          "min": 0
+        },
+        {
+          "code": "height",
+          "type": "number",
+          "fr": "Taille",
+          "ar": "الطول",
+          "unit": "cm",
+          "min": 0
+        },
+        {
+          "code": "head",
+          "type": "number",
+          "fr": "Périmètre crânien",
+          "ar": "محيط الرأس",
+          "unit": "cm",
+          "min": 0
+        },
+        {
+          "code": "conclusion",
+          "type": "text",
+          "fr": "Conclusion",
+          "ar": "الخلاصة",
+          "required": true
+        }
+      ]
+    }
+  ]
+}

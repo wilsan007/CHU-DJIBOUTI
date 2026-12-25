@@ -1,0 +1,69 @@
+{
+  "code": "CARDIO-ECG-CR",
+  "fr": "Compte rendu d'ECG",
+  "ar": "تقرير تخطيط القلب",
+  "departments": [],
+  "acts": ["CARDIO-ECG"],
+  "sections": [
+    {
+      "fr": "Compte rendu",
+      "ar": "التقرير",
+      "fields": [
+        {
+          "code": "rhythm",
+          "type": "choice",
+          "fr": "Rythme",
+          "ar": "النظم",
+          "options": [
+            {
+              "code": "sinus",
+              "fr": "Sinusal",
+              "ar": "جيبي"
+            },
+            {
+              "code": "atrial_fibrillation",
+              "fr": "Fibrillation atriale",
+              "ar": "رجفان أذيني"
+            },
+            {
+              "code": "tachycardia",
+              "fr": "Tachycardie",
+              "ar": "تسارع"
+            },
+            {
+              "code": "bradycardia",
+              "fr": "Bradycardie",
+              "ar": "تباطؤ"
+            },
+            {
+              "code": "other",
+              "fr": "Autre",
+              "ar": "أخرى"
+            }
+          ]
+        },
+        {
+          "code": "rate",
+          "type": "number",
+          "fr": "Fréquence cardiaque",
+          "ar": "معدل نبض القلب",
+          "unit": "/min",
+          "min": 0
+        },
+        {
+          "code": "abnormalities",
+          "type": "text",
+          "fr": "Anomalies",
+          "ar": "الشواذ"
+        },
+        {
+          "code": "conclusion",
+          "type": "text",
+          "fr": "Conclusion",
+          "ar": "الخلاصة",
+          "required": true
+        }
+      ]
+    }
+  ]
+}

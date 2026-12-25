@@ -766,7 +766,7 @@ try {
       const now = (
         await api(
           "dev-direction",
-          `/api/dashboard?date=${await dir.locator("input[type='date']").inputValue()}`,
+          `/api/dashboard?date=${await dir.locator("input[type='date'][aria-label='Jour']").inputValue()}`,
         )
       ).data;
       assert.ok(now.revenue.collected > base.revenue.collected, "encaissements en hausse");
@@ -797,7 +797,12 @@ try {
       await page.click("button:has-text('Me connecter')");
       await page.locator("[data-patient-name]", { hasText: NAME }).waitFor();
       const day = new Date(Date.now() + 3 * 86_400_000).toISOString().slice(0, 10);
-      await page.locator("select").selectOption({ label: `Dr Parcours ${suffix}` });
+      if ((await page.locator("select").count()) > 1)
+        await page.locator("select").first().selectOption("CONS");
+      await page
+        .locator("select")
+        .last()
+        .selectOption({ label: `Dr Parcours ${suffix}` });
       await page.fill("input[type='date']", day);
       await page.locator("[data-slot]").first().click();
       await page.locator("[data-appointment]").first().waitFor();

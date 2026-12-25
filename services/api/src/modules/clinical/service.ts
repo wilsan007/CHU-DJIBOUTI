@@ -7,12 +7,14 @@ import { SIGNATURES } from "../../common/files.ts";
 import { appendEvent } from "../../events/outbox.ts";
 import { admissionSettled, getEncounter } from "../billing/service.ts";
 import { requireDiagnosis, vitalLimits } from "../catalog/clinical.ts";
+import { requireDepartment } from "../catalog/service.ts";
 import {
   relatedPatientIds,
   requireActivePatient,
   survivingPatient,
 } from "../identity/interface.ts";
 import { getPatient } from "../identity/service.ts";
+import { consultationForms } from "./forms.ts";
 import { renderReport } from "./report.ts";
 
 export const MAX_ATTACHMENT_BYTES = Number(process.env.MAX_ATTACHMENT_BYTES ?? 5 * 1024 * 1024);
@@ -164,12 +166,24 @@ export async function startConsultation(
       let reason = "";
       let exam = "";
       if (input.templateId !== undefined) {
-        const t = await tx.query<{ reason_text: string; exam_text: string; active: boolean }>(
-          "select reason_text, exam_text, active from clinical.templates where id = $1",
+        const t = await tx.query<{
+          reason_text: string;
+          exam_text: string;
+          active: boolean;
+          department_code: string | null;
+        }>(
+          "select reason_text, exam_text, active, department_code from clinical.templates where id = $1",
           [input.templateId],
         );
         const tpl = t.rows[0];
         if (!tpl || !tpl.active) throw notFound("Modèle");
+        // Un modèle d'un autre service ne s'applique pas ici (seuls les modèles du service et les modèles communs).
+        if (tpl.department_code !== null && tpl.department_code !== encounter.departmentCode)
+          throw new DomainError(
+            "wrong_department",
+            "Ce modèle appartient à un autre service.",
+            400,
+          );
         reason = tpl.reason_text;
         exam = tpl.exam_text;
       }
@@ -611,6 +625,7 @@ export async function closeConsultation(
     const patient = await survivingPatient(tx, row.patient_id);
     const html = renderReport({
       consultation: before,
+      forms: await consultationForms(tx, id),
       patient,
       practitionerName: row.practitioner_name ?? row.practitioner_id,
     });
@@ -802,17 +817,24 @@ export async function patientBanner(db: Db, ctx: RequestContext, ref: string) {
 
 /* ------------------------------------------------------------------ modèles par spécialité (F4-4) */
 
-export async function listTemplates(db: Db, specialty?: string) {
+export async function listTemplates(
+  db: Db,
+  filter: { specialty?: string | undefined; department?: string | undefined } = {},
+) {
   const res = await db.query<{
     id: string;
     specialty: string;
     name: string;
     reason_text: string;
     exam_text: string;
+    department_code: string | null;
   }>(
-    `select id, specialty, name, reason_text, exam_text from clinical.templates
-      where active and ($1::text is null or specialty = $1) order by specialty, name`,
-    [specialty ?? null],
+    `select id, specialty, name, reason_text, exam_text, department_code from clinical.templates
+      where active
+        and ($1::text is null or specialty = $1)
+        and ($2::text is null or department_code is null or department_code = $2)
+      order by specialty, name`,
+    [filter.specialty ?? null, filter.department ?? null],
   );
   return res.rows.map((r) => ({
     id: Number(r.id),
@@ -820,26 +842,40 @@ export async function listTemplates(db: Db, specialty?: string) {
     name: r.name,
     reasonText: r.reason_text,
     examText: r.exam_text,
+    departmentCode: r.department_code,
   }));
 }
 
 export async function saveTemplate(
   db: Db,
   ctx: RequestContext,
-  input: { specialty: string; name: string; reasonText: string; examText: string },
+  input: {
+    specialty: string;
+    name: string;
+    reasonText: string;
+    examText: string;
+    departmentCode?: string | undefined;
+  },
 ): Promise<number> {
   return withTransaction(db, async (tx) => {
+    if (input.departmentCode !== undefined) await requireDepartment(tx, input.departmentCode);
     const res = await tx.query<{ id: string }>(
-      `insert into clinical.templates (specialty, name, reason_text, exam_text) values ($1, $2, $3, $4)
-       on conflict (specialty, name) do update set reason_text = excluded.reason_text, exam_text = excluded.exam_text, active = true
+      `insert into clinical.templates (specialty, name, reason_text, exam_text, department_code)
+       values ($1, $2, $3, $4, $5)
+       on conflict (specialty, name) do update set reason_text = excluded.reason_text,
+         exam_text = excluded.exam_text, department_code = excluded.department_code, active = true
        returning id`,
-      [input.specialty, input.name, input.reasonText, input.examText],
+      [input.specialty, input.name, input.reasonText, input.examText, input.departmentCode ?? null],
     );
     await writeAudit(tx, ctx, {
       action: "clinical.template",
       entityType: "template",
       entityId: (res.rows[0] as { id: string }).id,
-      detail: { specialty: input.specialty, name: input.name },
+      detail: {
+        specialty: input.specialty,
+        name: input.name,
+        departmentCode: input.departmentCode,
+      },
     });
     return Number((res.rows[0] as { id: string }).id);
   });

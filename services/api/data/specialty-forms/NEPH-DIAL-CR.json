@@ -1,0 +1,65 @@
+{
+  "code": "NEPH-DIAL-CR",
+  "fr": "Compte rendu de séance de dialyse",
+  "ar": "تقرير جلسة غسيل الكلى",
+  "departments": [],
+  "acts": ["NEPH-DIAL"],
+  "sections": [
+    {
+      "fr": "Compte rendu",
+      "ar": "التقرير",
+      "fields": [
+        {
+          "code": "duration",
+          "type": "number",
+          "fr": "Durée de la séance",
+          "ar": "مدة الجلسة",
+          "unit": "h",
+          "min": 0
+        },
+        {
+          "code": "tolerance",
+          "type": "choice",
+          "fr": "Tolérance",
+          "ar": "التحمل",
+          "options": [
+            {
+              "code": "good",
+              "fr": "Bonne",
+              "ar": "جيدة"
+            },
+            {
+              "code": "hypotension",
+              "fr": "Hypotension",
+              "ar": "انخفاض الضغط"
+            },
+            {
+              "code": "cramps",
+              "fr": "Crampes",
+              "ar": "تشنجات"
+            },
+            {
+              "code": "other",
+              "fr": "Autre",
+              "ar": "أخرى"
+            }
+          ]
+        },
+        {
+          "code": "weight_change",
+          "type": "number",
+          "fr": "Variation de poids",
+          "ar": "تغير الوزن",
+          "unit": "kg"
+        },
+        {
+          "code": "conclusion",
+          "type": "text",
+          "fr": "Conclusion",
+          "ar": "الخلاصة",
+          "required": true
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,51 @@
+{
+  "code": "GYN-COLPO-CR",
+  "fr": "Compte rendu de colposcopie",
+  "ar": "تقرير تنظير المهبل",
+  "departments": [],
+  "acts": ["GYN-COLPO"],
+  "sections": [
+    {
+      "fr": "Compte rendu",
+      "ar": "التقرير",
+      "fields": [
+        {
+          "code": "finding",
+          "type": "choice",
+          "fr": "Colposcopie",
+          "ar": "تنظير المهبل",
+          "options": [
+            {
+              "code": "normal",
+              "fr": "Normale",
+              "ar": "طبيعية"
+            },
+            {
+              "code": "abnormal",
+              "fr": "Anormale",
+              "ar": "غير طبيعية"
+            },
+            {
+              "code": "uncertain",
+              "fr": "Incertaine",
+              "ar": "غير مؤكدة"
+            }
+          ]
+        },
+        {
+          "code": "biopsy",
+          "type": "bool",
+          "fr": "Biopsie faite",
+          "ar": "تم أخذ خزعة"
+        },
+        {
+          "code": "conclusion",
+          "type": "text",
+          "fr": "Conclusion",
+          "ar": "الخلاصة",
+          "required": true
+        }
+      ]
+    }
+  ]
+}

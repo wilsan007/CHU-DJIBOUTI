@@ -1,0 +1,44 @@
+{
+  "code": "NUTR-MAS-CR",
+  "fr": "Compte rendu de mesure nutritionnelle",
+  "ar": "تقرير القياس الغذائي",
+  "departments": [],
+  "acts": ["NUTR-MAS"],
+  "sections": [
+    {
+      "fr": "Compte rendu",
+      "ar": "التقرير",
+      "fields": [
+        {
+          "code": "weight",
+          "type": "number",
+          "fr": "Poids",
+          "ar": "الوزن",
+          "unit": "kg",
+          "min": 0
+        },
+        {
+          "code": "height",
+          "type": "number",
+          "fr": "Taille",
+          "ar": "الطول",
+          "unit": "cm",
+          "min": 0
+        },
+        {
+          "code": "plan",
+          "type": "text",
+          "fr": "Plan alimentaire",
+          "ar": "الخطة الغذائية"
+        },
+        {
+          "code": "conclusion",
+          "type": "text",
+          "fr": "Conclusion",
+          "ar": "الخلاصة",
+          "required": true
+        }
+      ]
+    }
+  ]
+}

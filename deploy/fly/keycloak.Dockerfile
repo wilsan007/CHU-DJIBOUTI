@@ -7,6 +7,10 @@ RUN /opt/keycloak/bin/kc.sh build
 # par l'API d'administration.
 USER root
 COPY infra/keycloak/realm-chu.json /tmp/realm-chu.json
+# Le client de test « chu-dev-cli » (mot de passe direct, hors page de connexion) est inactif dans l'image publique : la
+# construction échoue s'il reste actif. Pour les scripts de test, l'activer le temps du test (voir README).
+RUN sed -i '/"clientId": "chu-dev-cli"/,/"enabled"/ s|"enabled": true|"enabled": false|' /tmp/realm-chu.json \
+ && grep -A3 '"clientId": "chu-dev-cli"' /tmp/realm-chu.json | grep -q '"enabled": false'
 RUN sed -i \
       -e 's|"redirectUris": \["http://localhost:8080/\*"\]|"redirectUris": ["https://chu-djibouti-edge.fly.dev/*"]|' \
       -e 's|"webOrigins": \["http://localhost:8080"\]|"webOrigins": ["https://chu-djibouti-edge.fly.dev"]|' /tmp/realm-chu.json \

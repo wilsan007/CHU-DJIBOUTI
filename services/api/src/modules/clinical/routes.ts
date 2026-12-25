@@ -56,6 +56,12 @@ const Template = z.object({
   name: z.string().trim().min(1).max(120),
   reasonText: z.string().max(5000).default(""),
   examText: z.string().max(5000).default(""),
+  /** Service auquel le modèle se rattache ; sans service, il est commun à tous. */
+  departmentCode: z.string().trim().min(1).max(12).optional(),
+});
+const TemplateFilter = z.object({
+  specialty: z.string().trim().min(1).max(80).optional(),
+  department: z.string().trim().min(1).max(12).optional(),
 });
 
 export async function registerClinicalRoutes(app: FastifyInstance, db: Db): Promise<void> {
@@ -197,7 +203,7 @@ export async function registerClinicalRoutes(app: FastifyInstance, db: Db): Prom
     "/api/clinical/templates",
     { preHandler: requirePermission("clinical:read") },
     async (request) => ({
-      templates: await listTemplates(db, (request.query as { specialty?: string }).specialty),
+      templates: await listTemplates(db, parseWith(TemplateFilter, request.query)),
     }),
   );
   app.put(

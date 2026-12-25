@@ -1,0 +1,69 @@
+{
+  "code": "GASTRO-COLO-CR",
+  "fr": "Compte rendu de coloscopie",
+  "ar": "تقرير تنظير القولون",
+  "departments": [],
+  "acts": ["GASTRO-COLO"],
+  "sections": [
+    {
+      "fr": "Compte rendu",
+      "ar": "التقرير",
+      "fields": [
+        {
+          "code": "preparation",
+          "type": "choice",
+          "fr": "Préparation colique",
+          "ar": "تحضير القولون",
+          "options": [
+            {
+              "code": "good",
+              "fr": "Bonne",
+              "ar": "جيدة"
+            },
+            {
+              "code": "fair",
+              "fr": "Moyenne",
+              "ar": "متوسطة"
+            },
+            {
+              "code": "poor",
+              "fr": "Mauvaise",
+              "ar": "سيئة"
+            }
+          ]
+        },
+        {
+          "code": "extent",
+          "type": "choice",
+          "fr": "Étendue de l'examen",
+          "ar": "مدى الفحص",
+          "options": [
+            {
+              "code": "complete",
+              "fr": "Complète",
+              "ar": "كامل"
+            },
+            {
+              "code": "incomplete",
+              "fr": "Incomplète",
+              "ar": "غير كامل"
+            }
+          ]
+        },
+        {
+          "code": "findings",
+          "type": "text",
+          "fr": "Constats",
+          "ar": "النتائج"
+        },
+        {
+          "code": "conclusion",
+          "type": "text",
+          "fr": "Conclusion",
+          "ar": "الخلاصة",
+          "required": true
+        }
+      ]
+    }
+  ]
+}

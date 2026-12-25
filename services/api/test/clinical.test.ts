@@ -176,6 +176,73 @@ test("F4-4 : modèles par spécialité, préremplissage, réservé à l'administ
   assert.equal(c.body.exam, "Pieds, tension, poids.");
 });
 
+test("P9-07 : un modèle ne s'applique qu'à son service ; les modèles communs restent proposés", async () => {
+  const common = await call("admin", "PUT", "/api/clinical/templates", {
+    specialty: "général",
+    name: "Modèle commun",
+    reasonText: "Raison commune",
+    examText: "Examen commun",
+  });
+  const cons = await call("admin", "PUT", "/api/clinical/templates", {
+    specialty: "médecine générale",
+    name: "Modèle consultation externe",
+    reasonText: "Raison CONS",
+    examText: "Examen CONS",
+    departmentCode: "CONS",
+  });
+  const urg = await call("admin", "PUT", "/api/clinical/templates", {
+    specialty: "urgences",
+    name: "Modèle urgences",
+    reasonText: "Raison URG",
+    examText: "Examen URG",
+    departmentCode: "URG",
+  });
+  assert.equal(common.status, 200, common.raw);
+  assert.equal(cons.status, 200, cons.raw);
+  assert.equal(urg.status, 200, urg.raw);
+
+  const names = async (url: string): Promise<string[]> =>
+    (await call("doctor", "GET", url)).body.templates.map((x: { name: string }) => x.name);
+  const forCons = await names("/api/clinical/templates?department=CONS");
+  assert.ok(forCons.includes("Modèle commun"), "le modèle commun est proposé");
+  assert.ok(forCons.includes("Modèle consultation externe"), "le modèle du service est proposé");
+  assert.ok(!forCons.includes("Modèle urgences"), "le modèle d'un autre service ne l'est pas");
+  const all = await call("doctor", "GET", "/api/clinical/templates");
+  assert.ok(all.body.templates.some((x: { name: string }) => x.name === "Modèle urgences"));
+  assert.equal(
+    all.body.templates.find((x: { name: string }) => x.name === "Modèle consultation externe")
+      .departmentCode,
+    "CONS",
+  );
+
+  const patient = await newPatient(call);
+  const adm = await admitPatient(call, patient.id);
+  const refused = await call(
+    "doctor",
+    "POST",
+    "/api/consultations",
+    { patientId: patient.id, encounterId: adm.encounter.id, templateId: urg.body.id },
+    DR1,
+  );
+  assert.equal(refused.status, 400, refused.raw);
+  assert.equal(refused.body.error.code, "wrong_department");
+  const ok = await call(
+    "doctor",
+    "POST",
+    "/api/consultations",
+    { patientId: patient.id, encounterId: adm.encounter.id, templateId: cons.body.id },
+    DR1,
+  );
+  assert.equal(ok.status, 201, ok.raw);
+  assert.equal(ok.body.reason, "Raison CONS");
+  const unknown = await call("admin", "PUT", "/api/clinical/templates", {
+    specialty: "x",
+    name: "y",
+    departmentCode: "ZZZ",
+  });
+  assert.equal(unknown.status, 404, unknown.raw);
+});
+
 test("modification simultanée : rien n'est écrasé, les deux versions sont renvoyées", async () => {
   const { consultation } = await startConsultation(call, DR1);
   const first = await call(

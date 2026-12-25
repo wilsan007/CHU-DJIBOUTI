@@ -90,6 +90,12 @@ test("sans configuration : journal seulement, aucun envoi", async () => {
   await providerFromEnv({}, (m) => seen.push(m)).send({ to: "77123456", text: "Rappel" });
   assert.equal(calls.length, 0);
   assert.match(seen[0]!, /aucune passerelle/);
+  assert.ok(!seen[0]!.includes("Rappel"), "le contenu (code de connexion) n'est jamais journalisé");
+  await providerFromEnv({ SMS_LOG_CONTENT: "oui" }, (m) => seen.push(m)).send({
+    to: "77123456",
+    text: "Code 123456",
+  });
+  assert.match(seen[1]!, /Code 123456/);
   const p = providerFromEnv(
     { SMS_GATEWAY_URL: url, SMS_FIELD_TO: "n", SMS_FIELD_TEXT: "t" },
     () => {},

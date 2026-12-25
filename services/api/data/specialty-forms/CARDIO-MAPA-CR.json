@@ -1,0 +1,34 @@
+{
+  "code": "CARDIO-MAPA-CR",
+  "fr": "Compte rendu de MAPA",
+  "ar": "تقرير مراقبة ضغط الدم",
+  "departments": [],
+  "acts": ["CARDIO-MAPA"],
+  "sections": [
+    {
+      "fr": "Compte rendu",
+      "ar": "التقرير",
+      "fields": [
+        {
+          "code": "day_bp",
+          "type": "text",
+          "fr": "Moyenne de jour (mmHg)",
+          "ar": "المتوسط النهاري (mmHg)"
+        },
+        {
+          "code": "night_bp",
+          "type": "text",
+          "fr": "Moyenne de nuit (mmHg)",
+          "ar": "المتوسط الليلي (mmHg)"
+        },
+        {
+          "code": "conclusion",
+          "type": "text",
+          "fr": "Conclusion",
+          "ar": "الخلاصة",
+          "required": true
+        }
+      ]
+    }
+  ]
+}

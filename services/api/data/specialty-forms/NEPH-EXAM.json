@@ -1,0 +1,81 @@
+{
+  "code": "NEPH-EXAM",
+  "fr": "Examen néphrologique",
+  "ar": "فحص الكلى",
+  "departments": ["NEPH"],
+  "acts": [],
+  "sections": [
+    {
+      "fr": "Mesures et signes",
+      "ar": "القياسات والعلامات",
+      "fields": [
+        {
+          "code": "diuresis",
+          "type": "number",
+          "fr": "Diurèse",
+          "ar": "إدرار البول",
+          "unit": "mL/24h",
+          "min": 0
+        },
+        {
+          "code": "edema",
+          "type": "choice",
+          "fr": "Œdèmes",
+          "ar": "الوذمة",
+          "options": [
+            {
+              "code": "none",
+              "fr": "Absents",
+              "ar": "غائبة"
+            },
+            {
+              "code": "lower_limbs",
+              "fr": "Membres inférieurs",
+              "ar": "الطرفان السفليان"
+            },
+            {
+              "code": "generalized",
+              "fr": "Généralisés",
+              "ar": "معممة"
+            }
+          ]
+        },
+        {
+          "code": "dialysis",
+          "type": "bool",
+          "fr": "Dialyse en cours",
+          "ar": "غسيل الكلى جارٍ"
+        },
+        {
+          "code": "access",
+          "type": "choice",
+          "fr": "Accès vasculaire",
+          "ar": "المنفذ الوعائي",
+          "options": [
+            {
+              "code": "none",
+              "fr": "Aucun",
+              "ar": "لا يوجد"
+            },
+            {
+              "code": "fistula",
+              "fr": "Fistule artério-veineuse",
+              "ar": "ناسور شرياني وريدي"
+            },
+            {
+              "code": "catheter",
+              "fr": "Cathéter",
+              "ar": "قسطرة"
+            }
+          ]
+        },
+        {
+          "code": "comment",
+          "type": "text",
+          "fr": "Commentaire",
+          "ar": "ملاحظة"
+        }
+      ]
+    }
+  ]
+}

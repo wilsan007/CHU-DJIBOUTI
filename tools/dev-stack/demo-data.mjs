@@ -4,6 +4,9 @@
 // médicaments, diagnostics, articles de stock, recettes d'actes, lots en stock, lits et quelques patients.
 // Rejouable sans dommage (les imports mettent à jour, les créations déjà faites sont ignorées).
 // Sans dépendance : utilise seulement fetch. Variables : KEYCLOAK_URL (…/auth ou racine), API_URL, CHU_DEV_USER_PASSWORD.
+import { readdirSync, readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import {
   acts,
   DATE,
@@ -70,6 +73,30 @@ await importCsv(
   ),
   "Actes",
 );
+
+// 2 bis. Formulaires d'examen spécialisé et comptes rendus d'actes (P9-04). Rejouable : une définition identique ne
+// crée pas de nouvelle version.
+const formsDir = join(
+  dirname(fileURLToPath(import.meta.url)),
+  "..",
+  "..",
+  "services",
+  "api",
+  "data",
+  "specialty-forms",
+);
+let formsPublished = 0;
+for (const file of readdirSync(formsDir)
+  .filter((f) => f.endsWith(".json"))
+  .sort()) {
+  const definition = JSON.parse(readFileSync(join(formsDir, file), "utf8"));
+  const { data } = await call("dev-admin", "/api/clinical/forms", {
+    method: "PUT",
+    body: definition,
+  });
+  if (data.created) formsPublished += 1;
+}
+console.log(`Formulaires spécialisés : ${formsPublished} nouvelle(s) version(s) publiée(s)`);
 
 // 3. Diagnostics, médicaments, interactions, posologies
 await importCsv(

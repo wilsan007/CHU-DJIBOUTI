@@ -1,0 +1,56 @@
+{
+  "code": "NEURO-EEG-CR",
+  "fr": "Compte rendu d'EEG",
+  "ar": "تقرير تخطيط الدماغ الكهربائي",
+  "departments": [],
+  "acts": ["NEURO-EEG"],
+  "sections": [
+    {
+      "fr": "Compte rendu",
+      "ar": "التقرير",
+      "fields": [
+        {
+          "code": "background",
+          "type": "choice",
+          "fr": "Activité de fond",
+          "ar": "النشاط الأساسي",
+          "options": [
+            {
+              "code": "normal",
+              "fr": "Normale",
+              "ar": "طبيعي"
+            },
+            {
+              "code": "slow",
+              "fr": "Ralentie",
+              "ar": "بطيء"
+            },
+            {
+              "code": "fast",
+              "fr": "Rapide",
+              "ar": "سريع"
+            },
+            {
+              "code": "disorganized",
+              "fr": "Désorganisée",
+              "ar": "غير منظم"
+            }
+          ]
+        },
+        {
+          "code": "abnormalities",
+          "type": "text",
+          "fr": "Anomalies",
+          "ar": "الشواذ"
+        },
+        {
+          "code": "conclusion",
+          "type": "text",
+          "fr": "Conclusion",
+          "ar": "الخلاصة",
+          "required": true
+        }
+      ]
+    }
+  ]
+}

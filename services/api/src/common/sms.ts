@@ -84,7 +84,12 @@ export function providerFromEnv(
   if (!env.SMS_GATEWAY_URL) {
     return {
       send: async (m) =>
-        void log(`rappel prêt à l'envoi (aucune passerelle configurée) : ${m.text}`),
+        void log(
+          // Un code de connexion est un secret : il ne s'écrit dans le journal qu'en démonstration, sur choix explicite.
+          env.SMS_LOG_CONTENT === "oui"
+            ? `message non envoyé (aucune passerelle configurée) : ${m.text}`
+            : `message non envoyé (aucune passerelle configurée) pour ${maskPhone(m.to)}`,
+        ),
     };
   }
   return httpSmsProvider(

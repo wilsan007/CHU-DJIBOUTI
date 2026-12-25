@@ -6,10 +6,13 @@ import { can, PERMISSIONS } from "./auth/permissions.ts";
 import type { Db } from "./db.ts";
 import { DomainError } from "./errors.ts";
 import { databaseFailure, requestFailure } from "./failures.ts";
+import { registerIdempotency } from "./idempotency.ts";
 import { registerAppointmentRoutes } from "./modules/appointments/routes.ts";
 import { registerHistoryRoutes } from "./history.ts";
 import { registerClinicalRoutes } from "./modules/clinical/routes.ts";
+import { registerFormRoutes } from "./modules/clinical/form-routes.ts";
 import type { UserDirectory } from "./modules/admin/directory.ts";
+import { registerNursingRoutes } from "./modules/nursing/routes.ts";
 import { registerAdminRoutes } from "./modules/admin/routes.ts";
 import { checkAccount } from "./modules/admin/service.ts";
 import { registerDashboardRoutes } from "./modules/dashboard/routes.ts";
@@ -79,6 +82,8 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
       throw error;
     }
   });
+
+  registerIdempotency(app, deps.db);
 
   app.setErrorHandler((error, request, reply) => {
     if (error instanceof DomainError) {
@@ -169,6 +174,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   await registerOrderRoutes(app, deps.db);
   await registerAppointmentRoutes(app, deps.db);
   await registerClinicalRoutes(app, deps.db);
+  await registerFormRoutes(app, deps.db);
   await registerPrescriptionRoutes(app, deps.db);
   await registerPharmacyRoutes(app, deps.db);
   await registerStockRoutes(app, deps.db);
@@ -176,6 +182,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   await registerImagingRoutes(app, deps.db, deps.pacs ?? null);
   if (deps.portal) await registerPortalRoutes(app, deps.db, deps.portal);
   await registerHospitalizationRoutes(app, deps.db);
+  await registerNursingRoutes(app, deps.db);
   await registerAdminRoutes(app, deps.db, deps.directory ?? null);
   await registerStaffRoutes(app, deps.db, deps.directory ?? null);
   await registerDashboardRoutes(app, deps.db);

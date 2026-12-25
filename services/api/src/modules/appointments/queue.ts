@@ -50,6 +50,36 @@ const toEntry = (r: Row, now: Date): QueueEntry => ({
 });
 
 /**
+ * Numéro suivant du jour. Après minuit, la numérotation repart à 001 alors que des patients de la veille attendent encore :
+ * leurs numéros sont sautés, pour que l'écran d'appel ne montre jamais le même numéro pour deux personnes.
+ */
+async function nextTicket(
+  tx: Tx,
+  department: string,
+  day: string,
+  now: Date,
+): Promise<{ number: number; ticket: string }> {
+  for (;;) {
+    // La ligne du compteur reste verrouillée jusqu'à la fin de la transaction : deux arrivées simultanées se suivent.
+    const counter = await tx.query<{ value: number }>(
+      `insert into appointments.queue_counters (department_code, queue_date, value) values ($1, $2, 1)
+         on conflict (department_code, queue_date) do update set value = appointments.queue_counters.value + 1
+       returning value`,
+      [department, day],
+    );
+    const number = (counter.rows[0] as { value: number }).value;
+    const ticket = `${department}-${String(number).padStart(3, "0")}`;
+    const shown = await tx.query(
+      `select 1 from appointments.queue_entries
+        where department_code = $1 and ticket = $4 and ${inQueueNow("$2", "$3")}
+          and status in ('waiting', 'called', 'in_consultation')`,
+      [department, day, now, ticket],
+    );
+    if (!shown.rowCount) return { number, ticket };
+  }
+}
+
+/**
  * Entrée en file d'attente à l'arrivée du patient (événement EncounterStarted).
  * Urgences d'abord, puis les patients avec rendez-vous du jour, puis les autres, par ordre d'arrivée.
  */
@@ -67,14 +97,7 @@ export async function enqueueArrival(
   const appointmentId = await todaysAppointment(tx, family, input.departmentCode, now);
   const priority = input.departmentCode === "URG" ? 0 : appointmentId ? 1 : 2;
   const day = localDate(now);
-  const counter = await tx.query<{ value: number }>(
-    `insert into appointments.queue_counters (department_code, queue_date, value) values ($1, $2, 1)
-       on conflict (department_code, queue_date) do update set value = appointments.queue_counters.value + 1
-     returning value`,
-    [input.departmentCode, day],
-  );
-  const number = (counter.rows[0] as { value: number }).value;
-  const ticket = `${input.departmentCode}-${String(number).padStart(3, "0")}`;
+  const { number, ticket } = await nextTicket(tx, input.departmentCode, day, now);
   const res = await tx.query<Row>(
     `insert into appointments.queue_entries
        (patient_id, department_code, queue_date, number, ticket, priority, arrived_at, encounter_id, appointment_id)

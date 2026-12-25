@@ -1,0 +1,36 @@
+{
+  "code": "OPH-REFRAC-CR",
+  "fr": "Compte rendu de réfraction",
+  "ar": "تقرير قياس الانكسار",
+  "departments": [],
+  "acts": ["OPH-REFRAC"],
+  "sections": [
+    {
+      "fr": "Compte rendu",
+      "ar": "التقرير",
+      "fields": [
+        {
+          "code": "refraction",
+          "type": "text",
+          "fr": "Réfraction",
+          "ar": "الانكسار",
+          "sides": true
+        },
+        {
+          "code": "correction",
+          "type": "text",
+          "fr": "Correction retenue",
+          "ar": "التصحيح المعتمد",
+          "sides": true
+        },
+        {
+          "code": "conclusion",
+          "type": "text",
+          "fr": "Conclusion",
+          "ar": "الخلاصة",
+          "required": true
+        }
+      ]
+    }
+  ]
+}

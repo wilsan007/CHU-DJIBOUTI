@@ -166,8 +166,16 @@ export async function addAbsence(
   });
 }
 
-/** Créneaux d'un jour local : libres, pris ou en absence. */
-export async function slotsFor(tx: Tx | Db, practitionerId: string, date: string): Promise<Slot[]> {
+/**
+ * Créneaux d'un jour local : libres, pris ou en absence. `ignoreAppointment` : rendez-vous en cours de report, dont la place
+ * se libère dans la même transaction.
+ */
+export async function slotsFor(
+  tx: Tx | Db,
+  practitionerId: string,
+  date: string,
+  ignoreAppointment?: string,
+): Promise<Slot[]> {
   const rules = await tx.query<{ start_time: string; end_time: string; slot_minutes: number }>(
     `select start_time::text, end_time::text, slot_minutes from appointments.availability
       where practitioner_id = $1 and weekday = $2 order by start_time`,
@@ -180,11 +188,12 @@ export async function slotsFor(tx: Tx | Db, practitionerId: string, date: string
   const booked = await tx.query<{ starts_at: Date; ends_at: Date }>(
     `select starts_at, ends_at from appointments.appointments
       where practitioner_id = $1 and status in ('booked', 'arrived')
-        and starts_at >= $2 and starts_at < $3`,
+        and starts_at >= $2 and starts_at < $3 and ($4::uuid is null or id <> $4)`,
     [
       practitionerId,
       localToUtc(date, "00:00"),
       new Date(localToUtc(date, "00:00").getTime() + 86_400_000),
+      ignoreAppointment ?? null,
     ],
   );
   // Chevauchement et non égalité : après un changement de durée des créneaux, un rendez-vous déjà pris de 9 h 00 à 9 h 30
@@ -216,11 +225,12 @@ export async function assertBookableSlot(
   practitionerId: string,
   startsAt: Date,
   now: Date = new Date(),
+  ignoreAppointment?: string,
 ): Promise<{ endsAt: Date }> {
   if (startsAt.getTime() <= now.getTime()) {
     throw new DomainError("slot_in_past", "Ce créneau est passé.", 400);
   }
-  const slots = await slotsFor(tx, practitionerId, localDate(startsAt));
+  const slots = await slotsFor(tx, practitionerId, localDate(startsAt), ignoreAppointment);
   const slot = slots.find((s) => new Date(s.startsAt).getTime() === startsAt.getTime());
   if (!slot)
     throw new DomainError(

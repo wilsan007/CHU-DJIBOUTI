@@ -71,6 +71,13 @@ const SCREENS: Screen[] = [
       import("./screens/Hospitalization.tsx").then((m) => ({ default: m.Hospitalization })),
   },
   {
+    id: "tickets",
+    permission: "ticket:work",
+    load: () => import("./screens/Tickets.tsx").then((m) => ({ default: m.Tickets })),
+    // Laboratoire et imagerie traitent leurs tickets dans leur propre écran.
+    visible: (me) => me.roles.some((r) => r === "nurse" || r === "pharmacy"),
+  },
+  {
     id: "material",
     permission: "stock:consume",
     load: () => import("./screens/Material.tsx").then((m) => ({ default: m.Material })),

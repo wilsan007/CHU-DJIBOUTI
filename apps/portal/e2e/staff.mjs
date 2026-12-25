@@ -86,7 +86,7 @@ try {
   const aide = await aidePanel.getAttribute("data-member-panel");
   await hr
     .locator(`[data-member-panel='${aide}']`)
-    .locator("text=/Rattacher un compte \\(identifiant\\) : [0-9a-f-]{36}/")
+    .locator("text=/Compte de connexion : [0-9a-f-]{36}/")
     .waitFor();
   const created = (await api("dev-hr", "/api/staff", { expect: 200 })).data.staff.find(
     (m) => m.matricule === aide,

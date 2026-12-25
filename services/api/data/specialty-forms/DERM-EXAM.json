@@ -1,0 +1,116 @@
+{
+  "code": "DERM-EXAM",
+  "fr": "Examen dermatologique",
+  "ar": "الفحص الجلدي",
+  "departments": ["DERM"],
+  "acts": [],
+  "sections": [
+    {
+      "fr": "Lésions",
+      "ar": "الآفات",
+      "fields": [
+        {
+          "code": "lesions",
+          "type": "multi",
+          "fr": "Type de lésions",
+          "ar": "نوع الآفات",
+          "options": [
+            {
+              "code": "macule",
+              "fr": "Macule",
+              "ar": "بقعة"
+            },
+            {
+              "code": "papule",
+              "fr": "Papule",
+              "ar": "حطاطة"
+            },
+            {
+              "code": "vesicle",
+              "fr": "Vésicule",
+              "ar": "حويصلة"
+            },
+            {
+              "code": "pustule",
+              "fr": "Pustule",
+              "ar": "بثرة"
+            },
+            {
+              "code": "plaque",
+              "fr": "Plaque",
+              "ar": "لويحة"
+            },
+            {
+              "code": "nodule",
+              "fr": "Nodule",
+              "ar": "عقدة"
+            },
+            {
+              "code": "ulcer",
+              "fr": "Ulcère",
+              "ar": "قرحة"
+            },
+            {
+              "code": "erosion",
+              "fr": "Érosion",
+              "ar": "تآكل"
+            }
+          ]
+        },
+        {
+          "code": "sites",
+          "type": "multi",
+          "fr": "Siège",
+          "ar": "الموضع",
+          "options": [
+            {
+              "code": "head",
+              "fr": "Tête",
+              "ar": "الرأس"
+            },
+            {
+              "code": "trunk",
+              "fr": "Tronc",
+              "ar": "الجذع"
+            },
+            {
+              "code": "upper_limbs",
+              "fr": "Membres supérieurs",
+              "ar": "الطرفان العلويان"
+            },
+            {
+              "code": "lower_limbs",
+              "fr": "Membres inférieurs",
+              "ar": "الطرفان السفليان"
+            },
+            {
+              "code": "mucosa",
+              "fr": "Muqueuses",
+              "ar": "الأغشية المخاطية"
+            },
+            {
+              "code": "palms_soles",
+              "fr": "Paumes et plantes",
+              "ar": "الراحتان والأخمصان"
+            }
+          ]
+        },
+        {
+          "code": "extent",
+          "type": "number",
+          "fr": "Étendue (surface corporelle)",
+          "ar": "المدى (مساحة الجسم)",
+          "unit": "%",
+          "min": 0,
+          "max": 100
+        },
+        {
+          "code": "comment",
+          "type": "text",
+          "fr": "Commentaire",
+          "ar": "ملاحظة"
+        }
+      ]
+    }
+  ]
+}

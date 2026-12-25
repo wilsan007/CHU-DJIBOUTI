@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { api, ApiError, can } from "../api.ts";
 import { label, t } from "../i18n.ts";
+import { SpecialtyForms } from "../SpecialtyForms.tsx";
 import {
   Btn,
   ErrorBox,
@@ -53,10 +54,13 @@ const VITALS = [
 export function ConsultationPanel({
   patientId,
   encounterId,
+  departmentCode,
   settled = true,
 }: {
   patientId: string;
   encounterId: string;
+  /** Service de l'admission : filtre les modèles de consultation (ceux du service et les modèles communs). */
+  departmentCode?: string | undefined;
   /** Admission payée à la caisse : sinon la consultation ne peut pas commencer. */
   settled?: boolean;
 }): ReactNode {
@@ -64,6 +68,7 @@ export function ConsultationPanel({
   const [error, setError] = useState<unknown>(null);
   const [notice, setNotice] = useState("");
   const [draft, setDraft] = useDraft<TextDraft>(`texts:${encounterId}`);
+  const [formsUnsaved, setFormsUnsaved] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -88,6 +93,7 @@ export function ConsultationPanel({
       <StartConsultation
         patientId={patientId}
         encounterId={encounterId}
+        departmentCode={departmentCode}
         settled={settled}
         onStarted={load}
       />
@@ -110,6 +116,11 @@ export function ConsultationPanel({
         }}
       />
       <Vitals consultation={consultation} disabled={closed} onChanged={load} />
+      <SpecialtyForms
+        key={consultation.status}
+        path={`/api/consultations/${consultation.id}`}
+        onUnsaved={setFormsUnsaved}
+      />
       <Diagnoses consultation={consultation} disabled={closed} onChanged={load} />
       {!closed && can("prescription:write") && (
         <Prescription patientId={patientId} consultationId={consultation.id} />
@@ -122,7 +133,9 @@ export function ConsultationPanel({
               ? t("why.diagnosis")
               : draft
                 ? t("why.unsaved")
-                : null
+                : formsUnsaved
+                  ? t("why.formUnsaved")
+                  : null
           }
           onClosed={() => {
             setNotice(t("consult.close.done"));
@@ -137,11 +150,13 @@ export function ConsultationPanel({
 function StartConsultation({
   patientId,
   encounterId,
+  departmentCode,
   settled,
   onStarted,
 }: {
   patientId: string;
   encounterId: string;
+  departmentCode?: string | undefined;
   settled: boolean;
   onStarted: () => Promise<void>;
 }): ReactNode {
@@ -149,10 +164,11 @@ function StartConsultation({
   const [templateId, setTemplateId] = useState("");
   const [error, setError] = useState<unknown>(null);
   useEffect(() => {
-    api<{ templates: Template[] }>("/api/clinical/templates")
+    const filter = departmentCode ? `?department=${encodeURIComponent(departmentCode)}` : "";
+    api<{ templates: Template[] }>(`/api/clinical/templates${filter}`)
       .then((r) => setTemplates(r.templates))
       .catch(() => setTemplates([]));
-  }, []);
+  }, [departmentCode]);
   const start = async (): Promise<void> => {
     setError(null);
     try {

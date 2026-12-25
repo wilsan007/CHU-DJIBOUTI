@@ -1,0 +1,276 @@
+{
+  "code": "ANEST-EXAM",
+  "fr": "Consultation d'anesthésie",
+  "ar": "استشارة التخدير",
+  "departments": ["ANEST"],
+  "acts": [],
+  "sections": [
+    {
+      "fr": "Antécédents",
+      "ar": "السوابق",
+      "fields": [
+        {
+          "code": "planned_procedure",
+          "type": "text",
+          "fr": "Opération prévue",
+          "ar": "العملية المقررة"
+        },
+        {
+          "code": "past_anaesthesia",
+          "type": "text",
+          "fr": "Anesthésies antérieures et incidents",
+          "ar": "تخدير سابق وحوادثه"
+        },
+        {
+          "code": "family_problem",
+          "type": "bool",
+          "fr": "Problème d'anesthésie dans la famille",
+          "ar": "مشكلة تخدير في العائلة"
+        },
+        {
+          "code": "treatments",
+          "type": "text",
+          "fr": "Traitements en cours",
+          "ar": "العلاجات الحالية"
+        },
+        {
+          "code": "conditions",
+          "type": "multi",
+          "fr": "Maladies connues",
+          "ar": "أمراض معروفة",
+          "options": [
+            {
+              "code": "cardiac",
+              "fr": "Cardiaque",
+              "ar": "قلبية"
+            },
+            {
+              "code": "respiratory",
+              "fr": "Respiratoire",
+              "ar": "تنفسية"
+            },
+            {
+              "code": "renal",
+              "fr": "Rénale",
+              "ar": "كلوية"
+            },
+            {
+              "code": "diabetes",
+              "fr": "Diabète",
+              "ar": "السكري"
+            },
+            {
+              "code": "hypertension",
+              "fr": "Hypertension",
+              "ar": "ارتفاع ضغط الدم"
+            },
+            {
+              "code": "other",
+              "fr": "Autre",
+              "ar": "أخرى"
+            }
+          ]
+        },
+        {
+          "code": "smoker",
+          "type": "bool",
+          "fr": "Fumeur",
+          "ar": "مدخن"
+        },
+        {
+          "code": "khat",
+          "type": "bool",
+          "fr": "Consommation de khat",
+          "ar": "تعاطي القات"
+        }
+      ]
+    },
+    {
+      "fr": "Voies aériennes",
+      "ar": "المجرى الهوائي",
+      "fields": [
+        {
+          "code": "mallampati",
+          "type": "choice",
+          "fr": "Classe de Mallampati",
+          "ar": "تصنيف مالامباتي",
+          "options": [
+            {
+              "code": "i",
+              "fr": "I",
+              "ar": "الدرجة 1"
+            },
+            {
+              "code": "ii",
+              "fr": "II",
+              "ar": "الدرجة 2"
+            },
+            {
+              "code": "iii",
+              "fr": "III",
+              "ar": "الدرجة 3"
+            },
+            {
+              "code": "iv",
+              "fr": "IV",
+              "ar": "الدرجة 4"
+            }
+          ]
+        },
+        {
+          "code": "neck",
+          "type": "choice",
+          "fr": "Mobilité du cou",
+          "ar": "حركة الرقبة",
+          "options": [
+            {
+              "code": "normal",
+              "fr": "Normale",
+              "ar": "طبيعية"
+            },
+            {
+              "code": "limited",
+              "fr": "Limitée",
+              "ar": "محدودة"
+            }
+          ]
+        },
+        {
+          "code": "loose_teeth",
+          "type": "bool",
+          "fr": "Dents mobiles ou prothèse",
+          "ar": "أسنان متحركة أو تركيبة"
+        },
+        {
+          "code": "difficult_airway",
+          "type": "bool",
+          "fr": "Intubation difficile prévue",
+          "ar": "توقع تنبيب صعب"
+        }
+      ]
+    },
+    {
+      "fr": "Conclusion",
+      "ar": "الخلاصة",
+      "fields": [
+        {
+          "code": "asa",
+          "type": "choice",
+          "fr": "Classe ASA",
+          "ar": "تصنيف ASA",
+          "options": [
+            {
+              "code": "asa1",
+              "fr": "ASA I",
+              "ar": "الدرجة 1"
+            },
+            {
+              "code": "asa2",
+              "fr": "ASA II",
+              "ar": "الدرجة 2"
+            },
+            {
+              "code": "asa3",
+              "fr": "ASA III",
+              "ar": "الدرجة 3"
+            },
+            {
+              "code": "asa4",
+              "fr": "ASA IV",
+              "ar": "الدرجة 4"
+            },
+            {
+              "code": "asa5",
+              "fr": "ASA V",
+              "ar": "الدرجة 5"
+            },
+            {
+              "code": "asa6",
+              "fr": "ASA VI",
+              "ar": "الدرجة 6"
+            }
+          ]
+        },
+        {
+          "code": "technique",
+          "type": "multi",
+          "fr": "Technique proposée",
+          "ar": "التقنية المقترحة",
+          "options": [
+            {
+              "code": "general",
+              "fr": "Anesthésie générale",
+              "ar": "تخدير عام"
+            },
+            {
+              "code": "spinal",
+              "fr": "Rachianesthésie",
+              "ar": "تخدير نصفي"
+            },
+            {
+              "code": "epidural",
+              "fr": "Péridurale",
+              "ar": "تخدير فوق الجافية"
+            },
+            {
+              "code": "regional",
+              "fr": "Locorégionale",
+              "ar": "تخدير موضعي ناحي"
+            },
+            {
+              "code": "local",
+              "fr": "Locale",
+              "ar": "تخدير موضعي"
+            }
+          ]
+        },
+        {
+          "code": "fasting_explained",
+          "type": "bool",
+          "fr": "Consignes de jeûne expliquées",
+          "ar": "شُرحت تعليمات الصيام"
+        },
+        {
+          "code": "informed",
+          "type": "bool",
+          "fr": "Patient informé des bénéfices et des risques",
+          "ar": "أُبلغ المريض بالفوائد والمخاطر"
+        },
+        {
+          "code": "opinion",
+          "type": "choice",
+          "fr": "Avis",
+          "ar": "الرأي",
+          "options": [
+            {
+              "code": "accepted",
+              "fr": "Accord pour l'anesthésie",
+              "ar": "موافقة على التخدير"
+            },
+            {
+              "code": "more_tests",
+              "fr": "Examens complémentaires nécessaires",
+              "ar": "فحوص إضافية لازمة"
+            },
+            {
+              "code": "postponed",
+              "fr": "À reporter",
+              "ar": "يؤجل"
+            },
+            {
+              "code": "refused",
+              "fr": "Contre-indication",
+              "ar": "موانع"
+            }
+          ]
+        },
+        {
+          "code": "comment",
+          "type": "text",
+          "fr": "Commentaire",
+          "ar": "ملاحظة"
+        }
+      ]
+    }
+  ]
+}

@@ -94,18 +94,29 @@ const view = (r: Row) => ({
   prescriber: { id: r.prescriber_id, name: r.prescriber_name },
 });
 
+/**
+ * Liste de travail : tout ce qui reste à faire (plafond de sécurité, signalé par `truncated`) et les derniers terminés.
+ */
+const OPEN_WORK_MAX = 2000;
+const RECENT_DONE = 300;
+
 export async function listRequests(
   db: Db,
   filter: { status?: string | undefined; patientId?: string | undefined },
 ) {
   const ids = filter.patientId ? await relatedPatientIds(db, filter.patientId) : null;
   const res = await db.query<Row>(
-    // Examens à faire d'abord puis les plus récents (une liste du plus ancien au plus récent se figerait une fois la limite
-    // atteinte) ; ceux dont le ticket a été annulé par un avoir avant l'examen ne sont plus à faire.
-    `select * from (
+    // Tous les examens à faire, du plus ancien au plus récent (personne ne sort de la liste parce qu'il attend depuis
+    // longtemps), puis les derniers rendus. Ceux dont le ticket a été annulé par un avoir ne sont plus à faire.
+    `with matching as (
        select ${COLS} from imaging.requests q
-        where ($1::text is null or status = $1) and ($2::uuid[] is null or patient_id = any($2)) and ${NOT_CANCELLED}
-        order by (status <> 'reported') desc, coalesce(scheduled_for, created_at) desc limit 300) work
+        where ($1::text is null or status = $1) and ($2::uuid[] is null or patient_id = any($2)) and ${NOT_CANCELLED})
+     select * from (
+       (select * from matching where status <> 'reported'
+         order by coalesce(scheduled_for, created_at), number limit ${OPEN_WORK_MAX + 1})
+       union all
+       (select * from matching where status = 'reported'
+         order by coalesce(scheduled_for, created_at) desc limit ${RECENT_DONE})) work
       order by coalesce(scheduled_for, created_at), number`,
     [filter.status ?? null, ids],
   );
@@ -113,7 +124,12 @@ export async function listRequests(
     db,
     res.rows.map((r) => r.patient_id),
   );
-  return res.rows.map((r) => ({ ...view(r), patient: people.get(r.patient_id) ?? null }));
+  const requests = res.rows.map((r) => ({
+    ...view(r),
+    patient: people.get(r.patient_id) ?? null,
+  }));
+  const truncated = res.rows.filter((r) => r.status !== "reported").length > OPEN_WORK_MAX;
+  return { requests, truncated };
 }
 
 async function lockRequest(tx: Tx, id: string): Promise<Row> {

@@ -24,8 +24,10 @@ absolu de ce fichier : le corriger si le dépôt est déplacé.
 supabase link --project-ref <ref>
 supabase db query --linked -f infra/supabase/roles.sql
 node infra/supabase/set-passwords.mjs <ref> <hote-du-pooler>
-make migrate
+CHU_ALLOW_REMOTE_DB=oui make migrate
 ```
+
+Sans `CHU_ALLOW_REMOTE_DB=oui`, `make migrate` et `make api` refusent une base distante lancée depuis un poste.
 
 `bootstrap` ne convient pas à Supabase : il suppose un super-utilisateur et crée une base séparée.
 

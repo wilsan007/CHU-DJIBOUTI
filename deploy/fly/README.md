@@ -71,7 +71,8 @@ vérifier `https://chu-djibouti-edge.fly.dev/health`.
 
 ## Données de démonstration et essai de bout en bout
 
-Depuis la racine du dépôt, avec les comptes `dev-*` et le client de test `chu-dev-cli` :
+Depuis la racine du dépôt, avec les comptes `dev-*` et le client de test `chu-dev-cli`, **inactif dans l'image** :
+l'activer dans la console d'administration de Keycloak le temps du test, puis le désactiver.
 
 ```bash
 export KEYCLOAK_URL=https://chu-djibouti-edge.fly.dev/auth API_URL=https://chu-djibouti-edge.fly.dev CHU_DEV_USER_PASSWORD='…'
@@ -80,5 +81,6 @@ node tools/dev-stack/e2e.mjs         # parcours par rôle ; SKIP=3 saute le parc
 ```
 
 Les catalogues (`tools/dev-stack/catalog-data.mjs`) sont des **exemples** : tarifs, plages de référence, posologies et seuils sont à
-faire valider. **Désactivez le client `chu-dev-cli`** (connexion directe par mot de passe) sur toute instance ouverte à d'autres :
+faire valider. **Le client `chu-dev-cli`** (connexion directe par mot de passe) doit rester inactif. L'image ne le désactive que pour une base neuve :
+sur une instance déjà démarrée, le désactiver à la main dans la console d'administration ;
 il ne sert qu'à ces deux scripts.

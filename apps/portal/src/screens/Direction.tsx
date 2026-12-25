@@ -1,7 +1,7 @@
 import { useCallback, useState, type ReactNode } from "react";
 import { api } from "../api.ts";
 import { Trend, type Point } from "../charts.tsx";
-import { t } from "../i18n.ts";
+import { label, t } from "../i18n.ts";
 import { Icon, Isobaths } from "../icons.tsx";
 import { Callout, ErrorBox, PageHead, ScrollTable, Skeleton, fdj, useLive } from "../ui.tsx";
 
@@ -88,6 +88,88 @@ const djiboutiDay = (at = Date.now()): string =>
   new Date(at + 3 * 3600_000).toISOString().slice(0, 10);
 const shift = (date: string, days: number): string =>
   new Date(Date.parse(`${date}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
+
+interface DepartmentStat {
+  code: string;
+  nameFr: string;
+  nameAr: string;
+  consultations: number;
+  actsCompleted: number;
+  avgPaymentToDoneMinutes: number | null;
+}
+
+/** P9-08 : chiffres agrégés par service et par période, sans aucun nom de patient. */
+function DepartmentStats(): ReactNode {
+  const today = djiboutiDay();
+  const [from, setFrom] = useState(() => shift(today, -29));
+  const [to, setTo] = useState(today);
+  const live = useLive(
+    useCallback(
+      () =>
+        api<{ from: string; to: string; departments: DepartmentStat[] }>(
+          `/api/dashboard/departments?from=${from}&to=${to}`,
+        ),
+      [from, to],
+    ),
+    60_000,
+  );
+  const rows = live.data?.departments ?? [];
+  return (
+    <div className="card" data-department-stats>
+      <h2>{t("direction.departments")}</h2>
+      <p className="muted">{t("direction.departments.help")}</p>
+      <div className="inline">
+        <label>
+          {t("direction.departments.from")}
+          <input
+            type="date"
+            value={from}
+            max={to}
+            onChange={(e) => e.target.value && setFrom(e.target.value)}
+          />
+        </label>
+        <label>
+          {t("direction.departments.to")}
+          <input
+            type="date"
+            value={to}
+            min={from}
+            max={today}
+            onChange={(e) => e.target.value && setTo(e.target.value)}
+          />
+        </label>
+      </div>
+      <ErrorBox error={live.error} />
+      {!live.data && !live.error && <Skeleton rows={4} />}
+      {live.data && (
+        <ScrollTable>
+          <table className="table">
+            <thead>
+              <tr>
+                <th>{t("direction.departments.department")}</th>
+                <th>{t("direction.departments.consultations")}</th>
+                <th>{t("direction.departments.acts")}</th>
+                <th>{t("direction.departments.delay")}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((x) => (
+                <tr key={x.code} data-department-stats-row={x.code}>
+                  <td>
+                    <span className="code">{x.code}</span> {label(x.nameFr, x.nameAr)}
+                  </td>
+                  <td>{x.consultations}</td>
+                  <td>{x.actsCompleted}</td>
+                  <td>{minutes(x.avgPaymentToDoneMinutes)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </ScrollTable>
+      )}
+    </div>
+  );
+}
 
 /** Tableau de bord de direction : uniquement des chiffres agrégés, jamais un dossier de patient. */
 export function Direction(): ReactNode {
@@ -280,6 +362,7 @@ export function Direction(): ReactNode {
           </div>
         </div>
       )}
+      <DepartmentStats />
     </section>
   );
 }

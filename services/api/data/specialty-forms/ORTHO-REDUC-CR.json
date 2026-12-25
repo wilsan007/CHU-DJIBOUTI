@@ -1,0 +1,79 @@
+{
+  "code": "ORTHO-REDUC-CR",
+  "fr": "Compte rendu de réduction",
+  "ar": "تقرير الرد",
+  "departments": [],
+  "acts": ["ORTHO-REDUC"],
+  "sections": [
+    {
+      "fr": "Compte rendu",
+      "ar": "التقرير",
+      "fields": [
+        {
+          "code": "joint",
+          "type": "text",
+          "fr": "Articulation",
+          "ar": "المفصل"
+        },
+        {
+          "code": "reduction",
+          "type": "choice",
+          "fr": "Réduction",
+          "ar": "الرد",
+          "options": [
+            {
+              "code": "success",
+              "fr": "Réussie",
+              "ar": "ناجح"
+            },
+            {
+              "code": "failed",
+              "fr": "Échec",
+              "ar": "فشل"
+            },
+            {
+              "code": "surgical",
+              "fr": "Chirurgicale",
+              "ar": "جراحي"
+            }
+          ]
+        },
+        {
+          "code": "immobilization",
+          "type": "choice",
+          "fr": "Immobilisation",
+          "ar": "التثبيت",
+          "options": [
+            {
+              "code": "none",
+              "fr": "Aucune",
+              "ar": "بدون"
+            },
+            {
+              "code": "cast",
+              "fr": "Plâtre",
+              "ar": "جبس"
+            },
+            {
+              "code": "splint",
+              "fr": "Attelle",
+              "ar": "جبيرة"
+            },
+            {
+              "code": "traction",
+              "fr": "Traction",
+              "ar": "جرّ"
+            }
+          ]
+        },
+        {
+          "code": "conclusion",
+          "type": "text",
+          "fr": "Conclusion",
+          "ar": "الخلاصة",
+          "required": true
+        }
+      ]
+    }
+  ]
+}

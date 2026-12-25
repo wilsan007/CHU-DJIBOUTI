@@ -563,6 +563,30 @@ test("urgences : un patient arrivé avant minuit reste dans la file après minui
   assert.equal(await seen("2026-02-11", "13:00"), false, "une entrée oubliée finit par sortir");
 });
 
+test("urgences : après minuit, un numéro encore porté par un patient de la veille n'est pas redonné", async () => {
+  const arrive = async (name: string, at: Date): Promise<string> => {
+    const p = await newPatient(call, name);
+    const encounter = await db.owner.query<{ id: string }>(
+      "insert into billing.encounters (patient_id, department_code, payer_code, opened_by) values ($1, 'URG', 'DIRECT', 'x') returning id",
+      [p.id],
+    );
+    await withTransaction(db.app, (tx) =>
+      enqueueArrival(
+        tx,
+        { patientId: p.id, departmentCode: "URG", encounterId: encounter.rows[0]?.id as string },
+        at,
+      ),
+    );
+    const mine = (await listQueue(db.app, "URG", at)).find((e) => e.patientId === p.id);
+    return mine?.ticket as string;
+  };
+  assert.equal(await arrive("Veille un", localToUtc("2026-03-10", "23:40")), "URG-001");
+  assert.equal(await arrive("Veille deux", localToUtc("2026-03-10", "23:50")), "URG-002");
+  assert.equal(await arrive("Matin un", localToUtc("2026-03-11", "00:10")), "URG-003");
+  // Quinze heures plus tard, les patients de la veille sont sortis de l'écran : la suite normale continue.
+  assert.equal(await arrive("Matin deux", localToUtc("2026-03-11", "15:00")), "URG-004");
+});
+
 /* ------------------------------------------------------------------ catalogue */
 
 test("import d'une liste CIM-10 complète (14 000 codes) en une fois", async () => {
@@ -674,4 +698,74 @@ test("tâche périodique : jamais deux passages en même temps, l'arrêt attend 
   assert.equal(running, 0);
   assert.equal(errors.length, 1);
   assert.ok(finished >= 2);
+});
+
+/* ------------------------------------------------------------------ défauts relevés à la relecture de la PR 1 */
+
+test("validation sans réponse du serveur : résultat inconnu (503), jamais « réessayez », connexion jetée", async () => {
+  const failing = (error: Error) => {
+    const released: unknown[] = [];
+    const client = {
+      query: async (sql: string) => {
+        if (sql === "commit") throw error;
+        return { rows: [], rowCount: 0 };
+      },
+      release: (broken?: unknown) => void released.push(broken),
+    };
+    return { released, pool: { connect: async () => client } as unknown as typeof db.app };
+  };
+  for (const error of [
+    new Error("Query read timeout"),
+    new Error("Connection terminated unexpectedly"),
+    Object.assign(new Error("terminating connection"), { code: "57P01" }),
+  ]) {
+    const { released, pool } = failing(error);
+    await assert.rejects(
+      withTransaction(pool, async () => "fait"),
+      (e: { code?: string; status?: number; message: string }) =>
+        e.code === "outcome_unknown" && e.status === 503 && !/réessayez/i.test(e.message),
+    );
+    assert.equal(released.length, 1);
+    assert.ok(released[0], "la connexion n'est pas rendue au pool");
+  }
+  // Un refus clair (contrainte différée) reste un refus : rien n'a été enregistré.
+  const refused = failing(Object.assign(new Error("doublon"), { code: "23505" }));
+  await assert.rejects(
+    withTransaction(refused.pool, async () => "fait"),
+    (e: { code?: string }) => e.code === "23505",
+  );
+});
+
+test("laboratoire et imagerie : une demande ancienne non traitée reste visible, un dépassement est signalé", async () => {
+  await db.owner.query(
+    `insert into lab.requests (number, ticket_id, ticket_code, order_id, patient_id, prescriber_id, status, created_at)
+     select 'R-ATT' || g, gen_random_uuid(), 'T-ATT' || g, gen_random_uuid(), gen_random_uuid(), 'd', 'pending',
+            now() - interval '30 days' + g * interval '1 minute' from generate_series(1, 400) g`,
+  );
+  await db.owner.query(
+    `insert into lab.specimens (number, request_id, specimen_type, status, collected_by, collected_at)
+     select 'S-ATT' || right(number, -5), id, 'Sérum', 'received', 'x', created_at from lab.requests where number like 'R-ATT%'`,
+  );
+  await db.owner.query(
+    `insert into imaging.requests (number, ticket_id, ticket_code, order_id, patient_id, prescriber_id, act_code, label_fr, label_ar, status, created_at)
+     select 'I-ATT' || g, gen_random_uuid(), 'T-IATT' || g, gen_random_uuid(), gen_random_uuid(), 'd', 'X', 'X', 'X', 'pending',
+            now() - interval '30 days' + g * interval '1 minute' from generate_series(1, 400) g`,
+  );
+  const lab = (await call("lab", "GET", "/api/lab/requests")).body;
+  assert.ok(lab.requests.some((r: { number: string }) => r.number === "R-ATT1"));
+  assert.equal(lab.truncated, false);
+  const specimens = (await call("lab", "GET", "/api/lab/specimens")).body;
+  assert.ok(specimens.specimens.some((s: { number: string }) => s.number === "S-ATT1"));
+  assert.equal(specimens.truncated, false);
+  const imaging = (await call("imaging", "GET", "/api/imaging/requests")).body;
+  assert.ok(imaging.requests.some((r: { number: string }) => r.number === "I-ATT1"));
+  assert.equal(imaging.truncated, false);
+  await db.owner.query(
+    `insert into imaging.requests (number, ticket_id, ticket_code, order_id, patient_id, prescriber_id, act_code, label_fr, label_ar, status)
+     select 'I-SUR' || g, gen_random_uuid(), 'T-ISUR' || g, gen_random_uuid(), gen_random_uuid(), 'd', 'X', 'X', 'X', 'pending'
+       from generate_series(1, 1700) g`,
+  );
+  const over = (await call("imaging", "GET", "/api/imaging/requests")).body;
+  assert.equal(over.truncated, true);
+  assert.ok(over.requests.some((r: { number: string }) => r.number === "I-ATT1"));
 });
