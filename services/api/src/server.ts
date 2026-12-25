@@ -9,6 +9,7 @@ import { escalateOverdue } from "./modules/lab/service.ts";
 import { pacsConfigFromEnv, syncStudies, syncWorklists } from "./modules/imaging/pacs.ts";
 import { portalConfigFromEnv } from "./modules/portal/service.ts";
 import { every } from "./common/periodic.ts";
+import { purgeIdempotencyKeys } from "./idempotency.ts";
 import { providerFromEnv } from "./common/sms.ts";
 import { sendDueReminders, type NotificationProvider } from "./modules/appointments/reminders.ts";
 
@@ -61,6 +62,12 @@ dispatcher.start(Number(process.env.DISPATCH_INTERVAL_MS ?? 500));
 
 appLog = (m) => app.log.info(m);
 const jobs = [
+  // Réponses conservées pour l'idempotence : elles contiennent des données de santé, purgées après 48 heures.
+  every(
+    3_600_000,
+    () => purgeIdempotencyKeys(db),
+    (error) => app.log.error({ err: error }, "échec de la purge des clés d'idempotence"),
+  ),
   every(
     Number(process.env.REMINDER_INTERVAL_MS ?? 60_000),
     () => sendDueReminders(db, provider),

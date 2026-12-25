@@ -1,4 +1,5 @@
 import pg from "pg";
+import { claimKey } from "./idempotency.ts";
 
 export type Db = pg.Pool;
 export type Tx = pg.PoolClient;
@@ -40,6 +41,7 @@ export async function withTransaction<T>(db: Db, fn: (tx: Tx) => Promise<T>): Pr
   try {
     await tx.query("begin");
     const result = await fn(tx);
+    await claimKey(tx);
     await tx.query("commit");
     return result;
   } catch (error) {

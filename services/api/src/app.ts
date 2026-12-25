@@ -6,6 +6,7 @@ import { can, PERMISSIONS } from "./auth/permissions.ts";
 import type { Db } from "./db.ts";
 import { DomainError } from "./errors.ts";
 import { databaseFailure, requestFailure } from "./failures.ts";
+import { registerIdempotency } from "./idempotency.ts";
 import { registerAppointmentRoutes } from "./modules/appointments/routes.ts";
 import { registerHistoryRoutes } from "./history.ts";
 import { registerClinicalRoutes } from "./modules/clinical/routes.ts";
@@ -79,6 +80,8 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
       throw error;
     }
   });
+
+  registerIdempotency(app, deps.db);
 
   app.setErrorHandler((error, request, reply) => {
     if (error instanceof DomainError) {

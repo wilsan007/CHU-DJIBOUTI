@@ -29,6 +29,12 @@ export const getPending = (): number => pendingCount;
 /** Actions en cours : un second clic identique (double clic, doigt qui insiste) rejoint la même requête au lieu d'en créer une deuxième. */
 const inflight = new Map<string, Promise<unknown>>();
 
+/**
+ * Clés des actions dont l'issue est inconnue (réseau coupé, serveur injoignable). Si la personne recommence la même action,
+ * la même clé repart : le serveur reconnaît l'action et ne la fait pas deux fois. Rien n'est renvoyé tout seul.
+ */
+const uncertain = new Map<string, string>();
+
 /** Appel de l'API avec le jeton Keycloak. Les erreurs de l'API gardent leur code (ex. possible_duplicates). */
 export function api<T>(
   path: string,
@@ -39,14 +45,28 @@ export function api<T>(
   const key = `${method} ${path} ${JSON.stringify(options.body ?? options.csv ?? "")}`;
   const running = inflight.get(key);
   if (running) return running as Promise<T>;
-  const p = call<T>(path, options).finally(() => inflight.delete(key));
+  const idempotencyKey = uncertain.get(key) ?? crypto.randomUUID();
+  const p = call<T>(path, { ...options, idempotencyKey })
+    .then(
+      (answer) => {
+        uncertain.delete(key);
+        return answer;
+      },
+      (error: unknown) => {
+        // Refus clair de l'API (4xx) : l'action n'a pas eu lieu. Sinon on ne sait pas : on garde la clé.
+        if (error instanceof ApiError && error.status < 500) uncertain.delete(key);
+        else uncertain.set(key, idempotencyKey);
+        throw error;
+      },
+    )
+    .finally(() => inflight.delete(key));
   inflight.set(key, p);
   return p;
 }
 
 async function call<T>(
   path: string,
-  options: { method?: string; body?: unknown; csv?: string },
+  options: { method?: string; body?: unknown; csv?: string; idempotencyKey?: string },
 ): Promise<T> {
   bump(1);
   try {
@@ -58,7 +78,7 @@ async function call<T>(
 
 async function rawCall<T>(
   path: string,
-  options: { method?: string; body?: unknown; csv?: string },
+  options: { method?: string; body?: unknown; csv?: string; idempotencyKey?: string },
 ): Promise<T> {
   const write = (options.method ?? "GET") !== "GET";
   const token = await accessToken(write);
@@ -67,6 +87,7 @@ async function rawCall<T>(
     method: options.method ?? "GET",
     headers: {
       authorization: `Bearer ${token ?? ""}`,
+      ...(options.idempotencyKey ? { "idempotency-key": options.idempotencyKey } : {}),
       ...(options.csv !== undefined ? { "content-type": "text/csv" } : {}),
       ...(options.body !== undefined ? { "content-type": "application/json" } : {}),
     },
