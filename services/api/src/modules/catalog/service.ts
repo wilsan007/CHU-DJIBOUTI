@@ -110,7 +110,7 @@ export async function requireDepartment(tx: Tx | Db, code: string): Promise<Depa
   return { code: r.code, nameFr: r.name_fr, nameAr: r.name_ar, active: r.active };
 }
 
-export async function listDepartments(db: Db): Promise<Department[]> {
+export async function listDepartments(db: Tx | Db): Promise<Department[]> {
   const res = await db.query<{ code: string; name_fr: string; name_ar: string; active: boolean }>(
     "select code, name_fr, name_ar, active from catalog.departments order by code",
   );

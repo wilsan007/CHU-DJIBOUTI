@@ -10,6 +10,7 @@ import { registerIdempotency } from "./idempotency.ts";
 import { registerAppointmentRoutes } from "./modules/appointments/routes.ts";
 import { registerHistoryRoutes } from "./history.ts";
 import { registerClinicalRoutes } from "./modules/clinical/routes.ts";
+import { registerFormRoutes } from "./modules/clinical/form-routes.ts";
 import type { UserDirectory } from "./modules/admin/directory.ts";
 import { registerNursingRoutes } from "./modules/nursing/routes.ts";
 import { registerAdminRoutes } from "./modules/admin/routes.ts";
@@ -173,6 +174,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   await registerOrderRoutes(app, deps.db);
   await registerAppointmentRoutes(app, deps.db);
   await registerClinicalRoutes(app, deps.db);
+  await registerFormRoutes(app, deps.db);
   await registerPrescriptionRoutes(app, deps.db);
   await registerPharmacyRoutes(app, deps.db);
   await registerStockRoutes(app, deps.db);

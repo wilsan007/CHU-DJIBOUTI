@@ -13,6 +13,7 @@ import {
   survivingPatient,
 } from "../identity/interface.ts";
 import { getPatient } from "../identity/service.ts";
+import { consultationForms } from "./forms.ts";
 import { renderReport } from "./report.ts";
 
 export const MAX_ATTACHMENT_BYTES = Number(process.env.MAX_ATTACHMENT_BYTES ?? 5 * 1024 * 1024);
@@ -611,6 +612,7 @@ export async function closeConsultation(
     const patient = await survivingPatient(tx, row.patient_id);
     const html = renderReport({
       consultation: before,
+      forms: await consultationForms(tx, id),
       patient,
       practitionerName: row.practitioner_name ?? row.practitioner_id,
     });
