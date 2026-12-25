@@ -17,8 +17,7 @@ Consigne à donner à l'agent pour chaque ticket :
 
 ## Ce qui est déjà prêt
 
-Six tickets ont un correctif dans [`correctifs/`](correctifs/). Ils ont été essayés, dans l'ordre, sur une copie du dépôt : types, analyse statique, construction du
-portail et 265 tests réussis. Les écrans n'ont pas été ouverts dans un navigateur. Les autres tickets sont des spécifications à coder. Les blocs SQL complets de ce plan ont été exécutés sans erreur sur une base jetable ; les tables décrites en texte ou en tableau ne l'ont pas été.
+Six tickets ont un correctif dans [`correctifs/`](correctifs/) (P0-01 à P0-05, P2-01) et deux autres pour la phase P9 (P9-01, P9-02). Avec ces huit correctifs, la phase P9 est écrite (P9-03 à P9-09) : types, analyse statique, format et **276 tests** réussis. Le scénario navigateur `apps/portal/e2e/specialites.mjs` est écrit ; il se rejoue sur la pile complète. Les autres tickets sont des spécifications à coder. Les blocs SQL complets de ce plan ont été exécutés sans erreur sur une base jetable ; les tables décrites en texte ou en tableau ne l'ont pas été.
 
 ## Ordre et statut
 
@@ -89,6 +88,15 @@ Statuts : à faire, en cours, en relecture, fait, bloqué. « Taille » : S (un 
 | P8-06                                      | Laboratoire : compléments                             | P1-08        | 0047, 0048 | L      | bloqué (Q21)                           |
 | P8-07                                      | Visionneuse d'imagerie                                |              |            | L      | bloqué (Q28)                           |
 | P8-08                                      | Nettoyage de la documentation                         | P0-05        |            | S      | à faire                                |
+| [P9-01](10-P9-specialites.md)              | Moteur de formulaires (base, API, compte rendu)       | P0-01, P0-02 | 0049       | M      | fait (correctif)                       |
+| P9-02                                      | Écrans : consultation, prestations, historique        | P9-01        |            | M      | fait (correctif)                       |
+| P9-03                                      | Formulaires de chaque service                         | P9-01        |            | L      | fait (à valider : D-21)                |
+| P9-04                                      | Chargement et onglet « Formulaires » du catalogue     | P9-01        |            | M      | fait                                   |
+| P9-05                                      | Rendez-vous en ligne pour tous les services           | P0-01        |            | S      | fait (liste actuelle ; D-19 ouverte)   |
+| P9-06                                      | Compte rendu obligatoire avant la fin de l'acte       | P9-02        |            | S      | fait                                   |
+| P9-07                                      | Modèles de consultation filtrés par service           | P9-02        | 0050       | S      | fait                                   |
+| P9-08                                      | Statistiques par service                              | P9-03        |            | M      | fait                                   |
+| P9-09                                      | Test navigateur et fiches utilisateur                 | P9-02, P9-04 |            | M      | fait (scénario + fiche 12)             |
 
 ### Ordre conseillé
 
@@ -97,6 +105,7 @@ Statuts : à faire, en cours, en relecture, fait, bloqué. « Taille » : S (un 
 3. **P1-03, P1-02, P1-01, P1-07**, puis le reste de P1.
 4. **P2**, avec **P6-01** en parallèle : la décision d'achat du serveur local est longue.
 5. **P3**, puis P4 et P5 selon les priorités du CHU. P7 et le reste de P8 au fil de l'eau.
+6. **P9** ([10-P9-specialites.md](10-P9-specialites.md)) : services spécialisés, après P0.
 
 Les migrations peuvent être fusionnées dans un ordre différent de leurs numéros : l'outil applique toutes celles qui manquent. Deux tickets ne doivent
 jamais prendre le même numéro.
@@ -125,6 +134,10 @@ Les questions `Q` sont dans [`docs/questions.md`](../questions.md). Les suivante
 | D-16 | Achat du serveur local, durée du cache, rôle de la base en ligne   | Direction et DSI              | P6-02 à P6-06                     |
 | D-17 | Indicateurs et accès DHIS2                                         | Ministère de la Santé         | P7-04                             |
 | D-18 | Accès aux dossiers : ouvert et tracé, ou restreint                 | Direction médicale            | une partie de P8-04               |
+| D-19 | Services qui acceptent les rendez-vous en ligne (P9-05)            | Direction médicale            | ouverture d'autres services       |
+| D-20 | Qui peut lire les examens de psychiatrie (P9)                      | Direction médicale            | accès au formulaire PSY           |
+| D-21 | Médecin référent qui valide les formulaires de chaque service (P9) | Chefs de service              | validation des 42 formulaires     |
+| D-22 | Faut-il ouvrir d'autres services spécialisés (P9)                  | Direction médicale            | nouveaux formulaires              |
 
 ## Avant toute utilisation avec de vrais patients
 

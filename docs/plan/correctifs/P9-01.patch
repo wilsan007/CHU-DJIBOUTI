@@ -1,0 +1,1277 @@
+diff --git a/services/api/migrations/0049_specialty_forms.sql b/services/api/migrations/0049_specialty_forms.sql
+new file mode 100644
+index 0000000..b0ddb29
+--- /dev/null
++++ b/services/api/migrations/0049_specialty_forms.sql
+@@ -0,0 +1,51 @@
++-- Examens spécialisés : formulaires par service ou par acte (données, pas du code) et réponses saisies pour un patient.
++
++create table clinical.specialty_forms (
++  code text not null check (code ~ '^[A-Z][A-Z0-9_-]{1,29}$'),
++  -- Une version publiée ne change plus : les réponses déjà saisies restent lisibles telles qu'elles ont été posées.
++  version integer not null check (version > 0),
++  departments text[] not null default '{}',
++  acts text[] not null default '{}',
++  definition jsonb not null,
++  active boolean not null default true,
++  validated_by text,
++  validated_on date,
++  created_by text not null,
++  created_at timestamptz not null default now(),
++  primary key (code, version),
++  check (cardinality(departments) + cardinality(acts) > 0),
++  check ((validated_by is null) = (validated_on is null))
++);
++
++-- Réponses en ajout seul : une correction est une nouvelle révision, l'ancienne reste.
++create table clinical.specialty_records (
++  id uuid primary key default gen_random_uuid(),
++  patient_id uuid not null,
++  consultation_id uuid references clinical.consultations (id),
++  -- Ticket d'un autre module : pas de clé étrangère, contrôlé par le service.
++  ticket_id uuid,
++  form_code text not null,
++  form_version integer not null,
++  revision integer not null check (revision > 0),
++  answers jsonb not null,
++  recorded_by text not null,
++  recorded_by_name text,
++  recorded_at timestamptz not null default now(),
++  foreign key (form_code, form_version) references clinical.specialty_forms (code, version),
++  check (num_nonnulls(consultation_id, ticket_id) = 1)
++);
++create unique index specialty_records_consultation_idx
++  on clinical.specialty_records (consultation_id, form_code, revision) where consultation_id is not null;
++create unique index specialty_records_ticket_idx
++  on clinical.specialty_records (ticket_id, form_code, revision) where ticket_id is not null;
++create index specialty_records_patient_idx on clinical.specialty_records (patient_id, recorded_at desc);
++
++create trigger specialty_records_no_change before update or delete on clinical.specialty_records
++  for each row execute function clinical.refuse_change();
++create trigger specialty_records_need_draft before insert on clinical.specialty_records
++  for each row when (new.consultation_id is not null) execute function clinical.require_draft();
++
++revoke all on clinical.specialty_forms, clinical.specialty_records from public;
++grant select, insert on clinical.specialty_forms, clinical.specialty_records to chu_app;
++-- Seuls l'activation et la validation changent après publication.
++grant update (active, validated_by, validated_on) on clinical.specialty_forms to chu_app;
+diff --git a/services/api/src/app.ts b/services/api/src/app.ts
+index 1b57fd6..77ff022 100644
+--- a/services/api/src/app.ts
++++ b/services/api/src/app.ts
+@@ -10,6 +10,7 @@ import { registerIdempotency } from "./idempotency.ts";
+ import { registerAppointmentRoutes } from "./modules/appointments/routes.ts";
+ import { registerHistoryRoutes } from "./history.ts";
+ import { registerClinicalRoutes } from "./modules/clinical/routes.ts";
++import { registerFormRoutes } from "./modules/clinical/form-routes.ts";
+ import type { UserDirectory } from "./modules/admin/directory.ts";
+ import { registerNursingRoutes } from "./modules/nursing/routes.ts";
+ import { registerAdminRoutes } from "./modules/admin/routes.ts";
+@@ -173,6 +174,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
+   await registerOrderRoutes(app, deps.db);
+   await registerAppointmentRoutes(app, deps.db);
+   await registerClinicalRoutes(app, deps.db);
++  await registerFormRoutes(app, deps.db);
+   await registerPrescriptionRoutes(app, deps.db);
+   await registerPharmacyRoutes(app, deps.db);
+   await registerStockRoutes(app, deps.db);
+diff --git a/services/api/src/modules/catalog/service.ts b/services/api/src/modules/catalog/service.ts
+index ac01281..639c8dc 100644
+--- a/services/api/src/modules/catalog/service.ts
++++ b/services/api/src/modules/catalog/service.ts
+@@ -110,7 +110,7 @@ export async function requireDepartment(tx: Tx | Db, code: string): Promise<Depa
+   return { code: r.code, nameFr: r.name_fr, nameAr: r.name_ar, active: r.active };
+ }
+ 
+-export async function listDepartments(db: Db): Promise<Department[]> {
++export async function listDepartments(db: Tx | Db): Promise<Department[]> {
+   const res = await db.query<{ code: string; name_fr: string; name_ar: string; active: boolean }>(
+     "select code, name_fr, name_ar, active from catalog.departments order by code",
+   );
+diff --git a/services/api/src/modules/clinical/form-definition.ts b/services/api/src/modules/clinical/form-definition.ts
+new file mode 100644
+index 0000000..9492bc7
+--- /dev/null
++++ b/services/api/src/modules/clinical/form-definition.ts
+@@ -0,0 +1,192 @@
++import { z } from "zod";
++import { DomainError } from "../../errors.ts";
++
++/**
++ * Définition d'un formulaire d'examen spécialisé et contrôle des réponses. Fonctions pures : ni base, ni réseau.
++ *
++ * `min` et `max` sont des bornes de saisie qui découlent de la définition de la mesure (un pourcentage va de 0 à 100, le
++ * score de Glasgow de 3 à 15). Ce ne sont jamais des seuils médicaux : aucun ne dit si une valeur est normale.
++ */
++const code = z.string().regex(/^[a-z][a-z0-9_]{0,39}$/);
++const text = z.string().trim().min(1).max(200);
++const Option = z.object({ code, fr: text, ar: text });
++const FieldSchema = z.object({
++  code,
++  type: z.enum(["number", "text", "choice", "multi", "bool", "date", "teeth"]),
++  fr: text,
++  ar: text,
++  unit: z.string().trim().min(1).max(20).optional(),
++  min: z.number().finite().optional(),
++  max: z.number().finite().optional(),
++  options: z.array(Option).min(2).max(40).optional(),
++  /** Une réponse pour la droite et une pour la gauche (œil, oreille, membre). */
++  sides: z.boolean().optional(),
++  required: z.boolean().optional(),
++});
++const SectionSchema = z.object({ fr: text, ar: text, fields: z.array(FieldSchema).min(1).max(40) });
++
++export const FormDefinitionSchema = z
++  .object({
++    code: z.string().regex(/^[A-Z][A-Z0-9_-]{1,29}$/),
++    fr: text,
++    ar: text,
++    departments: z.array(z.string().min(1).max(12)).max(40).default([]),
++    acts: z.array(z.string().min(1).max(30)).max(60).default([]),
++    sections: z.array(SectionSchema).min(1).max(20),
++  })
++  .superRefine((form, ctx) => {
++    const problem = (path: string, message: string): void =>
++      ctx.addIssue({ code: "custom", path: [path], message });
++    if (form.departments.length + form.acts.length === 0)
++      problem("departments", "au moins un service ou un acte");
++    const seen = new Set<string>();
++    for (const f of form.sections.flatMap((s) => s.fields)) {
++      if (seen.has(f.code)) problem(f.code, "code de champ en double");
++      seen.add(f.code);
++      const needsOptions = f.type === "choice" || f.type === "multi" || f.type === "teeth";
++      if (needsOptions !== Boolean(f.options)) problem(f.code, "options : choice, multi et teeth");
++      if (f.options && new Set(f.options.map((o) => o.code)).size !== f.options.length)
++        problem(f.code, "option en double");
++      if (f.type !== "number" && (f.unit ?? f.min ?? f.max) !== undefined)
++        problem(f.code, "unité et bornes : champ number seulement");
++      if (f.min !== undefined && f.max !== undefined && f.min >= f.max)
++        problem(f.code, "min doit être inférieur à max");
++      if (f.sides && (f.type === "teeth" || f.type === "date"))
++        problem(f.code, "sides : pas pour teeth ni date");
++    }
++  });
++
++export type FormDefinition = z.output<typeof FormDefinitionSchema>;
++export type FormField = FormDefinition["sections"][number]["fields"][number];
++export type Answers = Record<string, unknown>;
++
++export const SIDES = ["right", "left"] as const;
++
++/** Numéros de dents de la notation internationale (FDI) : 1 à 4 pour les dents définitives, 5 à 8 pour les dents de lait. */
++export const TEETH: ReadonlySet<string> = new Set(
++  [1, 2, 3, 4, 5, 6, 7, 8].flatMap((quadrant) =>
++    Array.from({ length: quadrant <= 4 ? 8 : 5 }, (_, i) => `${quadrant}${i + 1}`),
++  ),
++);
++
++const fieldsOf = (form: FormDefinition): FormField[] => form.sections.flatMap((s) => s.fields);
++
++const isMap = (v: unknown): v is Record<string, unknown> =>
++  typeof v === "object" && v !== null && !Array.isArray(v);
++
++/** Une réponse vide (champ effacé) n'est pas enregistrée ; une réponse fausse est refusée avec le nom du champ. */
++export function checkAnswers(form: FormDefinition, raw: Record<string, unknown>): Answers {
++  const issues: { path: string; message: string }[] = [];
++  const known = new Map(fieldsOf(form).map((f) => [f.code, f]));
++  for (const key of Object.keys(raw))
++    if (!known.has(key)) issues.push({ path: key, message: "champ inconnu" });
++
++  const refuse = (path: string, message: string): undefined => {
++    issues.push({ path, message });
++    return undefined;
++  };
++  const picked = (f: FormField, value: unknown, path: string): string[] | undefined => {
++    if (!Array.isArray(value)) return refuse(path, "liste attendue");
++    const allowed = new Set(f.options?.map((o) => o.code));
++    if (value.some((v) => typeof v !== "string" || !allowed.has(v)))
++      return refuse(path, "choix inconnu");
++    const list = [...new Set(value as string[])];
++    return list.length > 0 ? list : undefined;
++  };
++  const one = (f: FormField, value: unknown, path: string): unknown => {
++    if (value === undefined || value === null || value === "") return undefined;
++    switch (f.type) {
++      case "number":
++        if (typeof value !== "number" || !Number.isFinite(value))
++          return refuse(path, "nombre attendu");
++        if ((f.min !== undefined && value < f.min) || (f.max !== undefined && value > f.max))
++          return refuse(path, `valeur hors des bornes (${f.min ?? "…"} à ${f.max ?? "…"})`);
++        return value;
++      case "text":
++        if (typeof value !== "string") return refuse(path, "texte attendu");
++        if (value.length > 5000) return refuse(path, "5000 caractères au plus");
++        return value.trim() || undefined;
++      case "choice":
++        return f.options?.some((o) => o.code === value) ? value : refuse(path, "choix inconnu");
++      case "multi":
++        return picked(f, value, path);
++      case "bool":
++        return typeof value === "boolean" ? value : refuse(path, "oui ou non attendu");
++      case "date":
++        return z.iso.date().safeParse(value).success ? value : refuse(path, "date attendue");
++      case "teeth": {
++        if (!isMap(value)) return refuse(path, "dents attendues");
++        const teeth: Record<string, string[]> = {};
++        for (const [tooth, states] of Object.entries(value)) {
++          if (!TEETH.has(tooth)) return refuse(path, `dent inconnue : ${tooth}`);
++          const list = picked(f, states, path);
++          if (list) teeth[tooth] = list;
++        }
++        return Object.keys(teeth).length > 0 ? teeth : undefined;
++      }
++    }
++  };
++
++  const clean: Answers = {};
++  for (const f of known.values()) {
++    const value = raw[f.code];
++    let kept: unknown;
++    if (f.sides && value !== undefined && value !== null) {
++      if (!isMap(value) || Object.keys(value).some((k) => k !== "right" && k !== "left"))
++        refuse(f.code, "droite et gauche attendues");
++      else {
++        const sides = Object.fromEntries(
++          SIDES.flatMap((side) => {
++            const v = one(f, value[side], `${f.code}.${side}`);
++            return v === undefined ? [] : [[side, v]];
++          }),
++        );
++        if (Object.keys(sides).length > 0) kept = sides;
++      }
++    } else if (!f.sides) kept = one(f, value, f.code);
++    if (kept !== undefined) clean[f.code] = kept;
++    else if (f.required && !issues.some((i) => i.path.startsWith(f.code)))
++      issues.push({ path: f.code, message: "réponse obligatoire" });
++  }
++  if (issues.length > 0)
++    throw new DomainError("validation_error", "Certaines réponses sont invalides.", 400, {
++      issues,
++    });
++  if (Object.keys(clean).length === 0)
++    throw new DomainError("empty_form", "Remplissez au moins un champ.", 400);
++  return clean;
++}
++
++export interface AnswerLine {
++  labelFr: string;
++  labelAr: string;
++  valueFr: string;
++  valueAr: string;
++}
++
++/** Réponses en toutes lettres, dans l'ordre du formulaire : pour l'historique et les comptes rendus. */
++export function describeAnswers(form: FormDefinition, answers: Answers): AnswerLine[] {
++  const say = (f: FormField, value: unknown, lang: "fr" | "ar"): string => {
++    const option = (c: string): string => f.options?.find((o) => o.code === c)?.[lang] ?? c;
++    if (typeof value === "boolean") return { fr: ["Non", "Oui"], ar: ["لا", "نعم"] }[lang][+value]!;
++    if (Array.isArray(value)) return (value as string[]).map(option).join(", ");
++    if (f.type === "teeth")
++      return Object.entries(value as Record<string, string[]>)
++        .map(([tooth, states]) => `${tooth} : ${states.map(option).join(", ")}`)
++        .join(" ; ");
++    if (f.type === "choice") return option(value as string);
++    return f.unit ? `${String(value)} ${f.unit}` : String(value);
++  };
++  const sideName = { right: { fr: "droite", ar: "يمين" }, left: { fr: "gauche", ar: "يسار" } };
++  return fieldsOf(form).flatMap((f) => {
++    const value = answers[f.code];
++    if (value === undefined) return [];
++    const whole = (lang: "fr" | "ar"): string =>
++      f.sides
++        ? SIDES.filter((s) => (value as Answers)[s] !== undefined)
++            .map((s) => `${sideName[s][lang]} : ${say(f, (value as Answers)[s], lang)}`)
++            .join(" ; ")
++        : say(f, value, lang);
++    return [{ labelFr: f.fr, labelAr: f.ar, valueFr: whole("fr"), valueAr: whole("ar") }];
++  });
++}
+diff --git a/services/api/src/modules/clinical/form-routes.ts b/services/api/src/modules/clinical/form-routes.ts
+new file mode 100644
+index 0000000..db0b911
+--- /dev/null
++++ b/services/api/src/modules/clinical/form-routes.ts
+@@ -0,0 +1,89 @@
++import type { FastifyInstance } from "fastify";
++import { z } from "zod";
++import type { Db } from "../../db.ts";
++import { contextOf, parseWith, requireAnyPermission, requirePermission } from "../../http.ts";
++import { FormDefinitionSchema } from "./form-definition.ts";
++import {
++  formsFor,
++  listForms,
++  patientForms,
++  printRecord,
++  publishForm,
++  recordForm,
++  updateForm,
++  type Subject,
++} from "./forms.ts";
++
++const Id = z.object({ id: z.uuid() });
++const Entry = z.object({
++  expectedRevision: z.number().int().min(0),
++  answers: z.record(z.string(), z.unknown()),
++});
++const Update = z.object({
++  version: z.number().int().positive(),
++  active: z.boolean().optional(),
++  validation: z.object({ by: z.string().trim().min(1).max(120), on: z.iso.date() }).optional(),
++});
++
++export async function registerFormRoutes(app: FastifyInstance, db: Db): Promise<void> {
++  const idOf = (request: { params: unknown }): string => parseWith(Id, request.params).id;
++  const codeOf = (request: { params: unknown }): string =>
++    (request.params as { code: string }).code;
++
++  // Le catalogue des formulaires ne contient aucune donnée de patient.
++  app.get(
++    "/api/clinical/forms",
++    { preHandler: requireAnyPermission("clinical:read", "catalog:manage") },
++    async () => ({ forms: await listForms(db) }),
++  );
++  app.put(
++    "/api/clinical/forms",
++    { preHandler: requirePermission("catalog:manage") },
++    async (request) =>
++      publishForm(db, contextOf(request), parseWith(FormDefinitionSchema, request.body)),
++  );
++  app.patch(
++    "/api/clinical/forms/:code",
++    { preHandler: requirePermission("catalog:manage") },
++    async (request) =>
++      updateForm(db, contextOf(request), codeOf(request), parseWith(Update, request.body)),
++  );
++
++  const subjects = [
++    ["/api/consultations/:id/forms", "consultation"],
++    ["/api/department-tickets/:id/forms", "ticket"],
++  ] as const;
++  for (const [path, kind] of subjects) {
++    const subject = (request: { params: unknown }): Subject => ({ kind, id: idOf(request) });
++    app.get(path, { preHandler: requirePermission("clinical:read") }, async (request) =>
++      formsFor(db, contextOf(request), subject(request)),
++    );
++    app.post(
++      `${path}/:code`,
++      { preHandler: requirePermission("clinical:write") },
++      async (request, reply) =>
++        reply
++          .status(201)
++          .send(
++            await recordForm(
++              db,
++              contextOf(request),
++              subject(request),
++              codeOf(request),
++              parseWith(Entry, request.body),
++            ),
++          ),
++    );
++  }
++
++  app.get(
++    "/api/patients/:id/specialty-records",
++    { preHandler: requirePermission("clinical:read") },
++    async (request) => ({ records: await patientForms(db, contextOf(request), idOf(request)) }),
++  );
++  app.get(
++    "/api/specialty-records/:id/print",
++    { preHandler: requirePermission("clinical:read") },
++    async (request) => printRecord(db, contextOf(request), idOf(request)),
++  );
++}
+diff --git a/services/api/src/modules/clinical/forms.ts b/services/api/src/modules/clinical/forms.ts
+new file mode 100644
+index 0000000..7e729d9
+--- /dev/null
++++ b/services/api/src/modules/clinical/forms.ts
+@@ -0,0 +1,407 @@
++import { writeAudit, type RequestContext } from "../../audit/audit.ts";
++import { canServeDepartment } from "../../auth/permissions.ts";
++import { withTransaction, type Db, type Tx } from "../../db.ts";
++import { DomainError, notFound } from "../../errors.ts";
++import { getEncounter } from "../billing/service.ts";
++import { getActs, listDepartments } from "../catalog/service.ts";
++import { relatedPatientIds, survivingPatient } from "../identity/interface.ts";
++import { ticketContext } from "../orders/service.ts";
++import {
++  checkAnswers,
++  describeAnswers,
++  type AnswerLine,
++  type Answers,
++  type FormDefinition,
++} from "./form-definition.ts";
++import { renderActReport } from "./report.ts";
++
++/** Objet de la saisie : une consultation (examen du service) ou un ticket (compte rendu d'un acte technique). */
++export type Subject = { kind: "consultation"; id: string } | { kind: "ticket"; id: string };
++
++interface FormRow {
++  code: string;
++  version: number;
++  definition: FormDefinition;
++  active: boolean;
++  validated_by: string | null;
++  validated_on: string | null;
++}
++interface RecordRow {
++  id: string;
++  patient_id: string;
++  consultation_id: string | null;
++  ticket_id: string | null;
++  form_code: string;
++  form_version: number;
++  revision: number;
++  answers: Answers;
++  recorded_by: string;
++  recorded_by_name: string | null;
++  recorded_at: Date;
++}
++
++const toForm = (r: FormRow) => ({
++  version: r.version,
++  active: r.active,
++  validated: r.validated_by !== null,
++  validatedBy: r.validated_by,
++  validatedOn: r.validated_on,
++  definition: r.definition,
++});
++const toRecord = (r: RecordRow) => ({
++  id: r.id,
++  formCode: r.form_code,
++  formVersion: r.form_version,
++  revision: r.revision,
++  answers: r.answers,
++  recordedBy: { id: r.recorded_by, name: r.recorded_by_name },
++  recordedAt: r.recorded_at.toISOString(),
++});
++
++const FORM_COLUMNS = "code, version, definition, active, validated_by, validated_on";
++/** Dernière version de chaque formulaire. */
++const LATEST = `(select distinct on (code) * from clinical.specialty_forms order by code, version desc)`;
++
++/* ------------------------------------------------------------------ catalogue des formulaires */
++
++export async function listForms(db: Db) {
++  const res = await db.query<FormRow>(`select ${FORM_COLUMNS} from ${LATEST} f order by code`);
++  return res.rows.map(toForm);
++}
++
++/** Publie un formulaire. Contenu identique à la dernière version : rien ne change. Sinon, une nouvelle version non validée. */
++export async function publishForm(db: Db, ctx: RequestContext, definition: FormDefinition) {
++  return withTransaction(db, async (tx) => {
++    // Deux publications simultanées du même formulaire : l'une attend l'autre.
++    await tx.query("select pg_advisory_xact_lock(hashtext('clinical.form'), hashtext($1))", [
++      definition.code,
++    ]);
++    const departments = new Set((await listDepartments(tx)).map((d) => d.code));
++    const acts = await getActs(tx, definition.acts);
++    const unknown = [
++      ...definition.departments.filter((d) => !departments.has(d)),
++      ...definition.acts.filter((a) => !acts.has(a)),
++    ];
++    if (unknown.length > 0)
++      throw new DomainError(
++        "unknown_target",
++        `Service ou acte absent du catalogue : ${unknown.join(", ")}.`,
++        400,
++      );
++    const last = await tx.query<FormRow & { same: boolean }>(
++      `select ${FORM_COLUMNS}, definition = $2::jsonb as same
++         from clinical.specialty_forms where code = $1 order by version desc limit 1`,
++      [definition.code, JSON.stringify(definition)],
++    );
++    const old = last.rows[0];
++    if (old?.same) return { ...toForm(old), created: false };
++    const res = await tx.query<FormRow>(
++      `insert into clinical.specialty_forms (code, version, departments, acts, definition, created_by)
++       values ($1, $2, $3, $4, $5, $6) returning ${FORM_COLUMNS}`,
++      [
++        definition.code,
++        (old?.version ?? 0) + 1,
++        definition.departments,
++        definition.acts,
++        JSON.stringify(definition),
++        ctx.user.id,
++      ],
++    );
++    const form = toForm(res.rows[0] as FormRow);
++    await writeAudit(tx, ctx, {
++      action: "clinical.form.publish",
++      entityType: "specialty_form",
++      entityId: definition.code,
++      detail: { version: form.version },
++    });
++    return { ...form, created: true };
++  });
++}
++
++/** Validation par un médecin référent (son nom et la date), ou retrait du formulaire. Porte sur une version précise. */
++export async function updateForm(
++  db: Db,
++  ctx: RequestContext,
++  code: string,
++  input: {
++    version: number;
++    active?: boolean | undefined;
++    validation?: { by: string; on: string } | undefined;
++  },
++) {
++  return withTransaction(db, async (tx) => {
++    const res = await tx.query<FormRow>(
++      `update clinical.specialty_forms
++          set active = coalesce($3, active), validated_by = coalesce($4, validated_by),
++              validated_on = coalesce($5::date, validated_on)
++        where code = $1 and version = $2
++          and version = (select max(version) from clinical.specialty_forms where code = $1)
++        returning ${FORM_COLUMNS}`,
++      [
++        code,
++        input.version,
++        input.active ?? null,
++        input.validation?.by ?? null,
++        input.validation?.on ?? null,
++      ],
++    );
++    const row = res.rows[0];
++    if (!row) throw notFound("Dernière version de ce formulaire");
++    await writeAudit(tx, ctx, {
++      action: "clinical.form.update",
++      entityType: "specialty_form",
++      entityId: code,
++      detail: { version: row.version, active: row.active, validatedBy: row.validated_by },
++    });
++    return toForm(row);
++  });
++}
++
++/* ------------------------------------------------------------------ saisie */
++
++interface Target {
++  patientId: string;
++  /** Service de l'admission, ou actes du ticket : dit quels formulaires proposer. */
++  departments: string[];
++  acts: string[];
++  open: boolean;
++}
++
++async function target(tx: Tx, ctx: RequestContext, subject: Subject, lock: boolean) {
++  if (subject.kind === "consultation") {
++    const res = await tx.query<{ patient_id: string; encounter_id: string; status: string }>(
++      // Verrou : la clôture archive le compte rendu, une réponse ne doit pas arriver juste après.
++      `select patient_id, encounter_id, status from clinical.consultations where id = $1 ${lock ? "for update" : ""}`,
++      [subject.id],
++    );
++    const c = res.rows[0];
++    if (!c) throw notFound("Consultation");
++    const encounter = await getEncounter(tx, c.encounter_id);
++    return {
++      patientId: c.patient_id,
++      departments: [encounter.departmentCode],
++      acts: [],
++      open: c.status === "draft",
++    } satisfies Target;
++  }
++  const t = await ticketContext(tx, subject.id);
++  if (!canServeDepartment(ctx.user.roles, t.ticket.departmentCode))
++    throw new DomainError("wrong_department", "Ce ticket concerne un autre service.", 403);
++  return {
++    patientId: t.patientId,
++    departments: [],
++    acts: t.items.map((i) => i.actCode),
++    // Après la fin de l'acte, une correction reste possible : elle crée une révision, l'ancienne est conservée.
++    open: t.ticket.status === "in_progress" || t.ticket.status === "completed",
++  } satisfies Target;
++}
++
++const subjectColumn = (s: Subject): string =>
++  s.kind === "consultation" ? "consultation_id" : "ticket_id";
++
++async function latestRecords(tx: Tx, subject: Subject): Promise<RecordRow[]> {
++  const res = await tx.query<RecordRow>(
++    `select distinct on (form_code) * from clinical.specialty_records
++      where ${subjectColumn(subject)} = $1 order by form_code, revision desc`,
++    [subject.id],
++  );
++  return res.rows;
++}
++
++async function versionsOf(tx: Tx | Db, records: RecordRow[]): Promise<Map<string, FormRow>> {
++  if (records.length === 0) return new Map();
++  const res = await tx.query<FormRow>(
++    `select ${FORM_COLUMNS} from clinical.specialty_forms
++      where (code, version) in (select * from unnest($1::text[], $2::int[]))`,
++    [records.map((r) => r.form_code), records.map((r) => r.form_version)],
++  );
++  return new Map(res.rows.map((f) => [`${f.code}/${f.version}`, f]));
++}
++
++/**
++ * Formulaires à montrer : ceux déjà remplis, dans la version remplie, et les formulaires actifs du service ou de l'acte
++ * tant que la saisie est ouverte.
++ */
++export async function formsFor(db: Db, ctx: RequestContext, subject: Subject) {
++  return withTransaction(db, async (tx) => {
++    const to = await target(tx, ctx, subject, false);
++    const records = await latestRecords(tx, subject);
++    const versions = await versionsOf(tx, records);
++    const filled = records.map((r) => ({
++      ...toForm(versions.get(`${r.form_code}/${r.form_version}`) as FormRow),
++      record: toRecord(r) as ReturnType<typeof toRecord> | null,
++    }));
++    const offered = to.open
++      ? await tx.query<FormRow>(
++          `select ${FORM_COLUMNS} from ${LATEST} f
++            where active and (departments && $1::text[] or acts && $2::text[]) and code <> all($3::text[])`,
++          [to.departments, to.acts, records.map((r) => r.form_code)],
++        )
++      : { rows: [] };
++    await writeAudit(tx, ctx, {
++      action: "specialty.read",
++      entityType: subject.kind,
++      entityId: subject.id,
++      patientId: to.patientId,
++    });
++    return {
++      open: to.open,
++      forms: [...filled, ...offered.rows.map((f) => ({ ...toForm(f), record: null }))].sort(
++        (a, b) => a.definition.code.localeCompare(b.definition.code),
++      ),
++    };
++  });
++}
++
++/**
++ * Enregistre les réponses. `expectedRevision` vaut 0 pour une première saisie : si quelqu'un a enregistré entre-temps, rien
++ * n'est écrasé (409 record_conflict).
++ */
++export async function recordForm(
++  db: Db,
++  ctx: RequestContext,
++  subject: Subject,
++  formCode: string,
++  input: { expectedRevision: number; answers: Record<string, unknown> },
++) {
++  const conflict = (): DomainError =>
++    new DomainError(
++      "record_conflict",
++      "Cet examen a été modifié par une autre personne. Rechargez-le avant d'enregistrer.",
++      409,
++    );
++  try {
++    return await withTransaction(db, async (tx) => {
++      const to = await target(tx, ctx, subject, true);
++      if (!to.open)
++        throw subject.kind === "consultation"
++          ? new DomainError(
++              "consultation_closed",
++              "Cette consultation est clôturée : elle ne se modifie plus.",
++              409,
++            )
++          : new DomainError("not_started", "La prestation doit d'abord être commencée.", 409);
++      const last = (await latestRecords(tx, subject)).find((r) => r.form_code === formCode);
++      if ((last?.revision ?? 0) !== input.expectedRevision) throw conflict();
++      const found = last
++        ? (await versionsOf(tx, [last])).get(`${formCode}/${last.form_version}`)
++        : (
++            await tx.query<FormRow>(
++              `select ${FORM_COLUMNS} from ${LATEST} f
++                where code = $1 and active and (departments && $2::text[] or acts && $3::text[])`,
++              [formCode, to.departments, to.acts],
++            )
++          ).rows[0];
++      if (!found) throw notFound("Formulaire de ce service ou de cet acte");
++      const answers = checkAnswers(found.definition, input.answers);
++      const res = await tx.query<RecordRow>(
++        `insert into clinical.specialty_records
++           (patient_id, ${subjectColumn(subject)}, form_code, form_version, revision, answers, recorded_by, recorded_by_name)
++         values ($1, $2, $3, $4, $5, $6, $7, $8) returning *`,
++        [
++          to.patientId,
++          subject.id,
++          formCode,
++          found.version,
++          input.expectedRevision + 1,
++          JSON.stringify(answers),
++          ctx.user.id,
++          ctx.user.name,
++        ],
++      );
++      const record = toRecord(res.rows[0] as RecordRow);
++      await writeAudit(tx, ctx, {
++        action: "specialty.record",
++        entityType: subject.kind,
++        entityId: subject.id,
++        patientId: to.patientId,
++        detail: { formCode, version: found.version, revision: record.revision },
++      });
++      return record;
++    });
++  } catch (error) {
++    const e = error as { code?: string; constraint?: string };
++    if (e.code === "23505" && e.constraint?.startsWith("specialty_records_")) throw conflict();
++    throw error;
++  }
++}
++
++/* ------------------------------------------------------------------ lecture */
++
++export interface FilledForm {
++  id: string;
++  subject: Subject["kind"];
++  titleFr: string;
++  titleAr: string;
++  revision: number;
++  recordedAt: string;
++  recordedByName: string | null;
++  lines: AnswerLine[];
++}
++
++async function describe(tx: Tx | Db, records: RecordRow[]): Promise<FilledForm[]> {
++  const versions = await versionsOf(tx, records);
++  return records.map((r) => {
++    const { definition } = versions.get(`${r.form_code}/${r.form_version}`) as FormRow;
++    return {
++      id: r.id,
++      subject: r.consultation_id ? "consultation" : "ticket",
++      titleFr: definition.fr,
++      titleAr: definition.ar,
++      revision: r.revision,
++      recordedAt: r.recorded_at.toISOString(),
++      recordedByName: r.recorded_by_name,
++      lines: describeAnswers(definition, r.answers),
++    };
++  });
++}
++
++/** Examens spécialisés d'une consultation, pour son compte rendu. */
++export const consultationForms = async (tx: Tx, consultationId: string): Promise<FilledForm[]> =>
++  describe(tx, await latestRecords(tx, { kind: "consultation", id: consultationId }));
++
++/** Examens et actes spécialisés du patient, tous services confondus, du plus récent au plus ancien (100 au plus). */
++export async function patientForms(db: Db, ctx: RequestContext, ref: string) {
++  return withTransaction(db, async (tx) => {
++    const patient = await survivingPatient(tx, ref);
++    const ids = await relatedPatientIds(tx, patient.id);
++    const res = await tx.query<RecordRow>(
++      `select * from (
++         select distinct on (coalesce(consultation_id, ticket_id), form_code) *
++           from clinical.specialty_records where patient_id = any($1::uuid[])
++          order by coalesce(consultation_id, ticket_id), form_code, revision desc) r
++        order by recorded_at desc limit 100`,
++      [ids],
++    );
++    await writeAudit(tx, ctx, {
++      action: "specialty.history",
++      entityType: "patient",
++      entityId: patient.id,
++      patientId: patient.id,
++    });
++    return describe(tx, res.rows);
++  });
++}
++
++/** Compte rendu imprimable d'un acte technique (français et arabe), construit depuis la révision demandée. */
++export async function printRecord(db: Db, ctx: RequestContext, id: string) {
++  return withTransaction(db, async (tx) => {
++    const res = await tx.query<RecordRow>(
++      "select * from clinical.specialty_records where id = $1",
++      [id],
++    );
++    const row = res.rows[0];
++    if (!row) throw notFound("Examen");
++    const [form] = await describe(tx, [row]);
++    const patient = await survivingPatient(tx, row.patient_id);
++    await writeAudit(tx, ctx, {
++      action: "specialty.print",
++      entityType: "specialty_record",
++      entityId: id,
++      patientId: row.patient_id,
++    });
++    return {
++      html: renderActReport({ form: form as FilledForm, patient }),
++    };
++  });
++}
+diff --git a/services/api/src/modules/clinical/report.ts b/services/api/src/modules/clinical/report.ts
+index 3b1f76a..91da89a 100644
+--- a/services/api/src/modules/clinical/report.ts
++++ b/services/api/src/modules/clinical/report.ts
+@@ -1,5 +1,6 @@
+ import { localDate } from "../../common/time.ts";
+ import type { PatientSummary } from "../identity/interface.ts";
++import type { FilledForm } from "./forms.ts";
+ import type { Consultation } from "./service.ts";
+ 
+ const esc = (s: string): string =>
+@@ -18,12 +19,38 @@ const VITAL_LABELS: Record<string, { fr: string; ar: string }> = {
+   spo2: { fr: "Saturation en oxygène", ar: "تشبع الأكسجين" },
+ };
+ 
++const list = (items: string[]): string =>
++  items.length ? `<ul>${items.map((i) => `<li>${esc(i)}</li>`).join("")}</ul>` : "<p>—</p>";
++
++const answers = (form: FilledForm, lang: "fr" | "ar"): string =>
++  list(
++    form.lines.map((l) =>
++      lang === "fr" ? `${l.labelFr} : ${l.valueFr}` : `${l.labelAr} : ${l.valueAr}`,
++    ),
++  );
++
++/** Compte rendu d'un acte technique (endoscopie, audiométrie…), même présentation que celui de la consultation. */
++export function renderActReport(input: { form: FilledForm; patient: PatientSummary }): string {
++  const f = input.form;
++  const date = localDate(new Date(f.recordedAt));
++  const who = `${esc(input.patient.name)} (${esc(input.patient.identifier)})`;
++  const author = esc(f.recordedByName ?? "—");
++  return `<!doctype html><html><head><meta charset="utf-8"><title>${esc(f.titleFr)} ${esc(date)}</title></head><body>
++<table width="100%"><tr>
++<td valign="top" width="50%"><h2>CHU Djibouti — ${esc(f.titleFr)}</h2>
++<p>Date : ${esc(date)}<br>Patient : ${who}<br>Auteur : ${author}<br>Révision : ${f.revision}</p>${answers(f, "fr")}</td>
++<td valign="top" width="50%" dir="rtl" lang="ar" style="text-align:right"><h2>مستشفى جيبوتي الجامعي — ${esc(f.titleAr)}</h2>
++<p>التاريخ : ${esc(date)}<br>المريض : ${who}<br>المحرر : ${author}<br>المراجعة : ${f.revision}</p>${answers(f, "ar")}</td>
++</tr></table></body></html>`;
++}
++
+ /**
+  * Compte rendu bilingue (français à gauche, arabe à droite) : une page HTML autonome, imprimable ou
+  * convertible en PDF par le navigateur. Il est archivé tel quel dans le dossier et ne change plus.
+  */
+ export function renderReport(input: {
+   consultation: Consultation;
++  forms: FilledForm[];
+   patient: PatientSummary | null;
+   practitionerName: string;
+ }): string {
+@@ -34,20 +61,20 @@ export function renderReport(input: {
+     return { fr: `${l.fr} : ${v.value} ${v.unit}`, ar: `${l.ar} : ${v.value} ${v.unit}` };
+   });
+   const dx = c.diagnoses ?? [];
+-  const list = (items: string[]) =>
+-    items.length ? `<ul>${items.map((i) => `<li>${esc(i)}</li>`).join("")}</ul>` : "<p>—</p>";
+   return `<!doctype html><html><head><meta charset="utf-8"><title>Compte rendu ${esc(date)}</title></head><body>
+ <table width="100%"><tr>
+ <td valign="top" width="50%"><h2>CHU Djibouti — Compte rendu de consultation</h2>
+ <p>Date : ${esc(date)}<br>Patient : ${esc(input.patient?.name ?? "—")} (${esc(input.patient?.identifier ?? "—")})<br>Praticien : ${esc(input.practitionerName)}</p>
+ <h3>Motif</h3><p>${esc(c.reason) || "—"}</p><h3>Examen</h3><p>${esc(c.exam) || "—"}</p>
+ <h3>Constantes</h3>${list(vitals.map((v) => v.fr))}
++${input.forms.map((f) => `<h3>${esc(f.titleFr)}</h3>${answers(f, "fr")}`).join("")}
+ <h3>Diagnostics (CIM-10)</h3>${list(dx.map((d) => `${d.code} · ${d.labelFr}${d.primary ? " (principal)" : ""}`))}
+ <h3>Notes</h3><p>${esc(c.notes) || "—"}</p></td>
+ <td valign="top" width="50%" dir="rtl" lang="ar" style="text-align:right"><h2>مستشفى جيبوتي الجامعي — تقرير الاستشارة</h2>
+ <p>التاريخ : ${esc(date)}<br>المريض : ${esc(input.patient?.name ?? "—")} (${esc(input.patient?.identifier ?? "—")})<br>الطبيب : ${esc(input.practitionerName)}</p>
+ <h3>سبب الزيارة</h3><p>${esc(c.reason) || "—"}</p><h3>الفحص</h3><p>${esc(c.exam) || "—"}</p>
+ <h3>العلامات الحيوية</h3>${list(vitals.map((v) => v.ar))}
++${input.forms.map((f) => `<h3>${esc(f.titleAr)}</h3>${answers(f, "ar")}`).join("")}
+ <h3>التشخيص (ICD-10)</h3>${list(dx.map((d) => `${d.code} · ${d.labelAr}${d.primary ? " (رئيسي)" : ""}`))}
+ <h3>ملاحظات</h3><p>${esc(c.notes) || "—"}</p></td>
+ </tr></table></body></html>`;
+diff --git a/services/api/src/modules/clinical/service.ts b/services/api/src/modules/clinical/service.ts
+index 86d2d43..c47fda7 100644
+--- a/services/api/src/modules/clinical/service.ts
++++ b/services/api/src/modules/clinical/service.ts
+@@ -13,6 +13,7 @@ import {
+   survivingPatient,
+ } from "../identity/interface.ts";
+ import { getPatient } from "../identity/service.ts";
++import { consultationForms } from "./forms.ts";
+ import { renderReport } from "./report.ts";
+ 
+ export const MAX_ATTACHMENT_BYTES = Number(process.env.MAX_ATTACHMENT_BYTES ?? 5 * 1024 * 1024);
+@@ -611,6 +612,7 @@ export async function closeConsultation(
+     const patient = await survivingPatient(tx, row.patient_id);
+     const html = renderReport({
+       consultation: before,
++      forms: await consultationForms(tx, id),
+       patient,
+       practitionerName: row.practitioner_name ?? row.practitioner_id,
+     });
+diff --git a/services/api/test/specialty-forms.test.ts b/services/api/test/specialty-forms.test.ts
+new file mode 100644
+index 0000000..11254d5
+--- /dev/null
++++ b/services/api/test/specialty-forms.test.ts
+@@ -0,0 +1,382 @@
++import assert from "node:assert/strict";
++import { after, before, test } from "node:test";
++import {
++  checkAnswers,
++  describeAnswers,
++  FormDefinitionSchema,
++} from "../src/modules/clinical/form-definition.ts";
++import { createTestApp, type TestApp } from "./support/app.ts";
++import { createTestDatabase, type TestDatabase } from "./support/db.ts";
++import {
++  ACTS_CSV,
++  admitPatient,
++  importCatalogs,
++  importClinicalCatalogs,
++  makeCaller,
++  newPatient,
++  openCash,
++  type Caller,
++} from "./support/scenario.ts";
++
++process.env.CONSULTATION_PAYMENT_REQUIRED = "false";
++
++let db: TestDatabase;
++let t: TestApp;
++let call: Caller;
++const DR = "dr-oph";
++
++// Formulaires FICTIFS : ils servent seulement à essayer le moteur.
++const EYE = {
++  code: "OPH-EXAM",
++  fr: "Examen des yeux",
++  ar: "فحص العيون",
++  departments: ["OPH"],
++  sections: [
++    {
++      fr: "Mesures",
++      ar: "القياسات",
++      fields: [
++        {
++          code: "pressure",
++          type: "number",
++          fr: "Pression",
++          ar: "الضغط",
++          unit: "mmHg",
++          min: 0,
++          sides: true,
++        },
++        {
++          code: "lens",
++          type: "choice",
++          fr: "Cristallin",
++          ar: "العدسة",
++          sides: true,
++          options: [
++            { code: "clear", fr: "Clair", ar: "صافية" },
++            { code: "opaque", fr: "Opaque", ar: "معتمة" },
++          ],
++        },
++        { code: "glasses", type: "bool", fr: "Porte des lunettes", ar: "يرتدي نظارات" },
++        { code: "comment", type: "text", fr: "Commentaire", ar: "ملاحظة" },
++      ],
++    },
++  ],
++};
++const FUNDUS = {
++  code: "OPH-FO-CR",
++  fr: "Fond d'œil",
++  ar: "قاع العين",
++  acts: ["OPH-FO"],
++  sections: [
++    {
++      fr: "Résultat",
++      ar: "النتيجة",
++      fields: [
++        { code: "conclusion", type: "text", fr: "Conclusion", ar: "الخلاصة", required: true },
++      ],
++    },
++  ],
++};
++const EXTRA = `${ACTS_CSV}CONS-OPH,Consultation d'ophtalmologie,استشارة عيون,3000,OPH,consultation,Responsable test,2026-11-01
++OPH-FO,Fond d'œil,فحص قاع العين,3000,OPH,autre,Responsable test,2026-11-01
++`;
++
++before(async () => {
++  db = await createTestDatabase();
++  t = await createTestApp(db.app);
++  call = makeCaller(t);
++  await importCatalogs(call);
++  await importClinicalCatalogs(call);
++  const dept = await call("admin", "POST", "/api/catalog/departments", {
++    code: "OPH",
++    nameFr: "Ophtalmologie",
++    nameAr: "طب العيون",
++  });
++  assert.equal(dept.status, 201, dept.raw);
++  const acts = await call("admin", "POST", "/api/catalog/acts/import", EXTRA);
++  assert.deepEqual(acts.body.rejected, [], acts.raw);
++  for (const form of [EYE, FUNDUS]) {
++    const r = await call("admin", "PUT", "/api/clinical/forms", form);
++    assert.equal(r.status, 200, r.raw);
++  }
++});
++after(async () => {
++  await t.close();
++  await db.drop();
++});
++
++async function eyeConsultation() {
++  const patient = await newPatient(call, "Yeux");
++  const adm = await admitPatient(call, patient.id, { department: "OPH", act: "CONS-OPH" });
++  const c = await call(
++    "doctor",
++    "POST",
++    "/api/consultations",
++    { patientId: patient.id, encounterId: adm.encounter.id },
++    DR,
++  );
++  assert.equal(c.status, 201, c.raw);
++  return { patient, encounterId: adm.encounter.id, path: `/api/consultations/${c.body.id}` };
++}
++
++/* ------------------------------------------------------------------ fonctions pures */
++
++test("réponses : chaque type est contrôlé, un champ vidé n'est pas gardé", () => {
++  const options = [
++    { code: "caries", fr: "Carie", ar: "تسوس" },
++    { code: "missing", fr: "Absente", ar: "مفقودة" },
++  ];
++  const f = (code: string, type: string, more = {}) => ({
++    code,
++    type,
++    fr: code,
++    ar: "حقل",
++    ...more,
++  });
++  const form = FormDefinitionSchema.parse({
++    code: "ESSAI",
++    fr: "Essai",
++    ar: "تجربة",
++    departments: ["X"],
++    sections: [
++      {
++        fr: "S",
++        ar: "ق",
++        fields: [
++          f("score", "number", { min: 3, max: 15 }),
++          f("signs", "multi", { options }),
++          f("seen_on", "date"),
++          f("teeth", "teeth", { options }),
++          f("note", "text"),
++          f("pain", "number", { sides: true }),
++        ],
++      },
++    ],
++  });
++  const ok = checkAnswers(form, {
++    score: 3,
++    signs: ["caries", "caries"],
++    seen_on: "2026-11-01",
++    teeth: { "16": ["caries"], "85": ["missing"], "21": [] },
++    note: "   ",
++    pain: { right: 0, left: null },
++  });
++  assert.deepEqual(ok, {
++    score: 3,
++    signs: ["caries"],
++    seen_on: "2026-11-01",
++    teeth: { "16": ["caries"], "85": ["missing"] },
++    pain: { right: 0 },
++  });
++  assert.equal(describeAnswers(form, ok).at(-1)?.valueFr, "droite : 0");
++  const bad: [Record<string, unknown>, string][] = [
++    [{ score: 16 }, "score"],
++    [{ score: "12" }, "score"],
++    [{ signs: ["autre"] }, "signs"],
++    [{ seen_on: "2026-02-30" }, "seen_on"],
++    [{ teeth: { "19": ["caries"] } }, "teeth"],
++    [{ teeth: { "56": ["caries"] } }, "teeth"],
++    [{ pain: 4 }, "pain"],
++    [{ pain: { middle: 1 } }, "pain"],
++    [{ inconnu: 1 }, "inconnu"],
++  ];
++  for (const [answers, path] of bad)
++    assert.throws(
++      () => checkAnswers(form, answers),
++      (e: { code: string; details: { issues: { path: string }[] } }) =>
++        e.code === "validation_error" && e.details.issues.some((i) => i.path === path),
++      JSON.stringify(answers),
++    );
++  assert.throws(() => checkAnswers(form, { note: "" }), { code: "empty_form" });
++});
++
++test("définition : incohérences refusées", async () => {
++  const field = EYE.sections[0]!.fields[0]!;
++  const withFields = (...fields: unknown[]) => ({
++    ...EYE,
++    sections: [{ fr: "S", ar: "ق", fields }],
++  });
++  const wrong = [
++    { ...EYE, departments: [] },
++    withFields(field, field),
++    withFields({ code: "x", type: "choice", fr: "x", ar: "س" }),
++    withFields({ code: "x", type: "text", fr: "x", ar: "س", unit: "kg" }),
++    withFields({ code: "x", type: "number", fr: "x", ar: "س", min: 5, max: 5 }),
++    withFields({ code: "x", type: "date", fr: "x", ar: "س", sides: true }),
++  ];
++  for (const form of wrong) {
++    const r = await call("admin", "PUT", "/api/clinical/forms", form);
++    assert.equal(r.body.error?.code, "validation_error", r.raw);
++  }
++  const target = await call("admin", "PUT", "/api/clinical/forms", {
++    ...EYE,
++    departments: ["ZZZ"],
++  });
++  assert.equal(target.body.error.code, "unknown_target", target.raw);
++});
++
++/* ------------------------------------------------------------------ consultation */
++
++test("examen de consultation : proposé dans son service seulement, corrigé par révision, repris au compte rendu", async () => {
++  const c = await eyeConsultation();
++  const list = await call("doctor", "GET", `${c.path}/forms`, undefined, DR);
++  assert.deepEqual(
++    list.body.forms.map((f: { definition: { code: string } }) => f.definition.code),
++    ["OPH-EXAM"],
++  );
++  assert.equal(list.body.forms[0].validated, false);
++
++  const send = (expectedRevision: number, answers: unknown) =>
++    call("doctor", "POST", `${c.path}/forms/OPH-EXAM`, { expectedRevision, answers }, DR);
++  const first = await send(0, { pressure: { right: 14 }, glasses: false, comment: "a < b" });
++  assert.equal(first.status, 201, first.raw);
++  assert.equal((await send(0, { glasses: true })).body.error.code, "record_conflict");
++  const race = await Promise.all([send(1, { glasses: true }), send(1, { glasses: false })]);
++  assert.deepEqual(
++    race.map((r) => r.status).sort(),
++    [201, 409],
++    "une seule saisie simultanée passe",
++  );
++  const last = await send(2, {
++    pressure: { right: 14, left: 17 },
++    lens: { left: "opaque" },
++    comment: "a < b",
++  });
++  assert.equal(last.body.revision, 3, last.raw);
++
++  // Une nouvelle version publiée pendant la consultation ne change pas l'examen déjà commencé.
++  const v2 = structuredClone(EYE);
++  v2.fr = "Examen des yeux (nouveau)";
++  const published = await call("admin", "PUT", "/api/clinical/forms", v2);
++  assert.deepEqual([published.body.version, published.body.created], [2, true], published.raw);
++  assert.equal((await call("admin", "PUT", "/api/clinical/forms", v2)).body.created, false);
++  const again = await call("doctor", "GET", `${c.path}/forms`, undefined, DR);
++  assert.deepEqual([again.body.forms.length, again.body.forms[0].version], [1, 1]);
++
++  await call("doctor", "POST", `${c.path}/diagnoses`, { code: "E11" }, DR);
++  assert.equal((await call("doctor", "POST", `${c.path}/close`, undefined, DR)).status, 200);
++  assert.equal((await send(3, { glasses: true })).body.error.code, "consultation_closed");
++  const report = await call("doctor", "GET", `${c.path}/report`, undefined, DR);
++  assert.match(report.body.html, /Pression : droite : 14 mmHg ; gauche : 17 mmHg/);
++  assert.match(report.body.html, /فحص العيون/);
++  assert.match(report.body.html, /a &lt; b/, "le texte saisi est échappé");
++  const history = await call("doctor", "GET", `/api/patients/${c.patient.id}/specialty-records`);
++  assert.deepEqual(
++    history.body.records.map((r: { revision: number }) => r.revision),
++    [3],
++    "seule la dernière révision",
++  );
++  await assert.rejects(
++    db.app.query("update clinical.specialty_records set answers = '{}'"),
++    /permission denied|ajout seul/,
++  );
++});
++
++test("autre service : aucun formulaire, et la saisie est refusée", async () => {
++  const patient = await newPatient(call, "General");
++  const adm = await admitPatient(call, patient.id);
++  const c = await call("doctor", "POST", "/api/consultations", {
++    patientId: patient.id,
++    encounterId: adm.encounter.id,
++  });
++  const path = `/api/consultations/${c.body.id}/forms`;
++  assert.deepEqual((await call("doctor", "GET", path)).body.forms, []);
++  const r = await call("doctor", "POST", `${path}/OPH-EXAM`, {
++    expectedRevision: 0,
++    answers: { glasses: true },
++  });
++  assert.equal(r.status, 404, r.raw);
++});
++
++/* ------------------------------------------------------------------ acte technique */
++
++test("acte technique : compte rendu lié au ticket payé et commencé, imprimable", async () => {
++  const c = await eyeConsultation();
++  const order = await call("doctor", "POST", "/api/service-orders", {
++    patientId: c.patient.id,
++    encounterId: c.encounterId,
++    items: [{ actCode: "OPH-FO", quantity: 1 }],
++  });
++  assert.equal(order.status, 201, order.raw);
++  await openCash(call, "caisse-forms");
++  const invoices = await call(
++    "cashier",
++    "GET",
++    `/api/billing/invoices?status=pending&orderNumber=${order.body.number}`,
++  );
++  await t.dispatcher.drain();
++  const invoice =
++    invoices.body.invoices[0] ??
++    (
++      await call(
++        "cashier",
++        "GET",
++        `/api/billing/invoices?status=pending&orderNumber=${order.body.number}`,
++      )
++    ).body.invoices[0];
++  const paid = await call(
++    "cashier",
++    "POST",
++    `/api/billing/invoices/${invoice.id}/pay`,
++    { method: "cash" },
++    "caisse-forms",
++  );
++  assert.ok(paid.status < 300, paid.raw);
++  await t.dispatcher.drain();
++  const tickets = await call("nurse", "GET", "/api/department-tickets?department=OPH");
++  const ticket = tickets.body.tickets[0];
++  const path = `/api/department-tickets/${ticket.id}`;
++  const send = (role: "nurse" | "lab", expectedRevision: number, answers: unknown) =>
++    call(role, "POST", `${path}/forms/OPH-FO-CR`, { expectedRevision, answers });
++
++  assert.equal((await send("nurse", 0, { conclusion: "x" })).body.error.code, "not_started");
++  assert.equal((await call("nurse", "POST", `${path}/start`)).status, 200);
++  const forms = await call("nurse", "GET", `${path}/forms`);
++  assert.equal(forms.body.forms[0].definition.code, "OPH-FO-CR", forms.raw);
++  assert.equal(
++    (await send("nurse", 0, {})).body.error.code,
++    "validation_error",
++    "conclusion obligatoire",
++  );
++  const saved = await send("nurse", 0, { conclusion: "Rétine normale" });
++  assert.equal(saved.status, 201, saved.raw);
++  assert.equal((await call("nurse", "POST", `${path}/complete`)).status, 200);
++  assert.equal((await send("nurse", 1, { conclusion: "Rétine normale, corrigé" })).status, 201);
++
++  const print = await call("doctor", "GET", `/api/specialty-records/${saved.body.id}/print`);
++  assert.match(print.body.html, /Conclusion : Rétine normale/);
++  assert.match(print.body.html, new RegExp(c.patient.identifier));
++});
++
++/* ------------------------------------------------------------------ droits et validation */
++
++test("droits : aucun accès hors des soignants, catalogue réservé à l'administrateur", async () => {
++  const c = await eyeConsultation();
++  for (const role of ["reception", "cashier", "lab", "pharmacy", "direction", "admin"] as const) {
++    assert.equal((await call(role, "GET", `${c.path}/forms`)).status, 403, role);
++    assert.equal(
++      (await call(role, "GET", `/api/patients/${c.patient.id}/specialty-records`)).status,
++      403,
++      role,
++    );
++  }
++  assert.equal((await call("doctor", "PUT", "/api/clinical/forms", EYE)).status, 403);
++});
++
++test("validation : porte sur la dernière version ; une nouvelle version repart non validée ; retrait possible", async () => {
++  const caller = (body: object) =>
++    t.app.inject({ method: "PATCH", url: "/api/clinical/forms/OPH-FO-CR", ...body });
++  const headers = await t.as("admin");
++  const validation = { by: "Dr Référent (test)", on: "2026-11-02" };
++  const ok = await caller({ headers, payload: { version: 1, validation } });
++  assert.equal(ok.json().validated, true, ok.body);
++  const v2 = { ...FUNDUS, fr: "Fond d'œil (2)" };
++  assert.equal((await call("admin", "PUT", "/api/clinical/forms", v2)).body.validated, false);
++  assert.equal((await caller({ headers, payload: { version: 1, validation } })).statusCode, 404);
++  const off = await caller({ headers, payload: { version: 2, active: false } });
++  assert.equal(off.json().active, false, off.body);
++  assert.equal(
++    (await caller({ headers: await t.as("doctor"), payload: { version: 2 } })).statusCode,
++    403,
++  );
++});

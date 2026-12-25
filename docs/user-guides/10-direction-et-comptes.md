@@ -7,6 +7,8 @@
 - Choisissez le **jour**. Vous voyez **uniquement des chiffres** (aucun nom de patient) : admissions, demandes libérées par la
   caisse, **urgences à régulariser**, encaissé / avoirs / net par mode de paiement, stocks sous le seuil et lots périmés, attente
   moyenne, analyses en cours, lits occupés, agents en activité / de garde / en congé.
+- **Statistiques par service** (bas de l'écran) : choisissez la période ; par service : consultations, actes terminés et
+  délai moyen entre le paiement et la réalisation. Ce sont des **chiffres agrégés**, sans aucun nom de patient.
 - Une **sortie impayée** ne peut être autorisée que par la direction, avec un **motif écrit** (écran Hospitalisation).
 
 **Administrateur · Écran « Comptes »**
@@ -16,6 +18,8 @@
 - **Changer le rôle** (médecin, caissier, laboratoire…) ou **créer un compte** (identifiant, e-mail, rôle, mot de passe temporaire
   de 12 caractères au moins à changer à la première connexion).
 - Un compte n'apparaît dans la liste qu'après sa première connexion.
+- **Catalogues → onglet « Formulaires »** : validez un formulaire d'examen spécialisé avec le **nom du médecin référent** et la
+  date, ou retirez-le. Une modification de contenu crée une nouvelle version à valider (fiche 12).
 
 **À retenir** : donner à chacun **le rôle minimal** ; jamais de compte partagé ; retirer l'accès d'un agent qui part le jour même.
 
@@ -26,6 +30,8 @@
 - اختر **اليوم**. ترى **أرقامًا فقط** (بلا أسماء مرضى): الإدخالات، الطلبات المحرَّرة من الصندوق، **الحالات الحرجة للتسوية**، المحصَّل /
   الإشعارات الدائنة / الصافي حسب طريقة الدفع، المخزون دون الحد والدفعات المنتهية، متوسط الانتظار، التحاليل الجارية، الأسرّة المشغولة،
   الموظفون العاملون / المناوبون / في إجازة.
+- **إحصائيات حسب المصلحة** (أسفل الشاشة): اختر الفترة؛ لكل مصلحة: الاستشارات، الإجراءات المنجزة، ومتوسط المدة بين الدفع والإنجاز.
+  هذه **أرقام مجمعة** دون أي اسم مريض.
 - **الخروج غير المدفوع** لا تسمح به إلا الإدارة، **بسبب مكتوب** (شاشة الاستشفاء).
 
 **مسؤول الحسابات · شاشة «الحسابات»**
@@ -34,5 +40,7 @@
 - **تغيير الدور** (طبيب، أمين صندوق، مختبر…) أو **إنشاء حساب** (معرّف، بريد إلكتروني، دور، كلمة مرور مؤقتة من 12 حرفًا على الأقل
   تُغيَّر عند أول دخول).
 - لا يظهر الحساب في القائمة إلا بعد أول دخول له.
+- **الفهارس ← تبويب «النماذج»**: اعتمد استمارة فحص تخصصي باسم **الطبيب المرجعي** والتاريخ، أو اسحبها. كل تعديل في المحتوى ينشئ
+  إصدارًا جديدًا يحتاج إلى اعتماد (البطاقة ١٢).
 
 **للتذكير**: امنح كل شخص **أدنى دور لازم**؛ لا حساب مشترك؛ اسحب صلاحية الموظف المغادر في اليوم نفسه.

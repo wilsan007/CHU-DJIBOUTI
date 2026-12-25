@@ -15,6 +15,9 @@
 6. **Demander des prestations** (analyse, radio, acte) : cochez, **« Envoyer à la caisse »**. **Aucun service ne la reçoit avant
    le paiement du patient.**
 7. **Clôturer** la consultation. Une consultation clôturée **ne se modifie plus**.
+8. **Examen spécialisé du service** (fiche 12) : sous les constantes, remplissez l'examen proposé (droite/gauche, schéma
+   dentaire…), puis **« Enregistrer l'examen »**. Sans enregistrement, la clôture reste bloquée. L'historique « Examens et actes
+   spécialisés » du dossier permet d'imprimer les comptes rendus, en français et en arabe.
 
 **Urgence vitale** : cochez « Urgence vitale… » et écrivez la **justification** (obligatoire) : les services travaillent tout de
 suite, la caisse régularise ensuite. Tout est tracé à votre nom.
@@ -38,6 +41,8 @@ le délai fixé, le système prévient le responsable désigné.
 تحصل الوصفة على رمز QR للصيدلية.
 ٦. **طلب خدمات** (تحليل، أشعة، إجراء): حدّد ثم **«إرسال إلى الصندوق»**. **لا تصل أي مصلحة قبل دفع المريض.**
 ٧. **أغلق** الاستشارة. الاستشارة المغلقة **لا تُعدَّل**.
+٨. **الفحص التخصصي للمصلحة** (البطاقة ١٢): تحت العلامات الحيوية، املأ الفحص المعروض (يمين/يسار، مخطط الأسنان…)، ثم
+**«حفظ الفحص»**. بدون حفظ يبقى الإغلاق معطّلًا. يتيح سجل «الفحوص والإجراءات التخصصية» في الملف طباعة التقارير بالفرنسية والعربية.
 
 **الحالة الحرجة**: حدّد «حالة حرجة…» واكتب **التبرير** (إلزامي): تعمل المصالح فورًا والصندوق يسوّي لاحقًا. كل شيء مسجَّل باسمك.
 

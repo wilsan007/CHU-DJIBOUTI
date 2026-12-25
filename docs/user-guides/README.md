@@ -17,6 +17,7 @@ en recto-verso.
 | [09-personnel.md](09-personnel.md)                       | ressources humaines, et « Mon espace » pour tous |
 | [10-direction-et-comptes.md](10-direction-et-comptes.md) | direction, administrateur des comptes            |
 | [11-patient.md](11-patient.md)                           | patients (à afficher à l'accueil)                |
+| [12-examens-specialises.md](12-examens-specialises.md)   | médecins, infirmiers, administrateur (P9)        |
 
 **À relire avant diffusion** : la version arabe doit être relue par un agent du CHU du métier concerné (vocabulaire du
 service) ; les captures d'écran seront ajoutées à partir de l'environnement de formation.
