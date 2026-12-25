@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { api, type Me } from "../api.ts";
+import { DepartmentPicker, useDepartment } from "../department.tsx";
 import { label, t } from "../i18n.ts";
 import { Icon } from "../icons.tsx";
 import {
@@ -512,11 +513,22 @@ function NewStay({ onCreated }: { onCreated: (id: string, number: string) => voi
   const [acts, setActs] = useState<Act[]>([]);
   const [entry, setEntry] = useState("");
   const [initial, setInitial] = useState<Set<string>>(new Set());
+  const department = useDepartment("consultation", "CONS");
   const [error, setError] = useState<unknown>(null);
   useEffect(() => {
-    api<{ queue: QueueEntry[] }>("/api/queue?department=CONS")
-      .then((r) => setQueue(r.queue.filter((e) => e.encounterId)))
+    let stale = false;
+    setEntry("");
+    setQueue([]);
+    api<{ queue: QueueEntry[] }>(`/api/queue?department=${encodeURIComponent(department.code)}`)
+      .then((r) => {
+        if (!stale) setQueue(r.queue.filter((e) => e.encounterId));
+      })
       .catch(setError);
+    return () => {
+      stale = true;
+    };
+  }, [department.code]);
+  useEffect(() => {
     api<Act[]>("/api/catalog/acts")
       .then(setActs)
       .catch(() => setActs([]));
@@ -549,6 +561,11 @@ function NewStay({ onCreated }: { onCreated: (id: string, number: string) => voi
   };
   return (
     <div className="card form narrow-form">
+      <DepartmentPicker
+        value={department.code}
+        list={department.list}
+        onChange={department.choose}
+      />
       <label>
         {t("hosp.new.patient")}
         <select
@@ -610,7 +627,7 @@ function NewStay({ onCreated }: { onCreated: (id: string, number: string) => voi
             ))}
         </ul>
       </div>
-      <ErrorBox error={error} />
+      <ErrorBox error={error ?? department.error} />
       <Btn
         className="primary"
         why={!entry ? t("why.stayPatient") : null}

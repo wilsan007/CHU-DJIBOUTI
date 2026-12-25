@@ -758,5 +758,7 @@
   "error.unavailable": "Le serveur ne répond pas pour le moment. Vos saisies restent à l'écran. Vérifiez si l'action est passée avant de recommencer.",
   "staff.linked": "Compte de connexion",
   "pharmacy.status.cancelled": "annulée",
-  "cashier.method.exempt": "Exonéré"
+  "cashier.method.exempt": "Exonéré",
+  "department.mine": "Mon service",
+  "act.category.other": "Autres actes"
 }

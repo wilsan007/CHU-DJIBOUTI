@@ -758,5 +758,7 @@
   "error.unavailable": "الخادم لا يستجيب حاليًا. ما كتبته باقٍ على الشاشة. تحقّق من تنفيذ العملية قبل إعادتها.",
   "staff.linked": "حساب الدخول",
   "pharmacy.status.cancelled": "ملغاة",
-  "cashier.method.exempt": "معفى"
+  "cashier.method.exempt": "معفى",
+  "department.mine": "قسمي",
+  "act.category.other": "أعمال أخرى"
 }

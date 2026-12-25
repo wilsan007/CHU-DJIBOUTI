@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { api, can } from "../api.ts";
+import { DepartmentPicker, useDepartment } from "../department.tsx";
 import { label, t } from "../i18n.ts";
 import { Icon } from "../icons.tsx";
 import {
@@ -67,13 +68,16 @@ export function Doctor(): ReactNode {
   const [selected, setSelected] = useState<Entry | null>(null);
   const [error, setError] = useState<unknown>(null);
   const [notice, setNotice] = useState("");
+  const department = useDepartment("consultation", "CONS");
   const live = useLive(
     useCallback(
       async () =>
-        (await api<{ queue: Entry[] }>("/api/queue?department=CONS")).queue.filter((e) =>
-          ACTIVE.includes(e.status),
-        ),
-      [],
+        (
+          await api<{ queue: Entry[] }>(
+            `/api/queue?department=${encodeURIComponent(department.code)}`,
+          )
+        ).queue.filter((e) => ACTIVE.includes(e.status)),
+      [department.code],
     ),
     5000,
   );
@@ -96,8 +100,17 @@ export function Doctor(): ReactNode {
     <section>
       <PageHead title={t("doctor.title")} />
       <div className="stack">
-        <ErrorBox error={error ?? live.error} />
+        <ErrorBox error={error ?? live.error ?? department.error} />
         <Notice>{notice}</Notice>
+        <DepartmentPicker
+          value={department.code}
+          list={department.list}
+          onChange={(code) => {
+            department.choose(code);
+            // Le dossier ouvert appartient à l'autre file : on le referme.
+            setSelected(null);
+          }}
+        />
         {can("lab:read") && <Notifications />}
         <Split
           picked={current?.id ?? null}
@@ -362,7 +375,7 @@ interface OrderDraft {
   why: string;
 }
 const NO_ORDER: OrderDraft = { picked: [], emergency: false, why: "" };
-const ORDER_GROUPS = ["laboratory", "imaging", "hospitalization"] as const;
+const ORDER_GROUPS = ["laboratory", "imaging", "hospitalization", "other"] as const;
 
 function OrderForm({ entry, onSent }: { entry: Entry; onSent: (m: string) => void }): ReactNode {
   const [acts, setActs] = useState<Act[] | null>(null);
