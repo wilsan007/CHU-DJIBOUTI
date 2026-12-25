@@ -2,6 +2,7 @@ import { useCallback, useState, type ReactNode } from "react";
 import { api } from "../api.ts";
 import { DepartmentPicker, useDepartment } from "../department.tsx";
 import { label, t } from "../i18n.ts";
+import { SpecialtyForms } from "../SpecialtyForms.tsx";
 import { Empty, ErrorBox, Notice, PageHead, Skeleton, useLive } from "../ui.tsx";
 
 interface Ticket {
@@ -68,6 +69,9 @@ export function Tickets(): ReactNode {
                   </li>
                 ))}
               </ul>
+              {x.status === "in_progress" && (
+                <SpecialtyForms path={`/api/department-tickets/${x.id}`} />
+              )}
               <div className="actions">
                 {x.status === "sent" ? (
                   <button className="primary" onClick={() => void move(x, "start")}>

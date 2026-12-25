@@ -3,6 +3,7 @@ import { api, can } from "../api.ts";
 import { DepartmentPicker, useDepartment } from "../department.tsx";
 import { label, t } from "../i18n.ts";
 import { Icon } from "../icons.tsx";
+import { SpecialtyHistory } from "../SpecialtyForms.tsx";
 import {
   Allergies,
   Btn,
@@ -266,6 +267,7 @@ function PatientPanel({ entry, onSent }: { entry: Entry; onSent: (m: string) => 
       </div>
       {can("lab:read") && <Results patientId={entry.patientId} />}
       {can("imaging:read") && <ImagingReports patientId={entry.patientId} />}
+      {can("clinical:read") && <SpecialtyHistory patientId={entry.patientId} />}
       {entry.encounterId && (
         <ConsultationPanel
           patientId={entry.patientId}
