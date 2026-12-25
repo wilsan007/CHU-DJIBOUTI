@@ -72,6 +72,15 @@ Chaque ligne a un test automatique, sauf indication contraire.
 | `make api` ouvre une base distante sans prévenir                      | refus sans `CHU_ALLOW_REMOTE_DB=oui`                                                      | `migration-target.test.ts` (règle commune)         |
 | Client de test Keycloak actif dans l'image publique                   | désactivé à la construction, qui échoue sinon                                             | commande rejouée sous Linux ; image non construite |
 
+### Affichage mobile et tablette joint à P9 (25 décembre 2026)
+
+- `pnpm run check` : **282 tests sur 282**, format, analyse statique, types ; construction du portail.
+- `responsive.mjs` : 12 rôles et l'espace patient, de 320 à 1920 px, téléphone couché, zoom à 200 %, texte à 150 %, en français et en
+  arabe, écrans P9 compris.
+- Rejoués sur la même pile isolée : `parcours-complet`, `patient-portal`, `specialites`, `smoke`, `consultation`, `lab-pharmacy`,
+  `stock`, `staff`, `hosp-imaging`, `direction-admin`, `lab-bridge`, `interface`, `caisse-qr`, `audit-ui`, `click-all`.
+- **Non rejoués** : `pacs`, `https-auth`, `import-patients`. **Non vérifié** : vrais téléphones et tablettes.
+
 ## Toujours non vérifié
 
 - **Workflow GitHub Actions** : YAML valide et étapes rejouées à la main, mais jamais exécuté sur GitHub (pas de dépôt distant).

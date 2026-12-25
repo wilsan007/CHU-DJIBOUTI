@@ -138,7 +138,11 @@ export function Callout({
   );
 }
 
-export const fdj = (n: number): string => `${n.toLocaleString("fr-FR")} FDJ`;
+/** Montant négatif : isolé de gauche à droite (U+2066…U+2069), sinon le signe moins passe après le nombre en arabe. */
+export const fdj = (n: number): string => {
+  const text = `${n.toLocaleString("fr-FR")} FDJ`;
+  return n < 0 ? `\u2066${text}\u2069` : text;
+};
 
 /* ------------------------------------------------------------------ confirmation */
 
@@ -354,8 +358,26 @@ export function Tabs<T extends string>({
   onPick: (tab: T) => void;
   label: (tab: T) => string;
 }): ReactNode {
+  const bar = useRef<HTMLElement>(null);
+  // Téléphone : l'onglet actif reste visible dans la barre qui défile.
+  useEffect(() => {
+    const el = bar.current;
+    if (!el) return undefined;
+    const center = (): void => {
+      const tab = el.querySelector<HTMLElement>(".active");
+      if (!tab) return;
+      const a = el.getBoundingClientRect();
+      const b = tab.getBoundingClientRect();
+      el.scrollBy({ left: b.left + b.width / 2 - (a.left + a.width / 2) });
+    };
+    center();
+    // Rotation de l'appareil ou texte agrandi : la barre change de largeur.
+    const watch = new ResizeObserver(center);
+    watch.observe(el);
+    return () => watch.disconnect();
+  }, [current]);
   return (
-    <nav aria-label={name} className="subtabs">
+    <nav ref={bar} aria-label={name} className="subtabs">
       {tabs.map((x) => (
         <button
           key={x}
@@ -372,8 +394,8 @@ export function Tabs<T extends string>({
 }
 
 /**
- * Liste et détail côte à côte. Sur petit écran le détail passe sous la liste : à chaque choix (`picked`), la page
- * descend jusqu'à lui et propose de remonter.
+ * Liste et détail côte à côte. Sur petit écran, un seul des deux à la fois : la liste, puis le dossier choisi (`picked`),
+ * avec un retour visible. Rien n'est démonté : une saisie en cours survit à l'aller-retour.
  */
 export function Split({
   picked,
@@ -384,23 +406,35 @@ export function Split({
   list: ReactNode;
   children: ReactNode;
 }): ReactNode {
-  const top = useRef<HTMLDivElement>(null);
-  const detail = useRef<HTMLDivElement>(null);
+  const root = useRef<HTMLDivElement>(null);
+  const [view, setView] = useState<"list" | "detail">("detail");
+  const show = (next: "list" | "detail"): void => {
+    setView(next);
+    if (window.matchMedia("(max-width: 900px)").matches)
+      setTimeout(() => {
+        root.current?.scrollIntoView({ block: "start" });
+        root.current
+          ?.querySelector<HTMLElement>(next === "list" ? ".open-detail" : ".back-to-list")
+          ?.focus({ preventScroll: true });
+      }, 0);
+  };
   useEffect(() => {
-    if (picked && window.matchMedia("(max-width: 900px)").matches)
-      detail.current?.scrollIntoView({ block: "start", behavior: "smooth" });
+    if (picked) show("detail");
   }, [picked]);
   return (
-    <div className="split">
-      <div className="pane list-pane" ref={top}>
+    <div className="split" ref={root} data-view={picked ? view : "both"}>
+      <div className="pane list-pane">
+        {picked && (
+          <button className="open-detail" onClick={() => show("detail")}>
+            {t("common.openDetail")}
+            <Icon name="back" size={18} />
+          </button>
+        )}
         {list}
       </div>
-      <div className="pane detail-pane" ref={detail}>
+      <div className="pane detail-pane">
         {picked && (
-          <button
-            className="ghost back-to-list"
-            onClick={() => top.current?.scrollIntoView({ block: "start", behavior: "smooth" })}
-          >
+          <button className="ghost back-to-list" onClick={() => show("list")}>
             <Icon name="back" size={18} />
             {t("common.backToList")}
           </button>
@@ -466,7 +500,12 @@ export function Allergies({
   list: { label: string }[] | null | undefined;
   title?: string;
 }): ReactNode {
-  if (!list) return <p className="allergies none">{t("allergies.unread")}</p>;
+  if (!list)
+    return (
+      <p className="allergies none" data-unread>
+        {t("allergies.unread")}
+      </p>
+    );
   if (list.length === 0) return <p className="allergies none">{t("allergies.none")}</p>;
   return (
     <p className="allergies" data-allergies>

@@ -814,5 +814,6 @@
   "direction.departments.acts": "الإجراءات المنجزة",
   "direction.departments.delay": "المدة بين الدفع والإنجاز",
   "patient.appointments.service": "المصلحة",
-  "patient.appointments.chooseService": "اختر مصلحة"
+  "patient.appointments.chooseService": "اختر مصلحة",
+  "common.openDetail": "العودة إلى الملف المفتوح"
 }
