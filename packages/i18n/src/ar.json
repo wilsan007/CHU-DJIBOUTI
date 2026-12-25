@@ -760,5 +760,13 @@
   "pharmacy.status.cancelled": "ملغاة",
   "cashier.method.exempt": "معفى",
   "department.mine": "قسمي",
-  "act.category.other": "أعمال أخرى"
+  "act.category.other": "أعمال أخرى",
+  "nav.tickets": "الخدمات المطلوبة",
+  "tickets.title": "خدمات القسم",
+  "tickets.hint": "لا تصل إلى هنا إلا الطلبات المدفوعة في الصندوق أو المصرّح بها كحالة طارئة.",
+  "tickets.empty": "لا توجد خدمات للتنفيذ. تُحدَّث القائمة تلقائيًا.",
+  "tickets.start": "بدء",
+  "tickets.complete": "إنهاء",
+  "tickets.start.done": "بدأت الخدمة {code}.",
+  "tickets.complete.done": "انتهت الخدمة {code}."
 }

@@ -1,0 +1,88 @@
+import { useCallback, useState, type ReactNode } from "react";
+import { api } from "../api.ts";
+import { DepartmentPicker, useDepartment } from "../department.tsx";
+import { label, t } from "../i18n.ts";
+import { Empty, ErrorBox, Notice, PageHead, Skeleton, useLive } from "../ui.tsx";
+
+interface Ticket {
+  id: string;
+  code: string;
+  orderNumber: string;
+  status: "sent" | "in_progress" | "completed" | "cancelled";
+  patient: { name: string; identifier: string } | null;
+  items: { actCode: string; labelFr: string; labelAr: string; quantity: number }[];
+}
+
+/** Prestations à réaliser par le service (tickets libérés par la caisse ou urgences vitales). */
+export function Tickets(): ReactNode {
+  const department = useDepartment("all", "HOSP");
+  const [failure, setFailure] = useState<unknown>(null);
+  const [notice, setNotice] = useState("");
+  const live = useLive(
+    useCallback(
+      async () =>
+        (
+          await api<{ tickets: Ticket[] }>(
+            `/api/department-tickets?department=${encodeURIComponent(department.code)}`,
+          )
+        ).tickets.filter((x) => x.status === "sent" || x.status === "in_progress"),
+      [department.code],
+    ),
+    5000,
+  );
+  const move = async (ticket: Ticket, action: "start" | "complete"): Promise<void> => {
+    setFailure(null);
+    setNotice("");
+    try {
+      await api(`/api/department-tickets/${ticket.id}/${action}`, { method: "POST" });
+      setNotice(t(`tickets.${action}.done`, { code: ticket.code }));
+      await live.reload();
+    } catch (e) {
+      setFailure(e);
+    }
+  };
+  return (
+    <section>
+      <PageHead title={t("tickets.title")} sub={t("tickets.hint")} />
+      <div className="stack">
+        <ErrorBox error={failure ?? live.error ?? department.error} />
+        <Notice>{notice}</Notice>
+        <DepartmentPicker
+          value={department.code}
+          list={department.list}
+          onChange={department.choose}
+        />
+        {!live.data && !live.error && <Skeleton />}
+        {live.data?.length === 0 && <Empty icon="tickets">{t("tickets.empty")}</Empty>}
+        <ul className="list">
+          {live.data?.map((x) => (
+            <li key={x.id} className="card" data-ticket={x.code}>
+              <div className="row-top">
+                <strong>{x.patient?.name}</strong>
+                <span className="code">{x.code}</span>
+              </div>
+              <ul>
+                {x.items.map((i) => (
+                  <li key={i.actCode}>
+                    {label(i.labelFr, i.labelAr)} × {i.quantity}
+                  </li>
+                ))}
+              </ul>
+              <div className="actions">
+                {x.status === "sent" ? (
+                  <button className="primary" onClick={() => void move(x, "start")}>
+                    {t("tickets.start")}
+                  </button>
+                ) : (
+                  <button className="primary" onClick={() => void move(x, "complete")}>
+                    {t("tickets.complete")}
+                  </button>
+                )}
+              </div>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </section>
+  );
+}

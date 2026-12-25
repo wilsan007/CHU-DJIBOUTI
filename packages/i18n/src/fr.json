@@ -760,5 +760,13 @@
   "pharmacy.status.cancelled": "annulée",
   "cashier.method.exempt": "Exonéré",
   "department.mine": "Mon service",
-  "act.category.other": "Autres actes"
+  "act.category.other": "Autres actes",
+  "nav.tickets": "Prestations",
+  "tickets.title": "Prestations du service",
+  "tickets.hint": "Seules les demandes payées à la caisse, ou déclarées en urgence vitale, arrivent ici.",
+  "tickets.empty": "Aucune prestation à réaliser. La liste se met à jour toute seule.",
+  "tickets.start": "Commencer",
+  "tickets.complete": "Terminer",
+  "tickets.start.done": "Prestation {code} commencée.",
+  "tickets.complete.done": "Prestation {code} terminée."
 }
