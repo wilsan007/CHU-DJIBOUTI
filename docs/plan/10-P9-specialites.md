@@ -1,6 +1,6 @@
 # P9 · Services spécialisés (yeux, nerfs, ventre, dents…)
 
-> **État : code écrit pour P9-01 à P9-09 ; 276 tests sur 276.** Les champs de chaque service (P9-03) sont une proposition à
+> **État : code écrit pour P9-01 à P9-09 ; 282 tests sur 282.** Les champs de chaque service (P9-03) sont une proposition à
 > valider par un médecin référent (D-21). Les écrans sont vérifiés par le scénario `apps/portal/e2e/specialites.mjs` (P9-09).
 
 Lire d'abord [00-regles.md](00-regles.md) et [01-modeles.md](01-modeles.md). Un ticket = une branche.
@@ -20,9 +20,9 @@ du service → **compte rendu de l'acte** → relecture par le médecin → clô
 | ------ | ------------------------------------------------- | ------------ | --------- | ------ | ---------------------------------------------- |
 | P9-01  | Moteur de formulaires (base, API, compte rendu)   | P0-01, P0-02 | 0049      | M      | Fait (correctif appliqué, tests verts)         |
 | P9-02  | Écrans : consultation, prestations, historique    | P9-01        | —         | M      | Fait (correctif appliqué ; navigateur : P9-09) |
-| P9-03  | Formulaires de chaque service                     | P9-01        | —         | L      | Fait (42 fichiers, à valider — D-21)           |
+| P9-03  | Formulaires de chaque service                     | P9-01        | —         | L      | Fait (44 fichiers, à valider — D-21)           |
 | P9-04  | Chargement et onglet « Formulaires » du catalogue | P9-01        | —         | M      | Fait                                           |
-| P9-05  | Rendez-vous en ligne pour tous les services       | P0-01        | —         | S      | Fait avec la liste actuelle (CONS) ; D-19      |
+| P9-05  | Rendez-vous en ligne pour tous les services       | P0-01        | —         | S      | Fait, réglage au catalogue ; D-19              |
 | P9-06  | Compte rendu obligatoire avant la fin de l'acte   | P9-02        | —         | S      | Fait                                           |
 | P9-07  | Modèles de consultation filtrés par service       | P9-02        | 0050      | S      | Fait                                           |
 | P9-08  | Statistiques par service                          | P9-03        | —         | M      | Fait                                           |
@@ -118,9 +118,10 @@ Contenu à proposer au médecin référent (liste de départ, à valider) :
 
 Test : lire chaque fichier, le passer dans `FormDefinitionSchema.parse`, et vérifier que les codes sont uniques.
 
-**Fait** : 42 fichiers dans `services/api/data/specialty-forms/` (16 examens de service, 26 comptes rendus d'actes), testés
+**Fait** : 44 fichiers dans `services/api/data/specialty-forms/` (18 examens de service, 26 comptes rendus d'actes), testés
 par `services/api/test/specialty-form-files.test.ts` (schéma, unicité, services et actes présents dans le catalogue d'exemple).
-CHIR et ANEST attendent P4-01 (D-06). Tous restent **non validés** tant qu'un médecin référent ne les a pas validés (D-21).
+CHIR et ANEST ont leur examen de consultation ; le dossier du bloc opératoire reste dans P4-01 (D-06). Un test refuse tout maximum
+qui ne vient pas de la définition d'une échelle (pourcentage, Glasgow, douleur, force). Tous restent **non validés** tant qu'un médecin référent ne les a pas validés (D-21).
 
 ## P9-04 · Chargement et onglet du catalogue
 
@@ -129,7 +130,7 @@ CHIR et ANEST attendent P4-01 (D-06). Tous restent **non validés** tant qu'un m
 2. Dans `Catalog.tsx`, onglet `forms` : liste, version, état, « Valider » (nom, date) et « Retirer ». Pas d'éditeur de champs.
 3. Test : deux chargements de suite laissent la version à 1.
 
-**Fait** : `demo-data.mjs` envoie les 42 fichiers après les actes. Onglet « Formulaires » dans `Catalog.tsx` (liste, version,
+**Fait** : `demo-data.mjs` envoie les 44 fichiers après les actes. Onglet « Formulaires » dans `Catalog.tsx` (liste, version,
 état, validation avec nom et date, retrait, réactivation). Test : `specialty-form-files.test.ts` (deux `PUT` successifs :
 `version: 1, created: false`).
 
@@ -140,10 +141,10 @@ consultation générale apparaissent. Renvoyer les praticiens actifs des service
 service, puis ajouter le choix du service avant celui du médecin dans `PatientApp.tsx`. **Attendre D-19.** Contrôler aussi le service
 dans `bookMine`, sinon un patient peut réserver ailleurs en connaissant l'identifiant. Adapter `portal.test.ts`.
 
-**Fait, avec la liste actuelle** : `ONLINE_BOOKING_DEPARTMENTS = ["CONS"]` (décision D-19 encore en attente) ; `bookable`
+**Fait** : réglage par service (`catalog.departments.online_booking`, migration 0051, `CONS` seul ouvert au départ) ; `bookable`
 renvoie le service et ses deux libellés ; `bookMine` refuse un praticien hors de ces services (`not_bookable`, 400) ;
 `PatientApp.tsx` choisit le service avant le médecin ; `portal.test.ts` adapté (praticien d'un autre service ni proposé ni
-réservable). Ouvrir un autre service = ajouter son code à cette liste.
+réservable). Ouvrir un autre service = cocher « Rendez-vous en ligne » dans Catalogues → Services.
 
 ## P9-06 · Compte rendu obligatoire
 
@@ -171,18 +172,18 @@ avec `why.formUnsaved`. Test dans `specialty-forms.test.ts` et scénario navigat
 
 ## Décisions à prendre par le CHU
 
-- **D-19** : quels services acceptent les rendez-vous en ligne ? La liste est dans `ONLINE_BOOKING_DEPARTMENTS` (aujourd'hui
-  `CONS` seulement).
+- **D-19** : quels services acceptent les rendez-vous en ligne ? L'administrateur les coche dans Catalogues → Services
+  (aujourd'hui `CONS` seulement).
 - **D-20** : qui peut lire les examens de psychiatrie ? Aujourd'hui, tout rôle ayant `clinical:read` (le formulaire `PSY-EXAM`
   existe comme les autres).
 - **D-21** : quel médecin référent valide les formulaires de chaque service ? Aucun n'est validé à la livraison ; l'onglet
-  « Formulaires » du catalogue sert à cela.
+  « Formulaires » du catalogue sert à cela (nom du médecin saisi à la main, puis confirmation).
 - **D-22** : faut-il ouvrir d'autres services (pneumologie, infectiologie, médecine interne, rhumatologie, hématologie, oncologie,
   neurochirurgie, chirurgie pédiatrique, néonatologie, anatomopathologie, médecine légale) ? Ajouter un service = un fichier JSON
   dans `services/api/data/specialty-forms/`.
 
 ## Reste ouvert
 
-- Réponse à D-19 (liste des services en ligne) et validation médicale des 42 formulaires (D-21).
-- Les formulaires CHIR et ANEST attendent P4-01 (D-06).
+- Réponse à D-19 (services en ligne, à cocher dans le catalogue) et validation médicale des 44 formulaires (D-21).
+- Bloc opératoire (protocole opératoire, surveillance d'anesthésie) : P4-01 (D-06). Vaccination : P4-04.
 - Scénario navigateur `specialites` : à rejouer sur la pile complète avant mise en service (voir `apps/portal/README.md`).

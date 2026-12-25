@@ -20,6 +20,8 @@
 - Un compte n'apparaît dans la liste qu'après sa première connexion.
 - **Catalogues → onglet « Formulaires »** : validez un formulaire d'examen spécialisé avec le **nom du médecin référent** et la
   date, ou retirez-le. Une modification de contenu crée une nouvelle version à valider (fiche 12).
+- **Catalogues → onglet « Services »** : cochez **« Rendez-vous en ligne »** pour les services où les patients peuvent réserver
+  eux-mêmes depuis leur espace.
 
 **À retenir** : donner à chacun **le rôle minimal** ; jamais de compte partagé ; retirer l'accès d'un agent qui part le jour même.
 
@@ -42,5 +44,6 @@
 - لا يظهر الحساب في القائمة إلا بعد أول دخول له.
 - **الفهارس ← تبويب «النماذج»**: اعتمد استمارة فحص تخصصي باسم **الطبيب المرجعي** والتاريخ، أو اسحبها. كل تعديل في المحتوى ينشئ
   إصدارًا جديدًا يحتاج إلى اعتماد (البطاقة ١٢).
+- **الفهارس ← تبويب «المصالح»**: فعّل **«مواعيد عبر الإنترنت»** للمصالح التي يستطيع المرضى الحجز فيها بأنفسهم.
 
 **للتذكير**: امنح كل شخص **أدنى دور لازم**؛ لا حساب مشترك؛ اسحب صلاحية الموظف المغادر في اليوم نفسه.

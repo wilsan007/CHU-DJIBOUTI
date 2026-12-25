@@ -25,7 +25,8 @@
 
 **Administrateur — « Catalogues » → onglet « Formulaires »**
 
-- Liste, version et état. **« Valider »** enregistre le nom du médecin référent et la date ; **« Retirer »** retire le
+- Liste, version et état. **« Valider »** enregistre le nom du médecin référent, à saisir vous-même, et la date
+  (jamais dans le futur) ; une confirmation est demandée : ne validez que ce que ce médecin a relu et approuvé. **« Retirer »** retire le
   formulaire des propositions (les réponses déjà saisies restent lisibles) ; **« Réactiver »** le remet. Toute modification
   de contenu crée une nouvelle version à valider.
 
@@ -53,5 +54,6 @@
 
 **المسؤول — «الفهارس» ← تبويب «النماذج»**
 
-- القائمة والإصدار والحالة. **«اعتماد»** يسجّل اسم الطبيب المرجعي والتاريخ؛ **«سحب»** يزيل الاستمارة من المقترحات (وتبقى الأجوبة
+- القائمة والإصدار والحالة. **«اعتماد»** يسجّل اسم الطبيب المرجعي الذي تكتبه بنفسك والتاريخ (ليس في المستقبل)، بعد
+  تأكيد: لا تعتمد إلا ما راجعه هذا الطبيب ووافق عليه؛ **«سحب»** يزيل الاستمارة من المقترحات (وتبقى الأجوبة
   المسجلة مقروءة)؛ **«إعادة التفعيل»** يعيدها. كل تعديل في المحتوى ينشئ إصدارًا جديدًا يحتاج إلى اعتماد.

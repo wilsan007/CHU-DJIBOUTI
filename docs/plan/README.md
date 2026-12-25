@@ -17,7 +17,7 @@ Consigne à donner à l'agent pour chaque ticket :
 
 ## Ce qui est déjà prêt
 
-Six tickets ont un correctif dans [`correctifs/`](correctifs/) (P0-01 à P0-05, P2-01) et deux autres pour la phase P9 (P9-01, P9-02). Avec ces huit correctifs, la phase P9 est écrite (P9-03 à P9-09) : types, analyse statique, format et **276 tests** réussis. Le scénario navigateur `apps/portal/e2e/specialites.mjs` est écrit ; il se rejoue sur la pile complète. Les autres tickets sont des spécifications à coder. Les blocs SQL complets de ce plan ont été exécutés sans erreur sur une base jetable ; les tables décrites en texte ou en tableau ne l'ont pas été.
+Les tickets P0-00 à P0-05, P2-01 et P9-01 à P9-09 sont **dans le code** de la branche `p9/specialites` : ne plus appliquer les fichiers de [`correctifs/`](correctifs/), gardés pour mémoire. Les vérifications réellement faites sont dans [`docs/verification.md`](../verification.md). Prochain numéro de migration libre pour un travail non prévu ici : **0052**. Les autres tickets sont des spécifications à coder. Les blocs SQL complets de ce plan ont été exécutés sans erreur sur une base jetable ; les tables décrites en texte ou en tableau ne l'ont pas été.
 
 ## Ordre et statut
 
@@ -25,12 +25,12 @@ Statuts : à faire, en cours, en relecture, fait, bloqué. « Taille » : S (un 
 
 | Ticket                                     | Sujet                                                 | Prérequis    | Migration  | Taille | Statut                                 |
 | ------------------------------------------ | ----------------------------------------------------- | ------------ | ---------- | ------ | -------------------------------------- |
-| [P0-00](02-P0-corrections.md)              | Enregistrer le travail en cours (humain)              |              |            | S      | à faire                                |
-| P0-01                                      | Tous les services visibles par le médecin (correctif) | P0-00        |            | S      | à faire                                |
-| P0-02                                      | Écran des prestations des services (correctif)        | P0-01        |            | S      | à faire                                |
-| P0-03                                      | Hospitalisation en urgence vitale (correctif)         | P0-02        |            | S      | à faire                                |
-| P0-04                                      | Écritures sans doublon (correctif)                    | P0-03        | 0024       | M      | à faire                                |
-| P0-05                                      | Codes SMS et migrations protégés (correctif)          | P0-04        |            | S      | à faire                                |
+| [P0-00](02-P0-corrections.md)              | Enregistrer le travail en cours (humain)              |              |            | S      | fait                                   |
+| P0-01                                      | Tous les services visibles par le médecin (correctif) | P0-00        |            | S      | fait                                   |
+| P0-02                                      | Écran des prestations des services (correctif)        | P0-01        |            | S      | fait                                   |
+| P0-03                                      | Hospitalisation en urgence vitale (correctif)         | P0-02        |            | S      | fait                                   |
+| P0-04                                      | Écritures sans doublon (correctif)                    | P0-03        | 0024       | M      | fait                                   |
+| P0-05                                      | Codes SMS et migrations protégés (correctif)          | P0-04        |            | S      | fait                                   |
 | P0-06                                      | Dossier patient après la consultation                 | P0-01        |            | M      | à faire                                |
 | [P1-01](03-P1-ecrans.md)                   | Patient non identifié, âge estimé                     | P0-00        |            | S      | à faire                                |
 | P1-03                                      | Agendas des praticiens                                | P0-00        |            | M      | à faire                                |
@@ -42,7 +42,7 @@ Statuts : à faire, en cours, en relecture, fait, bloqué. « Taille » : S (un 
 | P1-08                                      | Laboratoire : qualité et automates                    | P0-00        |            | M      | à faire                                |
 | P1-09                                      | Caisse : devis, duplicata, rapports                   | P0-00        |            | M      | à faire                                |
 | P1-10                                      | Stocks : commandes, inventaire                        | P0-00        |            | M      | à faire                                |
-| [P2-01](04-P2-hospitalisation-urgences.md) | Dossier de soins, API (correctif)                     | P0-05        | 0025       | S      | à faire                                |
+| [P2-01](04-P2-hospitalisation-urgences.md) | Dossier de soins, API (correctif)                     | P0-05        | 0025       | S      | fait                                   |
 | P2-02                                      | Feuille de soins, écran                               | P2-01        |            | M      | à faire                                |
 | P2-03                                      | Prescription hospitalière                             | P2-01        | 0027       | L      | à faire                                |
 | P2-04                                      | Administration des médicaments                        | P2-03        | 0028       | L      | à faire                                |
@@ -92,7 +92,7 @@ Statuts : à faire, en cours, en relecture, fait, bloqué. « Taille » : S (un 
 | P9-02                                      | Écrans : consultation, prestations, historique        | P9-01        |            | M      | fait (correctif)                       |
 | P9-03                                      | Formulaires de chaque service                         | P9-01        |            | L      | fait (à valider : D-21)                |
 | P9-04                                      | Chargement et onglet « Formulaires » du catalogue     | P9-01        |            | M      | fait                                   |
-| P9-05                                      | Rendez-vous en ligne pour tous les services           | P0-01        |            | S      | fait (liste actuelle ; D-19 ouverte)   |
+| P9-05                                      | Rendez-vous en ligne pour tous les services           | P0-01        |            | S      | fait (réglage au catalogue ; D-19)     |
 | P9-06                                      | Compte rendu obligatoire avant la fin de l'acte       | P9-02        |            | S      | fait                                   |
 | P9-07                                      | Modèles de consultation filtrés par service           | P9-02        | 0050       | S      | fait                                   |
 | P9-08                                      | Statistiques par service                              | P9-03        |            | M      | fait                                   |
@@ -136,7 +136,7 @@ Les questions `Q` sont dans [`docs/questions.md`](../questions.md). Les suivante
 | D-18 | Accès aux dossiers : ouvert et tracé, ou restreint                 | Direction médicale            | une partie de P8-04               |
 | D-19 | Services qui acceptent les rendez-vous en ligne (P9-05)            | Direction médicale            | ouverture d'autres services       |
 | D-20 | Qui peut lire les examens de psychiatrie (P9)                      | Direction médicale            | accès au formulaire PSY           |
-| D-21 | Médecin référent qui valide les formulaires de chaque service (P9) | Chefs de service              | validation des 42 formulaires     |
+| D-21 | Médecin référent qui valide les formulaires de chaque service (P9) | Chefs de service              | validation des 44 formulaires     |
 | D-22 | Faut-il ouvrir d'autres services spécialisés (P9)                  | Direction médicale            | nouveaux formulaires              |
 
 ## Avant toute utilisation avec de vrais patients

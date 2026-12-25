@@ -766,7 +766,7 @@ try {
       const now = (
         await api(
           "dev-direction",
-          `/api/dashboard?date=${await dir.locator("input[type='date']").inputValue()}`,
+          `/api/dashboard?date=${await dir.locator("input[type='date'][aria-label='Jour']").inputValue()}`,
         )
       ).data;
       assert.ok(now.revenue.collected > base.revenue.collected, "encaissements en hausse");

@@ -3,7 +3,17 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { URL } from "node:url";
-import { ACTS_CSV, api, chromium, importCatalogs, login, payPending, shot, sleep } from "./lib.mjs";
+import {
+  ACTS_CSV,
+  api,
+  chromium,
+  confirmed,
+  importCatalogs,
+  login,
+  payPending,
+  shot,
+  sleep,
+} from "./lib.mjs";
 
 const suffix = String(Date.now()).slice(-6);
 const FORMS = new URL("../../../services/api/data/specialty-forms/", import.meta.url);
@@ -286,6 +296,111 @@ try {
   const m2 = await overflow(ar);
   assert.ok(m2.doc <= m2.win + 1, `schéma dentaire en arabe sur téléphone : ${m2.doc} > ${m2.win}`);
   await shot(ar, "p9-5-ar-dent");
+  /* ------------------------------------------------------------ 5. administrateur : validation et rendez-vous en ligne */
+  // Formulaire d'essai, retiré à la fin : son titre change à chaque passage, donc sa version repart « à valider ».
+  const trial = { ...form("OPH-FO-CR"), code: "E2E-VALIDATION", fr: `Essai ${suffix}` };
+  const version = (
+    await api("dev-admin", "/api/clinical/forms", {
+      method: "PUT",
+      body: { ...trial, acts: [], departments: ["DENT"] },
+      expect: 200,
+    })
+  ).data.version;
+  await api("dev-admin", "/api/clinical/forms/E2E-VALIDATION", {
+    method: "PATCH",
+    body: { version, active: true },
+    expect: 200,
+  });
+  await api("dev-admin", "/api/catalog/departments/OPH", {
+    method: "PUT",
+    body: { onlineBooking: false },
+    expect: 200,
+  });
+  const admin = await login(browser, "dev-admin");
+  await admin.click("nav[aria-label='principal'] button:has-text('Catalogues')");
+  await admin.click("button:has-text('Formulaires')");
+  const row = admin.locator("tr[data-form='E2E-VALIDATION']");
+  await row.waitFor({ timeout: 20000 });
+  const doctorName = row.locator("input[type='text'], input:not([type])").first();
+  assert.equal(await doctorName.inputValue(), "", "le nom du médecin n'est jamais prérempli");
+  const validate = row.locator("button:has-text('Valider')");
+  assert.equal(await validate.isDisabled(), true, "pas de validation sans nom de médecin");
+  await doctorName.fill("Dr Référent Essai");
+  await confirmed(admin, () => validate.click(), /Dr Référent Essai/);
+  await row.locator(":text('Validé par Dr Référent Essai')").waitFor({ timeout: 10000 });
+  await shot(admin, "p9-6-validation");
+  await api("dev-admin", "/api/clinical/forms/E2E-VALIDATION", {
+    method: "PATCH",
+    body: { version, active: false },
+    expect: 200,
+  });
+
+  await admin.locator("[role=tab], button").getByText("Services", { exact: true }).first().click();
+  const online = admin.locator("tr[data-department='OPH'] input[data-online-booking]");
+  await online.waitFor({ timeout: 20000 });
+  assert.equal(
+    await online.isChecked(),
+    false,
+    "case décochée quand le service est fermé en ligne",
+  );
+  const isOpen = async () => {
+    const { data } = await api("dev-admin", "/api/catalog/departments", { expect: 200 });
+    return (Array.isArray(data) ? data : data.departments).find((d) => d.code === "OPH")
+      .onlineBooking;
+  };
+  await online.click();
+  await until(isOpen, "ophtalmologie ouverte aux rendez-vous en ligne");
+  await shot(admin, "p9-7-en-ligne");
+  await online.click();
+  await until(async () => !(await isOpen()), "ophtalmologie refermée");
+
+  // Créer une analyse avec un code existant : refusé, l'analyse et ses plages restent intactes.
+  const gly = async () =>
+    JSON.stringify(
+      (await api("dev-admin", "/api/lab/tests", { expect: 200 })).data.tests.find(
+        (x) => x.code === "GLY",
+      ),
+    );
+  const before = await gly();
+  await admin.locator("[role=tab], button").getByText("Analyses", { exact: true }).first().click();
+  const create = admin.locator(".card.form");
+  await create.locator("input[placeholder='FERRITINE']").fill("GLY");
+  const inputs = create.locator("input");
+  await inputs.nth(1).fill("Essai doublon");
+  await inputs.nth(2).fill("تجربة");
+  await inputs.nth(3).fill("1");
+  await inputs.nth(4).fill("2345-7");
+  await create.locator("button:not(:disabled)").last().click();
+  await admin.locator("[role=alert]:has-text('existe déjà')").waitFor({ timeout: 10000 });
+  assert.equal(await gly(), before, "analyse existante intacte");
+  // Seuils critiques seuls (sans plage normale) : enregistrés eux aussi.
+  await inputs.nth(0).fill(`E2E${suffix}`);
+  // Une première valeur refusée (bas supérieur au haut) ne bloque pas la reprise avec le même code.
+  await create.locator("label:has-text('normale minimale') input").fill("9");
+  await create.locator("label:has-text('normale maximale') input").fill("3");
+  const wrong = admin.waitForResponse((r) =>
+    r.url().includes(`/api/lab/tests/E2E${suffix}/ranges`),
+  );
+  await create.locator("button:not(:disabled)").last().click();
+  assert.equal((await wrong).status(), 400);
+  await create.locator("label:has-text('normale minimale') input").fill("");
+  await create.locator("label:has-text('normale maximale') input").fill("");
+  await create.locator("label:has-text('critique bas') input").fill("2");
+  const saved = admin.waitForResponse((r) =>
+    r.url().includes(`/api/lab/tests/E2E${suffix}/ranges`),
+  );
+  await create.locator("button:not(:disabled)").last().click();
+  const range = await saved;
+  assert.equal(range.status(), 200);
+  assert.equal(range.request().postDataJSON().ranges[0].criticalLow, 2);
+
+  /* ------------------------------------------------------------ 6. pharmacie : ses propres prestations */
+  const pharmacist = await login(browser, "dev-pharmacy");
+  await pharmacist.click("nav[aria-label='principal'] button:has-text('Prestations')");
+  await pharmacist.locator("h1:has-text('Prestations du service')").waitFor();
+  assert.equal(await pharmacist.locator("select[data-department]").count(), 0);
+  assert.equal(await pharmacist.locator("[role=alert]").count(), 0);
+
   console.log(
     "OK : examens spécialisés (yeux, dents, acte avec compte rendu), arabe et téléphone.",
   );

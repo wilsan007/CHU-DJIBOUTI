@@ -1,4 +1,4 @@
-import { useCallback, useState, type ReactNode } from "react";
+import { useCallback, useRef, useState, type ReactNode } from "react";
 import { api, ApiError, type Me } from "../api.ts";
 import { label, t } from "../i18n.ts";
 import {
@@ -296,24 +296,21 @@ function Departments(): ReactNode {
                 {!d.active && <span className="flag abnormal">{t("cat.inactive")}</span>}
               </td>
               <td>
-                <label className="checks">
-                  <input
-                    type="checkbox"
-                    aria-label={`${t("cat.departments.online")} : ${label(d.nameFr, d.nameAr)}`}
-                    checked={d.onlineBooking}
-                    data-online-booking
-                    onChange={(e) =>
-                      void run(async () => {
-                        await api(`/api/catalog/departments/${d.code}`, {
-                          method: "PUT",
-                          body: { onlineBooking: e.target.checked },
-                        });
-                        return t("cat.saved");
-                      })
-                    }
-                  />
-                  {t(d.onlineBooking ? "common.yes" : "common.no")}
-                </label>
+                <input
+                  type="checkbox"
+                  aria-label={`${t("cat.departments.online")} : ${label(d.nameFr, d.nameAr)}`}
+                  checked={d.onlineBooking}
+                  data-online-booking
+                  onChange={(e) =>
+                    void run(async () => {
+                      await api(`/api/catalog/departments/${d.code}`, {
+                        method: "PUT",
+                        body: { onlineBooking: e.target.checked },
+                      });
+                      return t("cat.saved");
+                    })
+                  }
+                />
               </td>
               <td>
                 <button
@@ -537,6 +534,8 @@ function Tests({ me }: { me: Me }): ReactNode {
     criticalHigh: "",
   };
   const [form, setForm] = useState(blank);
+  // Création interrompue après l'analyse, avant ses plages : la reprise depuis ce formulaire reste possible.
+  const started = useRef("");
   const live = useLive(
     useCallback(async () => (await api<{ tests: LabTest[] }>("/api/lab/tests")).tests, []),
   );
@@ -638,8 +637,9 @@ function Tests({ me }: { me: Me }): ReactNode {
               const code = form.code.trim();
               // L'import met à jour une analyse existante et remplace ses plages : relire la liste juste avant d'écrire.
               const known = (await api<{ tests: LabTest[] }>("/api/lab/tests")).tests;
-              if (known.some((x) => x.code === code))
+              if (known.some((x) => x.code === code) && started.current !== code)
                 throw new ApiError(409, "test_exists", t("cat.tests.exists", { code }), null);
+              started.current = code;
               const actCode = `LAB-${code}`;
               await importCsv(
                 "/api/catalog/acts/import",
@@ -696,6 +696,7 @@ function Tests({ me }: { me: Me }): ReactNode {
                   },
                 });
               }
+              started.current = "";
               setForm(blank);
               return t("cat.tests.created");
             })

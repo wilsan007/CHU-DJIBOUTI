@@ -40,7 +40,7 @@ Chaque ligne indique la preuve obtenue dans l'environnement de travail. « Non v
 - **Tests** : `pnpm run check` vert (format, analyse statique, types, **276 tests sur 276**) sur la base `59c6ced` avec les
   correctifs P0-01 à P0-05, P2-01, P9-01 et P9-02, puis les tickets P9-03 à P9-09.
   - `specialty-forms.test.ts` : moteur, droits, révisions, `result_missing` (409) avant le compte rendu (P9-06).
-  - `specialty-form-files.test.ts` : 42 fichiers valides, codes uniques, services et actes présents au catalogue d'exemple ;
+  - `specialty-form-files.test.ts` : 44 fichiers valides, codes uniques, services et actes présents au catalogue d'exemple ;
     deux chargements successifs laissent la version à 1 (P9-03/P9-04).
   - `specialty-stats.test.ts` : statistiques par service recalculées depuis les tables sources, aucun nom ni identifiant de
     patient, période invalide refusée, accès réservé à `dashboard:read` (P9-08).
@@ -51,8 +51,26 @@ Chaque ligne indique la preuve obtenue dans l'environnement de travail. « Non v
   « Terminer » bloqué), compte rendu imprimable en français et en arabe, affichage arabe sur téléphone 360 px sans
   débordement, schéma dentaire resté de gauche à droite en arabe. `responsive.mjs` réussi sur la même pile : tous les
   écrans tiennent sur téléphone (360 px) et tablette (768 px), en français et en arabe.
-- **Non vérifié** : validation des 42 formulaires par un médecin référent (D-21, tous livrés non validés) ; ouverture d'autres
-  services en ligne (D-19) ; formulaires CHIR et ANEST (attendent P4-01, D-06).
+- **Non vérifié** : validation des 44 formulaires par un médecin référent (D-21, tous livrés non validés).
+
+### Corrections du 25 décembre 2026
+
+Chaque ligne a un test automatique, sauf indication contraire.
+
+| Défaut                                                                | Correction                                                                                | Preuve                                             |
+| --------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- | -------------------------------------------------- |
+| Même numéro d'appel après minuit pour deux patients                   | numéro sauté tant qu'un patient de la veille le porte                                     | `regressions.test.ts`                              |
+| Report d'un rendez-vous bloqué par sa propre place                    | place ignorée dans la même transaction                                                    | `appointments.test.ts`                             |
+| « Réessayez » alors que l'enregistrement a peut-être abouti           | `outcome_unknown` (503), connexion jetée ; la clé P0-04 empêche le doublon                | `regressions.test.ts` (réponse du serveur simulée) |
+| Demandes anciennes du laboratoire et de l'imagerie invisibles         | tout le travail en cours, les plus anciennes d'abord (2 000 au plus, dépassement affiché) | `regressions.test.ts`                              |
+| L'administrateur voit quel patient occupe un lit                      | séjour masqué sans `stay:read`                                                            | `hospitalization.test.ts`                          |
+| Prestations de pharmacie traitées par le personnel infirmier          | réservées à la pharmacie, qui a l'écran « Prestations »                                   | `orders.test.ts`, navigateur                       |
+| Seuils critiques saisis seuls perdus ; code d'analyse existant écrasé | seuils envoyés ; code existant refusé                                                     | navigateur                                         |
+| Formulaire validable en un clic au nom de l'administrateur            | nom vide, confirmation, date future refusée                                               | `specialty-forms.test.ts`, navigateur              |
+| Limite de 300 inventée pour la fréquence de l'ECG                     | retirée ; un test refuse tout maximum hors d'une échelle définie                          | `specialty-form-files.test.ts`                     |
+| Services ouverts en ligne écrits dans le code                         | case par service dans le catalogue (migration 0051)                                       | `portal.test.ts`, navigateur                       |
+| `make api` ouvre une base distante sans prévenir                      | refus sans `CHU_ALLOW_REMOTE_DB=oui`                                                      | `migration-target.test.ts` (règle commune)         |
+| Client de test Keycloak actif dans l'image publique                   | désactivé à la construction, qui échoue sinon                                             | commande rejouée sous Linux ; image non construite |
 
 ## Toujours non vérifié
 
