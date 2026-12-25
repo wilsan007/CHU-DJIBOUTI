@@ -277,9 +277,10 @@ function Appointments({ onExpired }: { onExpired: () => void }): ReactNode {
       .then((r) => setPractitioners(r.practitioners))
       .catch(() => setPractitioners([]));
   }, []);
-  // P9-05 : choisir le service avant le médecin ; seuls les services ouverts en ligne sont proposés.
+  // P9-05 : choisir le service avant le médecin ; seuls les services ouverts en ligne sont proposés (un seul : pas de choix à faire).
   const departments = [...new Map(practitioners.map((p) => [p.departmentCode, p])).values()];
-  const doctors = practitioners.filter((p) => p.departmentCode === dep);
+  const service = departments.length === 1 ? departments[0]?.departmentCode : dep;
+  const doctors = practitioners.filter((p) => p.departmentCode === service);
   useEffect(() => {
     setSlots([]);
     if (pid && date)
@@ -348,25 +349,27 @@ function Appointments({ onExpired }: { onExpired: () => void }): ReactNode {
         <h2>{t("patient.appointments.book")}</h2>
         <ErrorBox error={error} />
         <Notice>{notice}</Notice>
-        <label>
-          {t("patient.appointments.service")}
-          <select
-            value={dep}
-            onChange={(e) => {
-              setDep(e.target.value);
-              setPid("");
-              setDate("");
-              setSlots([]);
-            }}
-          >
-            <option value="">{t("patient.appointments.chooseService")}</option>
-            {departments.map((d) => (
-              <option key={d.departmentCode} value={d.departmentCode}>
-                {label(d.departmentNameFr, d.departmentNameAr)}
-              </option>
-            ))}
-          </select>
-        </label>
+        {departments.length > 1 && (
+          <label>
+            {t("patient.appointments.service")}
+            <select
+              value={dep}
+              onChange={(e) => {
+                setDep(e.target.value);
+                setPid("");
+                setDate("");
+                setSlots([]);
+              }}
+            >
+              <option value="">{t("patient.appointments.chooseService")}</option>
+              {departments.map((d) => (
+                <option key={d.departmentCode} value={d.departmentCode}>
+                  {label(d.departmentNameFr, d.departmentNameAr)}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
         <label>
           {t("patient.appointments.doctor")}
           <select value={pid} onChange={(e) => setPid(e.target.value)}>

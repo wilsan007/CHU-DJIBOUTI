@@ -41,8 +41,11 @@ try {
 
   // Autre date : un jour sans activité donne des zéros, pas une erreur.
   await dir.locator("input[type='date'][aria-label='Jour']").fill("2020-01-01");
-  await dir.locator("[data-tile='admissions']:has-text('0')").waitFor();
+  // Attendre les chiffres de ce jour-là : « 10 admissions » du jour courant contient aussi un « 0 ».
+  for (let i = 0; i < 50 && digits(await tile("collected")) !== 0; i += 1)
+    await dir.waitForTimeout(200);
   assert.equal(digits(await tile("collected")), 0);
+  assert.equal(digits(await tile("admissions")), 0);
 
   // Arabe : tuiles présentes, sens de lecture inversé.
   await dir.click("button:has-text('العربية')");

@@ -296,21 +296,23 @@ function Departments(): ReactNode {
                 {!d.active && <span className="flag abnormal">{t("cat.inactive")}</span>}
               </td>
               <td>
-                <input
-                  type="checkbox"
-                  aria-label={`${t("cat.departments.online")} : ${label(d.nameFr, d.nameAr)}`}
-                  checked={d.onlineBooking}
-                  data-online-booking
-                  onChange={(e) =>
-                    void run(async () => {
-                      await api(`/api/catalog/departments/${d.code}`, {
-                        method: "PUT",
-                        body: { onlineBooking: e.target.checked },
-                      });
-                      return t("cat.saved");
-                    })
-                  }
-                />
+                <label className="tick">
+                  <input
+                    type="checkbox"
+                    aria-label={`${t("cat.departments.online")} : ${label(d.nameFr, d.nameAr)}`}
+                    checked={d.onlineBooking}
+                    data-online-booking
+                    onChange={(e) =>
+                      void run(async () => {
+                        await api(`/api/catalog/departments/${d.code}`, {
+                          method: "PUT",
+                          body: { onlineBooking: e.target.checked },
+                        });
+                        return t("cat.saved");
+                      })
+                    }
+                  />
+                </label>
               </td>
               <td>
                 <button

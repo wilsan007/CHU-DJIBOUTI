@@ -624,6 +624,18 @@ div.warn:not(.item) {
 .table input {
   width: 92px;
 }
+/* Case à cocher seule dans un tableau : toute la zone se touche au doigt. */
+.table .tick {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: var(--tap);
+  min-height: var(--tap);
+  cursor: pointer;
+}
+.table .tick input {
+  width: auto;
+}
 .table .code {
   overflow-wrap: normal;
   white-space: nowrap;
