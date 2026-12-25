@@ -54,10 +54,13 @@ const VITALS = [
 export function ConsultationPanel({
   patientId,
   encounterId,
+  departmentCode,
   settled = true,
 }: {
   patientId: string;
   encounterId: string;
+  /** Service de l'admission : filtre les modèles de consultation (ceux du service et les modèles communs). */
+  departmentCode?: string | undefined;
   /** Admission payée à la caisse : sinon la consultation ne peut pas commencer. */
   settled?: boolean;
 }): ReactNode {
@@ -90,6 +93,7 @@ export function ConsultationPanel({
       <StartConsultation
         patientId={patientId}
         encounterId={encounterId}
+        departmentCode={departmentCode}
         settled={settled}
         onStarted={load}
       />
@@ -146,11 +150,13 @@ export function ConsultationPanel({
 function StartConsultation({
   patientId,
   encounterId,
+  departmentCode,
   settled,
   onStarted,
 }: {
   patientId: string;
   encounterId: string;
+  departmentCode?: string | undefined;
   settled: boolean;
   onStarted: () => Promise<void>;
 }): ReactNode {
@@ -158,10 +164,11 @@ function StartConsultation({
   const [templateId, setTemplateId] = useState("");
   const [error, setError] = useState<unknown>(null);
   useEffect(() => {
-    api<{ templates: Template[] }>("/api/clinical/templates")
+    const filter = departmentCode ? `?department=${encodeURIComponent(departmentCode)}` : "";
+    api<{ templates: Template[] }>(`/api/clinical/templates${filter}`)
       .then((r) => setTemplates(r.templates))
       .catch(() => setTemplates([]));
-  }, []);
+  }, [departmentCode]);
   const start = async (): Promise<void> => {
     setError(null);
     try {

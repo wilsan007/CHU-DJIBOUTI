@@ -160,7 +160,12 @@ export function Doctor(): ReactNode {
           }
         >
           {current ? (
-            <PatientPanel key={current.id} entry={current} onSent={setNotice} />
+            <PatientPanel
+              key={current.id}
+              entry={current}
+              departmentCode={department.code}
+              onSent={setNotice}
+            />
           ) : (
             <Empty icon="doctor" big>
               {t("doctor.pickPatient")}
@@ -227,7 +232,15 @@ function Notifications(): ReactNode {
   );
 }
 
-function PatientPanel({ entry, onSent }: { entry: Entry; onSent: (m: string) => void }): ReactNode {
+function PatientPanel({
+  entry,
+  departmentCode,
+  onSent,
+}: {
+  entry: Entry;
+  departmentCode: string;
+  onSent: (m: string) => void;
+}): ReactNode {
   const [banner, setBanner] = useState<Banner | null>(null);
   const [error, setError] = useState<unknown>(null);
 
@@ -272,6 +285,7 @@ function PatientPanel({ entry, onSent }: { entry: Entry; onSent: (m: string) => 
         <ConsultationPanel
           patientId={entry.patientId}
           encounterId={entry.encounterId}
+          departmentCode={departmentCode}
           settled={entry.settled !== false}
         />
       )}
