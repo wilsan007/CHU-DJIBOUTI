@@ -1,7 +1,7 @@
 import { writeAudit, type RequestContext } from "../../audit/audit.ts";
 import { parseCsv } from "../../common/csv.ts";
 import { nextNumber } from "../../common/numbering.ts";
-import { isCalendarDate, localDate } from "../../common/time.ts";
+import { addDays, isCalendarDate, localDate } from "../../common/time.ts";
 import { withTransaction, type Db, type Tx } from "../../db.ts";
 import { DomainError, notFound } from "../../errors.ts";
 import { appendEvent } from "../../events/outbox.ts";
@@ -13,11 +13,6 @@ export const EXPIRY_WARNING_DAYS = 180;
 export type ItemKind = "drug" | "consumable" | "reagent" | "supply";
 
 export const today = (): string => localDate(new Date());
-export const addDays = (date: string, days: number): string => {
-  const d = new Date(`${date}T00:00:00Z`);
-  d.setUTCDate(d.getUTCDate() + days);
-  return d.toISOString().slice(0, 10);
-};
 
 /* ------------------------------------------------------------------ dépôts, seuils */
 
@@ -1123,4 +1118,62 @@ export async function transfer(db: Db, ctx: RequestContext, input: TransferInput
     });
     return { number, from: input.from, to: input.to, lines: moved };
   });
+}
+
+/* ------------------------------------------------------------------ lot choisi (vaccins) */
+
+/** Lots utilisables d'un article, dans tous les dépôts : la personne qui vaccine choisit celui qu'elle a en main. */
+export async function usableLots(tx: Tx | Db, itemCode: string) {
+  const res = await tx.query<{
+    lot_id: string;
+    lot_number: string;
+    expires_on: string;
+    depot_code: string;
+    depot_name: string;
+    quantity: number;
+  }>(
+    `select l.id as lot_id, l.lot_number, l.expires_on, d.code as depot_code, d.name as depot_name, s.quantity
+       from stock.stock_levels s join stock.lots l on l.id = s.lot_id join stock.depots d on d.code = s.depot_code
+      where l.item_code = $1 and s.quantity > 0 and l.expires_on >= $2::date and d.active
+      order by l.expires_on, l.lot_number, d.code`,
+    [itemCode, today()],
+  );
+  return res.rows.map((r) => ({
+    lotId: r.lot_id,
+    lotNumber: r.lot_number,
+    expiresOn: r.expires_on,
+    depot: r.depot_code,
+    depotName: r.depot_name,
+    quantity: r.quantity,
+  }));
+}
+
+/** Sort une unité d'un lot précis : le lot injecté doit être celui du carnet, pas le premier périmé. */
+export async function consumeLotIn(
+  tx: Tx,
+  ctx: RequestContext,
+  input: { itemCode: string; lotId: string; depot: string; patientId: string; refType: string },
+): Promise<{ lotNumber: string; expiresOn: string }> {
+  const res = await tx.query<{ lot_number: string; expires_on: string; quantity: number }>(
+    `select l.lot_number, l.expires_on, s.quantity from stock.stock_levels s join stock.lots l on l.id = s.lot_id
+      where s.depot_code = $1 and l.id = $2 and l.item_code = $3 for update of s`,
+    [input.depot, input.lotId, input.itemCode],
+  );
+  const lot = res.rows[0];
+  if (!lot) throw notFound("Lot");
+  if (lot.expires_on < today())
+    throw new DomainError("lot_expired", `Le lot ${lot.lot_number} est périmé.`, 409);
+  if (lot.quantity < 1)
+    throw new DomainError("insufficient_stock", `Le lot ${lot.lot_number} est épuisé.`, 409);
+  const before = await usableTotal(tx, input.itemCode);
+  await move(tx, ctx, {
+    depot: input.depot,
+    lotId: input.lotId,
+    quantity: -1,
+    kind: "consume",
+    refType: input.refType,
+    patientId: input.patientId,
+  });
+  await checkThreshold(tx, ctx, input.itemCode, before);
+  return { lotNumber: lot.lot_number, expiresOn: lot.expires_on };
 }

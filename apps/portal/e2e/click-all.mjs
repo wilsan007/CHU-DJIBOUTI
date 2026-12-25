@@ -94,6 +94,8 @@ try {
           const yes = page.locator("dialog[data-confirm] [data-confirm-yes]");
           if (await yes.count()) await yes.click();
           await page.waitForTimeout(350);
+          // Boîte de saisie (motif d'annulation) : on la referme, elle cache le reste de l'écran.
+          if (await page.locator("dialog[open]").count()) await page.keyboard.press("Escape");
           for (const ev of events.splice(0)) {
             if (ev.kind === "4xx") {
               const shown = await page.locator("main [role=alert], main .error").count();

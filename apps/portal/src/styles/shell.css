@@ -355,7 +355,7 @@ main {
   }
   .rail nav .tab,
   .narrow .rail nav .tab {
-    flex: 1 1 var(--tap);
+    flex: 1 0 var(--tap);
     min-width: min-content;
     flex-direction: column;
     justify-content: center;

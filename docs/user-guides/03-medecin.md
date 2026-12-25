@@ -27,6 +27,8 @@ le délai fixé, le système prévient le responsable désigné.
 
 **Hospitaliser** : écran « Hospitalisation » → « Nouveau séjour » (voir fiche infirmier).
 
+**Maternité, enfant et vaccins** : écrans « Maternité » et « Carnet de l'enfant » (fiche 13).
+
 ## العربية
 
 **الشاشة: «الاستشارات» ← «طابور الاستشارة»**
@@ -50,3 +52,5 @@ le délai fixé, le système prévient le responsable désigné.
 المسؤول المعيَّن.
 
 **الإيواء**: شاشة «الاستشفاء» ← «إقامة جديدة» (انظر بطاقة الممرض).
+
+**الأمومة والطفل واللقاحات**: شاشتا «الأمومة» و«دفتر الطفل» (البطاقة ١٣).

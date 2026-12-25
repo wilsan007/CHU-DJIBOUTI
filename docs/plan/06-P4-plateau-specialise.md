@@ -79,6 +79,11 @@ consommation de stock à la fin par la recette de l'acte ; compte rendu protég�
 
 **Migration** : `0035_maternity.sql`. Module `maternity`. Décision D-07.
 
+> **Fait.** Écran « Maternité ». Différences avec le texte ci-dessous : le dossier de grossesse est versionné (`maternity.pregnancy_versions`) ; les visites après la
+> naissance (`maternity.postnatal_visits`) et les corrections d'accouchement (`maternity.amendments`) sont ajoutées ; une ligne fausse s'annule avec un motif
+> et reste visible. P4-02 n'attend pas P2-07 : la maternité ne dépend pas du tri des urgences. **Reste à fournir par le CHU (D-07)** : fiches relues, ligne
+> d'alerte du travail, texte officiel du certificat de naissance (non réalisé).
+
 | Table                        | Contenu                                                                                                                                                                                                 |
 | ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `maternity.pregnancies`      | `patient_id`, `status` (`ongoing`, `delivered`, `ended`), dernières règles, terme prévu **saisi**, gestité, parité, groupe sanguin déclaré ; une seule grossesse `ongoing` par patiente (index partiel) |
@@ -106,13 +111,25 @@ patient actif ; dossier du bébé retrouvé depuis la mère ; 403 pour `receptio
 
 ## P4-03 : nouveau-né et pédiatrie
 
-Prérequis : P4-02, P2-09. Écran `Paediatrics.tsx` : courbes de poids et de taille à partir des constantes existantes. Les courbes de référence sont des
-**données importées** (source à choisir par le CHU, D-07). Sans elles, seules les mesures de l'enfant s'affichent. Dans une prescription, l'écran montre le
-dernier poids et sa date. **Aucun calcul automatique de dose.**
+**Migration** : `0052_child_health.sql`. Module `childhealth`. Prérequis : P4-02. Décision D-07.
+
+> **Fait.** Écran « Carnet de l'enfant » (`Child.tsx`), de la naissance à la veille des 6 ans.
+
+- `childhealth.visits` : poids, taille, **tour de tête**, tour de bras, température, alimentation, prochain rendez-vous. Une taille ou un tour de tête plus petit
+  que le précédent demande une confirmation (409 `value_needs_confirmation`) : c'est une faute de frappe probable, pas un seuil médical.
+- `childhealth.items` : 68 examens (naissance, dépistages, examen du corps, développement, prévention), **sans âge**. Un âge s'ajoute avec le nom de la personne
+  qui le valide ; le rappel apparaît alors dans le carnet.
+- `childhealth.results` : résultats, avec historique et annulation motivée.
+- `childhealth.growth_references` : courbes **importées** par CSV (source à choisir par le CHU), tout ou rien. Sans elles, seules les mesures de l'enfant s'affichent.
+- Carnet imprimable en français et en arabe. Prénom posé une seule fois ; mère reliée à la naissance ou à la main.
+- **Aucun calcul automatique de dose.** L'affichage du dernier poids dans une prescription reste à faire avec P2-03.
 
 ## P4-04 : vaccination
 
 **Migration** : `0036_vaccination.sql`. Module `vaccination`. Décision D-08 (calendrier national).
+
+> **Fait.** 13 noms de vaccins sont livrés, **sans calendrier**. En plus du texte ci-dessous : `vaccination.reactions` (signes, gravité, soins, suite, déclaration à
+> l'autorité sanitaire), avertissement avant une dose qui suit une réaction grave, choix du lot par l'agent, et carnet aussi disponible pour la femme enceinte.
 
 - `vaccination.vaccines (code, label_fr, label_ar, drug_code, active)`.
 - `vaccination.schedule (vaccine_code, dose_no, min_age_days, max_age_days, min_interval_days, validated_by, validated_on)`, **vide** à la livraison.
