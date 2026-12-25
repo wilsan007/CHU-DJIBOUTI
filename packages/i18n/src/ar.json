@@ -768,5 +768,6 @@
   "tickets.start": "بدء",
   "tickets.complete": "إنهاء",
   "tickets.start.done": "بدأت الخدمة {code}.",
-  "tickets.complete.done": "انتهت الخدمة {code}."
+  "tickets.complete.done": "انتهت الخدمة {code}.",
+  "hosp.new.emergency": "حالة طارئة مهددة للحياة: دخول السرير دون انتظار الدفع"
 }

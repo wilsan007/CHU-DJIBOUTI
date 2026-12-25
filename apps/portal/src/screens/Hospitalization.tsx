@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
-import { api, type Me } from "../api.ts";
+import { api, can, type Me } from "../api.ts";
 import { DepartmentPicker, useDepartment } from "../department.tsx";
 import { label, t } from "../i18n.ts";
 import { Icon } from "../icons.tsx";
@@ -513,6 +513,8 @@ function NewStay({ onCreated }: { onCreated: (id: string, number: string) => voi
   const [acts, setActs] = useState<Act[]>([]);
   const [entry, setEntry] = useState("");
   const [initial, setInitial] = useState<Set<string>>(new Set());
+  const [emergency, setEmergency] = useState(false);
+  const [why, setWhy] = useState("");
   const department = useDepartment("consultation", "CONS");
   const [error, setError] = useState<unknown>(null);
   useEffect(() => {
@@ -552,6 +554,7 @@ function NewStay({ onCreated }: { onCreated: (id: string, number: string) => voi
             { actCode: NIGHT_ACT, quantity: 1 },
             ...[...initial].map((actCode) => ({ actCode, quantity: 1 })),
           ],
+          ...(emergency ? { emergency: { justification: why.trim() } } : {}),
         },
       });
       onCreated(r.id, r.number);
@@ -627,10 +630,35 @@ function NewStay({ onCreated }: { onCreated: (id: string, number: string) => voi
             ))}
         </ul>
       </div>
+      {can("order:emergency") && (
+        <div className={emergency ? "emergency on" : "emergency"}>
+          <label className="checks">
+            <input
+              type="checkbox"
+              checked={emergency}
+              onChange={(e) => setEmergency(e.target.checked)}
+              data-emergency
+            />
+            {t("hosp.new.emergency")}
+          </label>
+          {emergency && (
+            <label>
+              {t("doctor.emergency.why")}
+              <textarea rows={2} value={why} onChange={(e) => setWhy(e.target.value)} />
+            </label>
+          )}
+        </div>
+      )}
       <ErrorBox error={error ?? department.error} />
       <Btn
         className="primary"
-        why={!entry ? t("why.stayPatient") : null}
+        why={
+          !entry
+            ? t("why.stayPatient")
+            : emergency && why.trim().length < 10
+              ? t("why.emergencyWhy")
+              : null
+        }
         onClick={() => void create()}
       >
         {t("hosp.new.send")}

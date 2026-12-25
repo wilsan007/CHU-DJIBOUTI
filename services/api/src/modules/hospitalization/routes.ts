@@ -24,14 +24,21 @@ const Items = z
   )
   .min(1)
   .max(20);
+/** Urgence vitale : exécution avant paiement, justification écrite, régularisation avant la sortie. */
+const Emergency = z.object({ justification: z.string().trim().min(10).max(500) }).optional();
 const Create = z.object({
   patientId: z.string().uuid(),
   encounterId: z.string().uuid(),
   items: Items,
   note: z.string().trim().max(500).optional(),
+  emergency: Emergency,
 });
 const Admit = z.object({ bedCode: z.string().min(1).max(30) });
-const Extra = z.object({ items: Items, note: z.string().trim().max(500).optional() });
+const Extra = z.object({
+  items: Items,
+  note: z.string().trim().max(500).optional(),
+  emergency: Emergency,
+});
 const Charge = z.object({
   actCode: z.string().trim().min(1).max(40),
   quantity: z.number().int().min(1).max(100),

@@ -768,3 +768,42 @@ test("soins courants : la recette de l'acte (seringues, compresses) est prélev�
     ],
   );
 });
+
+const VITAL = "Hémorragie sévère, hospitalisation immédiate avant paiement";
+
+test("urgence vitale : entrée au lit avant paiement ; sortie bloquée tant que la caisse n'a pas régularisé", async () => {
+  const patient = await newPatient(call, "Vital");
+  const adm = await admitPatient(call, patient.id);
+  const body = {
+    patientId: patient.id,
+    encounterId: adm.encounter.id,
+    items: [{ actCode: "HOSP-1J", quantity: 1 }],
+    emergency: { justification: VITAL },
+  };
+  // Seul un médecin déclare une urgence vitale, et la justification est écrite.
+  assert.equal((await call("nurse", "POST", "/api/stays", body, NURSE)).status, 403);
+  const short = { ...body, emergency: { justification: "vite" } };
+  assert.equal((await call("doctor", "POST", "/api/stays", short, DR)).status, 400);
+
+  const stay = await call("doctor", "POST", "/api/stays", body, DR);
+  assert.equal(stay.status, 201, stay.raw);
+  assert.equal(stay.body.order.emergency, true);
+  await t.dispatcher.drain();
+  await call("admin", "POST", "/api/beds", { code: "URG-V1", ward: "Urgences", label: "Lit V1" });
+  const url = `/api/stays/${stay.body.id}`;
+  const bed = await call("nurse", "POST", `${url}/admit`, { bedCode: "URG-V1" }, NURSE);
+  assert.equal(bed.status, 200, bed.raw);
+
+  assert.equal((await call("doctor", "POST", `${url}/discharge`, undefined, DR)).status, 200);
+  const blocked = await call("nurse", "POST", `${url}/exit`, {}, NURSE);
+  assert.equal(blocked.body.error.code, "emergency_unpaid");
+  assert.deepEqual(blocked.body.error.details.orders, [stay.body.order.number]);
+  // La direction peut autoriser, avec un motif écrit.
+  const noReason = await call("direction", "POST", `${url}/exit`, {});
+  assert.equal(noReason.body.error.code, "unpaid_reason_required");
+
+  await pay((await invoiceOf(stay.body.order.number)).id);
+  const out = await call("nurse", "POST", `${url}/exit`, {}, NURSE);
+  assert.equal(out.status, 200, out.raw);
+  assert.equal(out.body.exitUnpaidReason, null);
+});

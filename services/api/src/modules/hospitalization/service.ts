@@ -148,6 +148,8 @@ export interface CreateStayInput {
   /** Forfait initial : la nuitée (une seule) et l'acte initial éventuel. */
   items: { actCode: string; quantity: number }[];
   note?: string | undefined;
+  /** Urgence vitale (médecin seul) : le ticket part sans attendre la caisse ; à régulariser avant la sortie. */
+  emergency?: { justification: string } | undefined;
 }
 
 /**
@@ -190,6 +192,7 @@ export async function createStay(db: Db, ctx: RequestContext, input: CreateStayI
       encounterId: input.encounterId,
       items: input.items,
       ...(input.note ? { note: input.note } : {}),
+      ...(input.emergency ? { emergency: input.emergency } : {}),
     });
     const number = await nextNumber(tx, "hosp", "stay", "H");
     const created = await tx.query<StayRow>(
@@ -283,7 +286,11 @@ export async function placeExtraOrder(
   db: Db,
   ctx: RequestContext,
   stayId: string,
-  input: { items: { actCode: string; quantity: number }[]; note?: string | undefined },
+  input: {
+    items: { actCode: string; quantity: number }[];
+    note?: string | undefined;
+    emergency?: { justification: string } | undefined;
+  },
 ) {
   return withTransaction(db, async (tx) => {
     const stay = await lockStay(tx, stayId);
@@ -304,6 +311,7 @@ export async function placeExtraOrder(
       encounterId: stay.encounter_id,
       items: input.items,
       ...(input.note ? { note: input.note } : {}),
+      ...(input.emergency ? { emergency: input.emergency } : {}),
     });
     await tx.query(
       "insert into hosp.stay_orders (stay_id, order_id, order_number, kind, placed_by) values ($1, $2, $3, 'extra', $4)",
@@ -592,6 +600,19 @@ export async function orderDischarge(db: Db, ctx: RequestContext, stayId: string
   });
 }
 
+/** Demandes urgentes du séjour dont la facture n'est pas réglée (ou pas encore émise). */
+async function unpaidEmergencies(tx: Tx, stayId: string): Promise<string[]> {
+  const res = await tx.query<{ order_number: string }>(
+    `select so.order_number from hosp.stay_orders so join orders.service_orders o on o.id = so.order_id
+      where so.stay_id = $1 and o.emergency and o.status <> 'cancelled'
+        and not exists (select 1 from billing.invoices i
+                         where i.order_id = o.id and i.kind = 'invoice' and i.status in ('paid', 'credited'))
+      order by so.id`,
+    [stayId],
+  );
+  return res.rows.map((r) => r.order_number);
+}
+
 /**
  * Sortie effective du patient : la facture de sortie doit être payée à la caisse. La direction peut autoriser une sortie
  * avec facture impayée, avec motif écrit, tracé et publié dans l'événement.
@@ -605,7 +626,22 @@ export async function exitStay(db: Db, ctx: RequestContext, stayId: string, unpa
         "Le médecin n'a pas encore ordonné la sortie.",
         409,
       );
-    let exitedUnpaid = false;
+    // Urgences vitales exécutées avant paiement : elles se régularisent au plus tard à la sortie.
+    const emergencies = await unpaidEmergencies(tx, stayId);
+    if (emergencies.length > 0 && !can(ctx.user.roles, "stay:exit-unpaid"))
+      throw new DomainError(
+        "emergency_unpaid",
+        "Des prestations faites en urgence ne sont pas encore réglées à la caisse.",
+        409,
+        { orders: emergencies },
+      );
+    if (emergencies.length > 0 && (unpaidReason ?? "").trim().length < 5)
+      throw new DomainError(
+        "unpaid_reason_required",
+        "Un motif écrit est obligatoire pour une sortie avec facture impayée.",
+        400,
+      );
+    let exitedUnpaid = emergencies.length > 0;
     if (stay.final_invoice_id) {
       const inv = await getInvoice(tx as unknown as Db, stay.final_invoice_id);
       if (inv.status !== "paid") {

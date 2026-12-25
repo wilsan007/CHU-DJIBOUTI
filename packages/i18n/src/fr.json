@@ -768,5 +768,6 @@
   "tickets.start": "Commencer",
   "tickets.complete": "Terminer",
   "tickets.start.done": "Prestation {code} commencée.",
-  "tickets.complete.done": "Prestation {code} terminée."
+  "tickets.complete.done": "Prestation {code} terminée.",
+  "hosp.new.emergency": "Urgence vitale : entrée au lit sans attendre le paiement"
 }
