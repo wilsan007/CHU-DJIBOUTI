@@ -279,6 +279,24 @@ export async function admitToBed(db: Db, ctx: RequestContext, stayId: string, be
   });
 }
 
+/* ------------------------------------------------------------------ interface pour les autres modules */
+
+/** Ce qu'un autre module a le droit de savoir d'un séjour : il ne lit jamais `hosp.stays` directement. */
+export async function stayRef(tx: Tx | Db, stayId: string) {
+  const res = await tx.query<StayRow>(`select ${COLS} from hosp.stays where id = $1`, [stayId]);
+  const row = res.rows[0];
+  if (!row) throw notFound("Séjour");
+  return {
+    id: row.id,
+    number: row.number,
+    patientId: row.patient_id,
+    encounterId: row.encounter_id,
+    status: row.status,
+    bedCode: row.bed_code,
+    admittedAt: row.admitted_at,
+  };
+}
+
 /* ------------------------------------------------------------------ pendant le séjour */
 
 /** Acte lourd en cours de séjour : demande à part, payée à la caisse avant exécution (comme une radio). */
