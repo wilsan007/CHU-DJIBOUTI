@@ -258,27 +258,25 @@ export async function myAppointments(db: Db, s: PatientSession) {
     .map((a) => ({ ...mineView(a), practitionerName: names.get(a.practitionerId) ?? null }));
 }
 
-/**
- * P9-05 (décision D-19) : services qui acceptent les rendez-vous en ligne. Tant que le CHU n'a pas tranché, seule la
- * consultation externe est ouverte, comme avant. Ouvrir un service = ajouter son code ici, avec ses praticiens actifs
- * et leurs disponibilités.
- */
-export const ONLINE_BOOKING_DEPARTMENTS: readonly string[] = ["CONS"];
-
+/** Médecins réservables en ligne : actifs, dans un service actif que l'administrateur a ouvert aux rendez-vous en ligne (D-19). */
 export async function bookable(db: Db) {
-  const departments = new Map((await listDepartments(db)).map((d) => [d.code, d]));
-  return (await listPractitioners(db))
-    .filter((p) => p.active && ONLINE_BOOKING_DEPARTMENTS.includes(p.departmentCode))
-    .map((p) => {
-      const department = departments.get(p.departmentCode);
-      return {
-        id: p.id,
-        name: p.displayName,
-        departmentCode: p.departmentCode,
-        departmentNameFr: department?.nameFr ?? p.departmentCode,
-        departmentNameAr: department?.nameAr ?? p.departmentCode,
-      };
-    });
+  const open = new Map(
+    (await listDepartments(db)).filter((d) => d.active && d.onlineBooking).map((d) => [d.code, d]),
+  );
+  return (await listPractitioners(db)).flatMap((p) => {
+    const department = open.get(p.departmentCode);
+    return p.active && department
+      ? [
+          {
+            id: p.id,
+            name: p.displayName,
+            departmentCode: p.departmentCode,
+            departmentNameFr: department.nameFr,
+            departmentNameAr: department.nameAr,
+          },
+        ]
+      : [];
+  });
 }
 
 export const freeSlots = async (db: Db, practitionerId: string, date: string) =>

@@ -375,6 +375,15 @@ test("validation : porte sur la dernière version ; une nouvelle version repart 
     t.app.inject({ method: "PATCH", url: "/api/clinical/forms/OPH-FO-CR", ...body });
   const headers = await t.as("admin");
   const validation = { by: "Dr Référent (test)", on: "2026-11-02" };
+  const future = new Date(Date.now() + 3 * 86_400_000).toISOString().slice(0, 10);
+  for (const wrong of [
+    { by: "Dr Référent (test)", on: future },
+    { by: " ", on: "2026-11-02" },
+  ])
+    assert.equal(
+      (await caller({ headers, payload: { version: 1, validation: wrong } })).statusCode,
+      400,
+    );
   const ok = await caller({ headers, payload: { version: 1, validation } });
   assert.equal(ok.json().validated, true, ok.body);
   const v2 = { ...FUNDUS, fr: "Fond d'œil (2)" };

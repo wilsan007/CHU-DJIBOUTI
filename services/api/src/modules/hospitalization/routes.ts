@@ -1,4 +1,5 @@
 import type { FastifyInstance } from "fastify";
+import { can } from "../../auth/permissions.ts";
 import { z } from "zod";
 import type { Db } from "../../db.ts";
 import { contextOf, parseWith, requireAnyPermission, requirePermission } from "../../http.ts";
@@ -56,9 +57,12 @@ export async function registerHospitalizationRoutes(app: FastifyInstance, db: Db
   app.get(
     "/api/beds",
     { preHandler: requireAnyPermission("stay:read", "admin:manage") },
-    async () => ({
-      beds: await listBeds(db),
-    }),
+    async (request) => {
+      const beds = await listBeds(db);
+      // L'administrateur gère les lits, pas les séjours : il voit qu'un lit est occupé, jamais par qui.
+      const seesStays = can(contextOf(request).user.roles, "stay:read");
+      return { beds: seesStays ? beds : beds.map((b) => ({ ...b, stay: null })) };
+    },
   );
   app.post("/api/beds", { preHandler: requirePermission("admin:manage") }, async (request, reply) =>
     reply.status(201).send(await createBed(db, contextOf(request), parseWith(Bed, request.body))),

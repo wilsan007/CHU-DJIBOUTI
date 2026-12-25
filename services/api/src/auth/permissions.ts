@@ -164,6 +164,7 @@ const BASE_ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
     "catalog:read",
     "prescription:read",
     "pharmacy:dispense",
+    "ticket:work",
     "stock:read",
     "stock:manage",
     "stock:consume",
@@ -216,14 +217,15 @@ export const DEPARTMENT_ACCESS: Partial<Record<Role, readonly string[]>> = {
   biologist: ["LAB"],
   imaging: ["IMG"],
   nurse: ["HOSP"],
+  pharmacy: ["PHARM"],
 };
 
 /**
- * Services d'un équipement ou d'un métier propre (laboratoire, imagerie) : seuls leurs rôles les servent.
+ * Services d'un équipement ou d'un métier propre (laboratoire, imagerie, pharmacie) : seuls leurs rôles les servent.
  * Tout autre service du catalogue (urgences, maternité, consultation, ou un service ajouté ensuite) est servi par le personnel
  * infirmier : sans cette règle, un service créé par l'administrateur n'aurait personne pour traiter ses tickets.
  */
-const SPECIALIST_DEPARTMENTS: readonly string[] = ["LAB", "IMG"];
+const SPECIALIST_DEPARTMENTS: readonly string[] = ["LAB", "IMG", "PHARM"];
 
 export function isRole(value: string): value is Role {
   return (ROLES as readonly string[]).includes(value);

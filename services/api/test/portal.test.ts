@@ -280,6 +280,19 @@ test("rendez-vous : créneaux libres, prise, plafond de 3, annulation de ses seu
   );
   assert.equal(elsewhere.statusCode, 400, elsewhere.body);
   assert.equal(elsewhere.json().error.code, "not_bookable");
+  // D-19 : l'administrateur ouvre puis referme un service depuis le catalogue ; un service fermé n'est jamais proposé.
+  const offered = async () =>
+    ((await get("/api/portal/practitioners", ta)).json().practitioners as { id: string }[]).map(
+      (p) => p.id,
+    );
+  const setUrg = async (body: object) =>
+    assert.equal((await call("admin", "PUT", "/api/catalog/departments/URG", body)).status, 200);
+  await setUrg({ onlineBooking: true });
+  assert.ok((await offered()).includes(OTHER));
+  await setUrg({ active: false });
+  assert.ok(!(await offered()).includes(OTHER));
+  await setUrg({ active: true, onlineBooking: false });
+  assert.ok(!(await offered()).includes(OTHER));
   const day = new Date(Date.now() + 3 * 86_400_000).toISOString().slice(0, 10);
   const slots = (await get(`/api/portal/practitioners/${PRACT}/slots?date=${day}`, ta)).json()
     .slots as { startsAt: string; status: string }[];

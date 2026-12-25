@@ -146,7 +146,7 @@ test("matrice des droits : séparation des tâches", () => {
     );
     assert.equal(
       has(role, "ticket:work"),
-      ["lab", "biologist", "imaging", "nurse"].includes(role),
+      ["lab", "biologist", "imaging", "nurse", "pharmacy"].includes(role),
       `${role} ticket:work`,
     );
     assert.equal(has(role, "billing:admit"), role === "reception", `${role} billing:admit`);

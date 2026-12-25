@@ -78,7 +78,13 @@ async function bookInTx(
 ): Promise<Appointment> {
   const patient = await requireActivePatient(tx, input.patientId);
   const practitioner = await requirePractitioner(tx, input.practitionerId);
-  const { endsAt } = await assertBookableSlot(tx, practitioner.id, input.startsAt, now);
+  const { endsAt } = await assertBookableSlot(
+    tx,
+    practitioner.id,
+    input.startsAt,
+    now,
+    input.rescheduledFrom,
+  );
   const res = await tx.query<Row>(
     `insert into appointments.appointments
        (patient_id, practitioner_id, department_code, starts_at, ends_at, reason, booked_by, rescheduled_from)

@@ -578,3 +578,30 @@ test("F3-5 : si le créneau proposé est repris avant l'acceptation, la demande 
     "waiting",
   );
 });
+
+test("F3-5 : report de 9 h à 9 h 15 après passage à des créneaux de 15 min : sa propre place ne bloque pas", async () => {
+  const DR3 = "dr-agenda-3";
+  const agenda = async (slotMinutes: number) => {
+    const r = await call("admin", "PUT", `/api/schedule/practitioners/${DR3}/availability`, {
+      rules: [{ weekday: 1, start: "08:00", end: "10:00", slotMinutes }],
+    });
+    assert.equal(r.status, 200, r.raw);
+  };
+  await call("admin", "PUT", `/api/schedule/practitioners/${DR3}`, {
+    displayName: "Dr Trois",
+    departmentCode: "CONS",
+  });
+  await agenda(30);
+  const day = futureMonday(5);
+  const [p, other] = [await newPatient(call, "Report court"), await newPatient(call, "Voisin")];
+  const appt = await book(p.id, DR3, at(day, "09:00"));
+  assert.equal(appt.status, 201, appt.raw);
+  await agenda(15);
+  // Pour un autre patient, 9 h 15 reste pris par le rendez-vous de 9 h à 9 h 30.
+  assert.equal((await book(other.id, DR3, at(day, "09:15"))).status, 409);
+  const moved = await call("reception", "POST", `/api/appointments/${appt.body.id}/reschedule`, {
+    startsAt: at(day, "09:15"),
+  });
+  assert.ok(moved.status < 300, moved.raw);
+  assert.equal(moved.body.appointment.startsAt, at(day, "09:15"));
+});

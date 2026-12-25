@@ -37,7 +37,7 @@ export async function registerImagingRoutes(
     { preHandler: requirePermission("imaging:read") },
     async (request) => {
       const q = request.query as { status?: string; patientId?: string };
-      return { requests: await listRequests(db, q) };
+      return listRequests(db, q);
     },
   );
   app.get(

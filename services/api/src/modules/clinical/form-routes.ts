@@ -1,5 +1,6 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
+import { localDate } from "../../common/time.ts";
 import type { Db } from "../../db.ts";
 import { contextOf, parseWith, requireAnyPermission, requirePermission } from "../../http.ts";
 import { FormDefinitionSchema } from "./form-definition.ts";
@@ -22,7 +23,14 @@ const Entry = z.object({
 const Update = z.object({
   version: z.number().int().positive(),
   active: z.boolean().optional(),
-  validation: z.object({ by: z.string().trim().min(1).max(120), on: z.iso.date() }).optional(),
+  validation: z
+    .object({
+      by: z.string().trim().min(3).max(120),
+      on: z.iso
+        .date()
+        .refine((d) => d <= localDate(new Date()), "la date de validation est dans le futur"),
+    })
+    .optional(),
 });
 
 export async function registerFormRoutes(app: FastifyInstance, db: Db): Promise<void> {

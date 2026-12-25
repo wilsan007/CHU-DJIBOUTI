@@ -13,6 +13,9 @@ interface Act {
   category: string;
 }
 
+/** Laboratoire, imagerie et pharmacie traitent leurs prestations eux-mêmes (même règle que l'API). */
+const SPECIALIST = ["LAB", "IMG", "PHARM"];
+
 const saved = (only: string): string | null => {
   try {
     return localStorage.getItem(`department.${only}`);
@@ -24,8 +27,9 @@ const saved = (only: string): string | null => {
 /**
  * Service où travaille la personne sur ce poste. Le choix est retenu par le navigateur (ce n'est pas une donnée de santé).
  * `consultation` : seulement les services qui ont un acte de consultation, donc une file d'attente.
+ * `tickets` : les services dont le personnel infirmier réalise les prestations.
  */
-export function useDepartment(only: "consultation" | "all", fallback: string) {
+export function useDepartment(only: "consultation" | "tickets", fallback: string) {
   const [list, setList] = useState<Department[]>([]);
   const [code, setCode] = useState(() => saved(only) ?? fallback);
   const [error, setError] = useState<unknown>(null);
@@ -39,7 +43,8 @@ export function useDepartment(only: "consultation" | "all", fallback: string) {
           acts.filter((a) => a.category === "consultation").map((a) => a.departmentCode),
         );
         const usable = departments.filter(
-          (d) => d.active && (only === "all" || withQueue.has(d.code)),
+          (d) =>
+            d.active && (only === "tickets" ? !SPECIALIST.includes(d.code) : withQueue.has(d.code)),
         );
         setList(usable);
         // Service retenu mais désactivé depuis, ou sans file : retour au service par défaut.

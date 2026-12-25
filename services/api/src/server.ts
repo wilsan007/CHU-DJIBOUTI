@@ -10,10 +10,17 @@ import { pacsConfigFromEnv, syncStudies, syncWorklists } from "./modules/imaging
 import { portalConfigFromEnv } from "./modules/portal/service.ts";
 import { every } from "./common/periodic.ts";
 import { purgeIdempotencyKeys } from "./idempotency.ts";
+import { refuseTarget } from "./migration-target.ts";
 import { providerFromEnv } from "./common/sms.ts";
 import { sendDueReminders, type NotificationProvider } from "./modules/appointments/reminders.ts";
 
 const config = loadConfig();
+// `make api` lit le fichier `.env` : il ne doit pas ouvrir la base en ligne sans que la personne l'ait demandé.
+const refusal = refuseTarget(config.DATABASE_URL, process.env);
+if (refusal) {
+  console.error(refusal);
+  process.exit(1);
+}
 const db = createPool(config.DATABASE_URL, config.DB_POOL_MAX, {
   connectMs: config.DB_CONNECT_TIMEOUT_MS,
   queryMs: config.DB_QUERY_TIMEOUT_MS,

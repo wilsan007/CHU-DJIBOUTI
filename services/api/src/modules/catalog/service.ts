@@ -28,6 +28,8 @@ export interface Department {
   nameFr: string;
   nameAr: string;
   active: boolean;
+  /** Les patients peuvent-ils y prendre rendez-vous eux-mêmes, depuis le portail ? */
+  onlineBooking: boolean;
 }
 
 interface ActRow {
@@ -100,25 +102,44 @@ export async function requirePayer(
 }
 
 export async function requireDepartment(tx: Tx | Db, code: string): Promise<Department> {
-  const res = await tx.query<{ code: string; name_fr: string; name_ar: string; active: boolean }>(
-    "select code, name_fr, name_ar, active from catalog.departments where code = $1",
+  const res = await tx.query<{
+    code: string;
+    name_fr: string;
+    name_ar: string;
+    active: boolean;
+    online_booking: boolean;
+  }>(
+    "select code, name_fr, name_ar, active, online_booking from catalog.departments where code = $1",
     [code],
   );
   const r = res.rows[0];
   if (!r) throw notFound(`Service ${code}`);
   if (!r.active) throw new DomainError("department_inactive", `Le service ${code} est fermé.`, 409);
-  return { code: r.code, nameFr: r.name_fr, nameAr: r.name_ar, active: r.active };
+  return {
+    code: r.code,
+    nameFr: r.name_fr,
+    nameAr: r.name_ar,
+    active: r.active,
+    onlineBooking: r.online_booking,
+  };
 }
 
 export async function listDepartments(db: Tx | Db): Promise<Department[]> {
-  const res = await db.query<{ code: string; name_fr: string; name_ar: string; active: boolean }>(
-    "select code, name_fr, name_ar, active from catalog.departments order by code",
+  const res = await db.query<{
+    code: string;
+    name_fr: string;
+    name_ar: string;
+    active: boolean;
+    online_booking: boolean;
+  }>(
+    "select code, name_fr, name_ar, active, online_booking from catalog.departments order by code",
   );
   return res.rows.map((r) => ({
     code: r.code,
     nameFr: r.name_fr,
     nameAr: r.name_ar,
     active: r.active,
+    onlineBooking: r.online_booking,
   }));
 }
 
@@ -158,20 +179,36 @@ export async function createDepartment(
       entityId: input.code,
       detail: { nameFr: input.nameFr, nameAr: input.nameAr },
     });
-    return { code: input.code, nameFr: input.nameFr, nameAr: input.nameAr, active: true };
+    return {
+      code: input.code,
+      nameFr: input.nameFr,
+      nameAr: input.nameAr,
+      active: true,
+      onlineBooking: false,
+    };
   });
 }
 
-/** Renomme ou désactive un service. Un service qui a encore des actes actifs ne peut pas être désactivé. */
+/** Renomme, désactive un service, ou l'ouvre aux rendez-vous en ligne. Un service qui a encore des actes actifs ne peut pas être désactivé. */
 export async function updateDepartment(
   db: Db,
   ctx: RequestContext,
   code: string,
-  patch: { nameFr?: string | undefined; nameAr?: string | undefined; active?: boolean | undefined },
+  patch: {
+    nameFr?: string | undefined;
+    nameAr?: string | undefined;
+    active?: boolean | undefined;
+    onlineBooking?: boolean | undefined;
+  },
 ): Promise<Department> {
   return withTransaction(db, async (tx) => {
-    const cur = await tx.query<{ name_fr: string; name_ar: string; active: boolean }>(
-      "select name_fr, name_ar, active from catalog.departments where code = $1 for update",
+    const cur = await tx.query<{
+      name_fr: string;
+      name_ar: string;
+      active: boolean;
+      online_booking: boolean;
+    }>(
+      "select name_fr, name_ar, active, online_booking from catalog.departments where code = $1 for update",
       [code],
     );
     const row = cur.rows[0];
@@ -192,10 +229,11 @@ export async function updateDepartment(
       nameFr: patch.nameFr ?? row.name_fr,
       nameAr: patch.nameAr ?? row.name_ar,
       active: patch.active ?? row.active,
+      onlineBooking: patch.onlineBooking ?? row.online_booking,
     };
     await tx.query(
-      "update catalog.departments set name_fr = $2, name_ar = $3, active = $4 where code = $1",
-      [code, next.nameFr, next.nameAr, next.active],
+      "update catalog.departments set name_fr = $2, name_ar = $3, active = $4, online_booking = $5 where code = $1",
+      [code, next.nameFr, next.nameAr, next.active, next.onlineBooking],
     );
     await writeAudit(tx, ctx, {
       action: "catalog.department.update",

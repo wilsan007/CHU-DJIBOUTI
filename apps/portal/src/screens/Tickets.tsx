@@ -1,5 +1,5 @@
 import { useCallback, useState, type ReactNode } from "react";
-import { api } from "../api.ts";
+import { api, can, type Me } from "../api.ts";
 import { DepartmentPicker, useDepartment } from "../department.tsx";
 import { label, t } from "../i18n.ts";
 import { SpecialtyForms } from "../SpecialtyForms.tsx";
@@ -15,8 +15,11 @@ interface Ticket {
 }
 
 /** Prestations à réaliser par le service (tickets libérés par la caisse ou urgences vitales). */
-export function Tickets(): ReactNode {
-  const department = useDepartment("all", "HOSP");
+export function Tickets({ me }: { me: Me }): ReactNode {
+  const department = useDepartment("tickets", "HOSP");
+  // La pharmacie ne sert que son service ; le personnel infirmier choisit le sien.
+  const nurse = me.roles.includes("nurse");
+  const code = nurse ? department.code : "PHARM";
   const [failure, setFailure] = useState<unknown>(null);
   const [notice, setNotice] = useState("");
   // P9-06 : une saisie de compte rendu non enregistrée bloque « Terminer ».
@@ -35,10 +38,10 @@ export function Tickets(): ReactNode {
       async () =>
         (
           await api<{ tickets: Ticket[] }>(
-            `/api/department-tickets?department=${encodeURIComponent(department.code)}`,
+            `/api/department-tickets?department=${encodeURIComponent(code)}`,
           )
         ).tickets.filter((x) => x.status === "sent" || x.status === "in_progress"),
-      [department.code],
+      [code],
     ),
     5000,
   );
@@ -59,11 +62,13 @@ export function Tickets(): ReactNode {
       <div className="stack">
         <ErrorBox error={failure ?? live.error ?? department.error} />
         <Notice>{notice}</Notice>
-        <DepartmentPicker
-          value={department.code}
-          list={department.list}
-          onChange={department.choose}
-        />
+        {nurse && (
+          <DepartmentPicker
+            value={department.code}
+            list={department.list}
+            onChange={department.choose}
+          />
+        )}
         {!live.data && !live.error && <Skeleton />}
         {live.data?.length === 0 && <Empty icon="tickets">{t("tickets.empty")}</Empty>}
         <ul className="list">
@@ -80,7 +85,7 @@ export function Tickets(): ReactNode {
                   </li>
                 ))}
               </ul>
-              {x.status === "in_progress" && (
+              {x.status === "in_progress" && can("clinical:read") && (
                 <SpecialtyForms
                   path={`/api/department-tickets/${x.id}`}
                   onUnsaved={(dirty) => mark(x.id, dirty)}

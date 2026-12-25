@@ -1,5 +1,5 @@
 import { useCallback, useState, type ReactNode } from "react";
-import { api, type Me } from "../api.ts";
+import { api, ApiError, type Me } from "../api.ts";
 import { label, t } from "../i18n.ts";
 import {
   Btn,
@@ -24,6 +24,7 @@ interface Department {
   nameFr: string;
   nameAr: string;
   active: boolean;
+  onlineBooking: boolean;
 }
 interface Act {
   code: string;
@@ -280,7 +281,11 @@ function Departments(): ReactNode {
         <p className="muted">{t("cat.departments.help")}</p>
       </div>
       <div className="card">
-        <Rows live={live} rows={list} heads={["cat.code", "cat.name", "cat.state"]}>
+        <Rows
+          live={live}
+          rows={list}
+          heads={["cat.code", "cat.name", "cat.departments.online", "cat.state"]}
+        >
           {list.map((d) => (
             <tr key={d.code} data-department={d.code}>
               <td>
@@ -289,6 +294,26 @@ function Departments(): ReactNode {
               <td>
                 {label(d.nameFr, d.nameAr)}{" "}
                 {!d.active && <span className="flag abnormal">{t("cat.inactive")}</span>}
+              </td>
+              <td>
+                <label className="checks">
+                  <input
+                    type="checkbox"
+                    aria-label={`${t("cat.departments.online")} : ${label(d.nameFr, d.nameAr)}`}
+                    checked={d.onlineBooking}
+                    data-online-booking
+                    onChange={(e) =>
+                      void run(async () => {
+                        await api(`/api/catalog/departments/${d.code}`, {
+                          method: "PUT",
+                          body: { onlineBooking: e.target.checked },
+                        });
+                        return t("cat.saved");
+                      })
+                    }
+                  />
+                  {t(d.onlineBooking ? "common.yes" : "common.no")}
+                </label>
               </td>
               <td>
                 <button
@@ -611,6 +636,10 @@ function Tests({ me }: { me: Me }): ReactNode {
           onClick={() =>
             void run(async () => {
               const code = form.code.trim();
+              // L'import met à jour une analyse existante et remplace ses plages : relire la liste juste avant d'écrire.
+              const known = (await api<{ tests: LabTest[] }>("/api/lab/tests")).tests;
+              if (known.some((x) => x.code === code))
+                throw new ApiError(409, "test_exists", t("cat.tests.exists", { code }), null);
               const actCode = `LAB-${code}`;
               await importCsv(
                 "/api/catalog/acts/import",
@@ -644,7 +673,10 @@ function Tests({ me }: { me: Me }): ReactNode {
                   ],
                 ]),
               );
-              if (form.kind === "numeric" && (form.low || form.high)) {
+              if (
+                form.kind === "numeric" &&
+                [form.low, form.high, form.criticalLow, form.criticalHigh].some((v) => v.trim())
+              ) {
                 await api(`/api/lab/tests/${code}/ranges`, {
                   method: "PUT",
                   body: {
@@ -1040,7 +1072,7 @@ interface SpecialtyForm {
 }
 
 /** Formulaires d'examen spécialisé (P9-04) : liste, version, validation par un médecin référent, retrait. */
-function Forms({ me }: { me: Me }): ReactNode {
+function Forms(): ReactNode {
   const live = useLive(
     useCallback(
       async () => (await api<{ forms: SpecialtyForm[] }>("/api/clinical/forms")).forms,
@@ -1052,7 +1084,7 @@ function Forms({ me }: { me: Me }): ReactNode {
   const { error, notice, run } = useAction(load);
   const [drafts, setDrafts] = useState<Record<string, { by: string; on: string }>>({});
   const draftOf = (f: SpecialtyForm): { by: string; on: string } =>
-    drafts[f.definition.code] ?? { by: me.name, on: today() };
+    drafts[f.definition.code] ?? { by: "", on: today() };
   const patch = (f: SpecialtyForm, body: object, message: string): Promise<void> =>
     run(async () => {
       await api(`/api/clinical/forms/${f.definition.code}`, {
@@ -1080,7 +1112,8 @@ function Forms({ me }: { me: Me }): ReactNode {
       >
         {list.map((f) => {
           const d = draftOf(f);
-          const valid = d.by.trim() !== "" && /^\d{4}-\d{2}-\d{2}$/.test(d.on);
+          const valid =
+            d.by.trim().length >= 3 && /^\d{4}-\d{2}-\d{2}$/.test(d.on) && d.on <= today();
           const set = (name: string, value: string): void =>
             setDrafts((old) => ({ ...old, [f.definition.code]: { ...d, [name]: value } }));
           return (
@@ -1121,16 +1154,27 @@ function Forms({ me }: { me: Me }): ReactNode {
                         <input
                           aria-label={t("cat.forms.on")}
                           type="date"
+                          max={today()}
                           value={d.on}
                           onChange={(e) => set("on", e.target.value)}
                         />
                         <Btn
-                          why={valid ? null : t("why.fields")}
+                          why={valid ? null : t("cat.forms.need")}
                           onClick={() =>
-                            void patch(
-                              f,
-                              { validation: { by: d.by.trim(), on: d.on } },
-                              t("cat.forms.validated"),
+                            void confirmAction(
+                              t("cat.forms.confirm", {
+                                form: label(f.definition.fr, f.definition.ar),
+                                name: d.by.trim(),
+                              }),
+                              t("cat.forms.validate"),
+                            ).then((ok) =>
+                              ok
+                                ? patch(
+                                    f,
+                                    { validation: { by: d.by.trim(), on: d.on } },
+                                    t("cat.forms.validated"),
+                                  )
+                                : undefined,
                             )
                           }
                         >
@@ -1188,7 +1232,7 @@ export function Catalog({ me }: { me: Me }): ReactNode {
       {tab === "payers" && <Payers me={me} />}
       {tab === "diagnoses" && <Diagnoses />}
       {tab === "drugs" && <Drugs me={me} />}
-      {tab === "forms" && <Forms me={me} />}
+      {tab === "forms" && <Forms />}
     </section>
   );
 }

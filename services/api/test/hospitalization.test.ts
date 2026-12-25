@@ -308,6 +308,11 @@ test("forfait initial : première nuit et acte initial payés d'abord, avec ou s
 
   const beds = await call("nurse", "GET", "/api/beds", undefined, NURSE);
   assert.equal(beds.body.beds.find((b: { code: string }) => b.code === "MED-01").occupied, true);
+  assert.ok(beds.body.beds.find((b: { code: string }) => b.code === "MED-01").stay);
+  // L'administrateur gère les lits sans voir quel patient les occupe.
+  const forAdmin = await call("admin", "GET", "/api/beds");
+  const adminBed = forAdmin.body.beds.find((b: { code: string }) => b.code === "MED-01");
+  assert.deepEqual([adminBed.occupied, adminBed.stay], [true, null]);
   const other = await newStay();
   await pay((await invoiceOf(other.stay.order.number)).id);
   assert.equal(
