@@ -403,10 +403,10 @@ label.checks {
 .callout.warn > .icon {
   color: var(--warn);
 }
-div.warn:not(.item) {
+div.warn:not(.item, .callout) {
   display: block;
 }
-.warn > * + * {
+.warn:not(.callout) > * + * {
   margin-block-start: 8px;
 }
 .callout.info {
