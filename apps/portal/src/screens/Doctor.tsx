@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { api, can } from "../api.ts";
+import { AllergyTools, type Allergy } from "../AllergyTools.tsx";
 import { DepartmentPicker, useDepartment } from "../department.tsx";
 import { label, t } from "../i18n.ts";
 import { Icon } from "../icons.tsx";
@@ -46,7 +47,7 @@ interface Banner {
   name: string;
   identifier: string;
   age: number | null;
-  allergies: { label: string; severity: string }[];
+  allergies: Allergy[];
 }
 interface LabResult {
   id: number;
@@ -272,7 +273,7 @@ function PatientPanel({
       </PatientBand>
       <ErrorBox error={error} />
       <div className="quick">
-        <AddAllergy patientId={entry.patientId} onAdded={loadBanner} />
+        <AllergyTools patientId={entry.patientId} list={banner?.allergies} onChanged={loadBanner} />
         <span className="spacer" />
         {can("order:place") && (
           <a className="jump" href="#demandes">
@@ -293,55 +294,6 @@ function PatientPanel({
       )}
       {can("order:place") && <OrderForm entry={entry} onSent={onSent} />}
     </div>
-  );
-}
-
-export function AddAllergy({
-  patientId,
-  onAdded,
-}: {
-  patientId: string;
-  onAdded: () => Promise<void>;
-}): ReactNode {
-  const [cls, setCls] = useState("");
-  const [text, setText] = useState("");
-  const [error, setError] = useState<unknown>(null);
-  const add = async (): Promise<void> => {
-    setError(null);
-    try {
-      await api(`/api/patients/${patientId}/allergies`, {
-        method: "POST",
-        body: { substanceClass: cls.trim(), label: text.trim(), severity: "unknown" },
-      });
-      setCls("");
-      setText("");
-      await onAdded();
-    } catch (e) {
-      setError(e);
-    }
-  };
-  return (
-    <details className="add-allergy">
-      <summary>{t("consult.allergy.add")}</summary>
-      <div className="inline">
-        <input
-          aria-label={t("consult.allergy.class")}
-          placeholder={t("consult.allergy.class")}
-          value={cls}
-          onChange={(e) => setCls(e.target.value)}
-        />
-        <input
-          aria-label={t("consult.allergy.label")}
-          placeholder={t("consult.allergy.label")}
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-        />
-        <Btn why={!cls.trim() || !text.trim() ? t("why.fields") : null} onClick={() => void add()}>
-          {t("consult.vital.add")}
-        </Btn>
-      </div>
-      <ErrorBox error={error} />
-    </details>
   );
 }
 

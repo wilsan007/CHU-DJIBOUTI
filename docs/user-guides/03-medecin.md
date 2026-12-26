@@ -10,7 +10,7 @@
    modifié le dossier en même temps, l'écran affiche les deux versions : comparez puis « Garder ma version » ou « Reprendre la version enregistrée ».
 3. **Constantes** : mesure + valeur. Une valeur inhabituelle demande « je confirme la mesure » ; une valeur impossible est refusée.
 4. **Diagnostics** : cherchez par code ou mot (sans accents), le premier est le diagnostic **principal**.
-5. **Ordonnance** : médicament, dose, jours. Le système vérifie **allergies et interactions** ; une alerte demande une
+5. **Ordonnance** : médicament, **voie** (à choisir chaque fois), dose, jours. Le système vérifie **allergies et interactions** ; une alerte demande une
    **justification écrite** pour continuer. « Signer » : l'ordonnance reçoit un code QR pour la pharmacie.
 6. **Demander des prestations** (analyse, radio, acte) : cochez, **« Envoyer à la caisse »**. **Aucun service ne la reçoit avant
    le paiement du patient.**
@@ -44,7 +44,7 @@ venu, ou motif si aucun rendez-vous n'a été pris.
 تعرض الشاشة النسختين: قارن ثم «أبقِ نسختي» أو «خذ النسخة المحفوظة».
 ٣. **العلامات الحيوية**: القياس + القيمة. القيمة غير المعتادة تتطلب «أؤكد القياس»؛ والمستحيلة تُرفض.
 ٤. **التشخيصات**: ابحث بالرمز أو بكلمة؛ الأول هو التشخيص **الرئيسي**.
-٥. **الوصفة**: الدواء والجرعة والأيام. يفحص النظام **الحساسيات والتداخلات**؛ والتنبيه يتطلب **تبريرًا مكتوبًا** للمتابعة. «توقيع»:
+٥. **الوصفة**: الدواء و**طريق الإعطاء** (يُختار في كل مرة) والجرعة والأيام. يفحص النظام **الحساسيات والتداخلات**؛ والتنبيه يتطلب **تبريرًا مكتوبًا** للمتابعة. «توقيع»:
 تحصل الوصفة على رمز QR للصيدلية.
 ٦. **طلب خدمات** (تحليل، أشعة، إجراء): حدّد ثم **«إرسال إلى الصندوق»**. **لا تصل أي مصلحة قبل دفع المريض.**
 ٧. **أغلق** الاستشارة. الاستشارة المغلقة **لا تُعدَّل**.
@@ -80,3 +80,23 @@ jointes. **« Voir et imprimer le compte rendu »**. Il ne change plus ensuite :
 
 **Le patient a quitté la file ?** Sous la file d'attente, **« Retrouver les documents d'un patient »** : cherchez-le, puis ouvrez ses
 comptes rendus et ses pièces jointes. Dans un dossier ouvert, ils sont sous **« Documents du patient »**. Chaque ouverture est tracée.
+
+## Renouveler, réviser ou annuler une ordonnance
+
+Dans la consultation, ouvrez **« Ordonnances du patient »**. Après la consultation : **« Retrouver les documents d'un patient »**.
+
+- **Renouveler** : même traitement, dans une consultation ouverte. Les alertes d'aujourd'hui (allergie, interaction) s'appliquent et se
+  justifient par écrit.
+- **Réviser** : changez les médicaments, la dose, la durée ou la voie, avec un motif. La nouvelle ordonnance remplace l'ancienne, qui
+  reste visible. Remettez le nouveau papier au patient.
+- **Annuler l'ordonnance** : avec un motif, définitif. La pharmacie ne peut plus la servir.
+
+Seul le médecin qui a signé peut réviser ou annuler, et **seulement si la pharmacie n'a rien servi**. Le compte rendu d'une consultation
+déjà clôturée ne change pas. Une ordonnance commencée mais pas signée empêche la clôture.
+
+## Allergies
+
+Choisissez la **classe dans la liste proposée** : c'est elle qui déclenche l'alerte à la prescription. Si un message signale une classe
+inconnue, l'allergie est enregistrée mais aucune alerte automatique ne se produira.
+
+**« Retirer une allergie »** : seulement si elle a été saisie par erreur, avec un motif. Les ordonnances ne seront plus bloquées par elle.

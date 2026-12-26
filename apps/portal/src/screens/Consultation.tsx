@@ -3,17 +3,9 @@ import { api, ApiError, can } from "../api.ts";
 import { Attachments, PatientDocuments, ReportDialog, type Attachment } from "../Documents.tsx";
 import { FollowUpRequest } from "../FollowUps.tsx";
 import { label, t } from "../i18n.ts";
+import { NewPrescription, PatientPrescriptions } from "../Prescriptions.tsx";
 import { SpecialtyForms } from "../SpecialtyForms.tsx";
-import {
-  Btn,
-  ErrorBox,
-  Notice,
-  ScrollTable,
-  SearchBox,
-  Skeleton,
-  confirmAction,
-  useDraft,
-} from "../ui.tsx";
+import { Btn, ErrorBox, Notice, SearchBox, Skeleton, confirmAction, useDraft } from "../ui.tsx";
 
 interface Vital {
   kind: string;
@@ -90,6 +82,8 @@ function CurrentConsultation({
   const [draft, setDraft] = useDraft<TextDraft>(`texts:${encounterId}`);
   const [formsUnsaved, setFormsUnsaved] = useState(false);
   const [report, setReport] = useState(false);
+  const [unsigned, setUnsigned] = useState(false);
+  const [signatures, setSignatures] = useState(0);
 
   const load = useCallback(async () => {
     try {
@@ -157,8 +151,18 @@ function CurrentConsultation({
         onChanged={load}
       />
       {!closed && can("prescription:write") && (
-        <Prescription patientId={patientId} consultationId={consultation.id} />
+        <NewPrescription
+          patientId={patientId}
+          consultationId={consultation.id}
+          onSigned={() => setSignatures((n) => n + 1)}
+          onUnsigned={setUnsigned}
+        />
       )}
+      <PatientPrescriptions
+        patientId={patientId}
+        consultationId={closed ? null : consultation.id}
+        version={signatures}
+      />
       {!closed && (
         <CloseButton
           consultationId={consultation.id}
@@ -169,7 +173,9 @@ function CurrentConsultation({
                 ? t("why.unsaved")
                 : formsUnsaved
                   ? t("why.formUnsaved")
-                  : null
+                  : unsigned
+                    ? t("why.rxUnsigned")
+                    : null
           }
           onClosed={() => {
             setNotice(t("consult.close.done"));
@@ -534,233 +540,6 @@ function Diagnoses({
         </>
       )}
       <ErrorBox error={error} />
-    </div>
-  );
-}
-
-interface Drug {
-  code: string;
-  dci: string;
-  form: string;
-  strength: string;
-  labelAr: string | null;
-}
-interface RxLine {
-  drug: Drug;
-  dose: string;
-  perDay: string;
-  days: string;
-}
-interface Alert {
-  key: string;
-  kind: string;
-  drugCode: string;
-  messageFr: string;
-  messageAr: string;
-}
-
-function Prescription({
-  patientId,
-  consultationId,
-}: {
-  patientId: string;
-  consultationId: string;
-}): ReactNode {
-  const [q, setQ] = useState("");
-  const [hits, setHits] = useState<Drug[]>([]);
-  const [draft, setDraft] = useDraft<RxLine[]>(`rx:${consultationId}`);
-  const lines = draft ?? [];
-  const setLines = (next: RxLine[]): void => setDraft(next.length > 0 ? next : null);
-  const [alerts, setAlerts] = useState<Alert[] | null>(null);
-  const [reasons, setReasons] = useState<Record<string, string>>({});
-  const [error, setError] = useState<unknown>(null);
-  const [notice, setNotice] = useState("");
-
-  useEffect(() => {
-    if (q.trim().length < 2) {
-      setHits([]);
-      return;
-    }
-    const timer = setTimeout(() => {
-      api<{ drugs: Drug[] }>(`/api/catalog/drugs?q=${encodeURIComponent(q.trim())}`)
-        .then((r) => setHits(r.drugs))
-        .catch(setError);
-    }, 250);
-    return () => clearTimeout(timer);
-  }, [q]);
-
-  const body = (): {
-    lines: { drugCode: string; dose: number; perDay: number; days: number; route: string }[];
-  } => ({
-    lines: lines.map((l) => ({
-      drugCode: l.drug.code,
-      dose: Number(l.dose),
-      perDay: Number(l.perDay),
-      days: Number(l.days),
-      route: "oral",
-    })),
-  });
-  const valid =
-    lines.length > 0 &&
-    lines.every((l) => Number(l.dose) > 0 && Number(l.perDay) >= 1 && Number(l.days) >= 1);
-
-  const check = async (): Promise<Alert[] | null> => {
-    setError(null);
-    try {
-      const r = await api<{ alerts: Alert[] }>("/api/prescriptions/check", {
-        method: "POST",
-        body: { patientId, ...body() },
-      });
-      setAlerts(r.alerts);
-      return r.alerts;
-    } catch (e) {
-      setError(e);
-      return null;
-    }
-  };
-
-  const sign = async (): Promise<void> => {
-    const found = alerts ?? (await check());
-    if (found === null) return;
-    const overrides = found.map((a) => ({
-      key: a.key,
-      justification: (reasons[a.key] ?? "").trim(),
-    }));
-    if (overrides.some((o) => o.justification.length < 5)) {
-      setError(new ApiError(409, "alerts_require_justification", t("rx.alertNeedsReason"), null));
-      return;
-    }
-    setError(null);
-    try {
-      const rx = await api<{ id: string; number: string }>("/api/prescriptions", {
-        method: "POST",
-        body: { patientId, consultationId, ...body(), overrides },
-      });
-      setNotice(t("rx.signed", { number: rx.number }));
-      setLines([]);
-      setAlerts(null);
-      setReasons({});
-      const printed = await api<{ html: string }>(`/api/prescriptions/${rx.id}/print`);
-      window.open(URL.createObjectURL(new Blob([printed.html], { type: "text/html" })), "_blank");
-    } catch (e) {
-      setError(e);
-    }
-  };
-
-  const update = (i: number, patch: Partial<RxLine>): void => {
-    setLines(lines.map((l, j) => (j === i ? { ...l, ...patch } : l)));
-    setAlerts(null);
-  };
-
-  return (
-    <div className="stack" data-prescription>
-      <h4>{t("rx.title")}</h4>
-      <Notice keep>{notice}</Notice>
-      <SearchBox
-        aria-label={t("rx.drug.search")}
-        value={q}
-        onChange={(e) => setQ(e.target.value)}
-      />
-      <ul className="list">
-        {hits.map((d) => (
-          <li key={d.code}>
-            <button
-              className="row"
-              onClick={() => {
-                setLines([...lines, { drug: d, dose: "1", perDay: "3", days: "5" }]);
-                setAlerts(null);
-                setQ("");
-              }}
-            >
-              {d.dci} {d.strength} <span className="muted">{d.form}</span> · {t("rx.add")}
-            </button>
-          </li>
-        ))}
-      </ul>
-      {lines.length > 0 && (
-        <ScrollTable>
-          <table className="table">
-            <thead>
-              <tr>
-                <th>{t("rx.drug")}</th>
-                <th>{t("rx.dose")}</th>
-                <th>{t("rx.perDay")}</th>
-                <th>{t("rx.days")}</th>
-                <td />
-              </tr>
-            </thead>
-            <tbody>
-              {lines.map((l, i) => (
-                <tr key={`${l.drug.code}-${i}`} data-rx-line={l.drug.code}>
-                  <td>
-                    {l.drug.dci} {l.drug.strength}
-                  </td>
-                  <td>
-                    <input
-                      aria-label={`${t("rx.dose")} ${l.drug.code}`}
-                      inputMode="decimal"
-                      value={l.dose}
-                      onChange={(e) => update(i, { dose: e.target.value })}
-                    />
-                  </td>
-                  <td>
-                    <input
-                      aria-label={`${t("rx.perDay")} ${l.drug.code}`}
-                      inputMode="numeric"
-                      value={l.perDay}
-                      onChange={(e) => update(i, { perDay: e.target.value })}
-                    />
-                  </td>
-                  <td>
-                    <input
-                      aria-label={`${t("rx.days")} ${l.drug.code}`}
-                      inputMode="numeric"
-                      value={l.days}
-                      onChange={(e) => update(i, { days: e.target.value })}
-                    />
-                  </td>
-                  <td>
-                    <button
-                      className="ghost"
-                      onClick={() => {
-                        setLines(lines.filter((_, j) => j !== i));
-                        setAlerts(null);
-                      }}
-                    >
-                      {t("rx.remove")}
-                    </button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </ScrollTable>
-      )}
-      {alerts && alerts.length === 0 && <p className="muted">{t("rx.noAlerts")}</p>}
-      {alerts?.map((a) => (
-        <div key={a.key} role="alert" className="warn" data-alert={a.kind}>
-          <p>
-            <strong>{label(a.messageFr, a.messageAr)}</strong>
-          </p>
-          <label>
-            {t("rx.justification")}
-            <textarea
-              rows={2}
-              value={reasons[a.key] ?? ""}
-              onChange={(e) => setReasons({ ...reasons, [a.key]: e.target.value })}
-            />
-          </label>
-        </div>
-      ))}
-      <ErrorBox error={error} />
-      <div className="actions">
-        <Btn why={!valid ? t("why.rx") : null} onClick={() => void check()}>
-          {t("rx.check")}
-        </Btn>
-        <Btn className="primary" why={!valid ? t("why.rx") : null} onClick={() => void sign()}>
-          {t("rx.sign")}
-        </Btn>
-      </div>
     </div>
   );
 }

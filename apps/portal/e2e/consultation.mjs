@@ -194,7 +194,11 @@ try {
     .locator("button.row", { hasText: AMO.length ? "Amoxicilline" : "" })
     .first()
     .click();
-  await rx.locator("button:has-text('Signer l\\'ordonnance')").click();
+  // La voie n'est jamais supposée : tant qu'elle n'est pas choisie, rien ne se signe.
+  const signer = rx.locator("button:has-text('Signer l\\'ordonnance')");
+  assert.equal(await signer.isDisabled(), true, "voie obligatoire");
+  await rx.locator("select[aria-label^='Voie']").selectOption("injectable");
+  await signer.click();
   await rx.locator("[data-alert='allergy']").waitFor();
   await rx.locator("[role=alert].error, p.error").first().waitFor();
   await shot(doc, "20-consultation-alerte");
@@ -207,8 +211,13 @@ try {
   ]);
   await doc.locator("[role=status]:has-text('signée')").waitFor();
   await popup.waitForLoadState();
-  assert.ok((await popup.content()).includes("Ordonnance"), "ordonnance imprimable ouverte");
+  const paper = await popup.content();
+  assert.ok(paper.includes("Ordonnance"), "ordonnance imprimable ouverte");
+  assert.ok(paper.includes("injectable") && !paper.includes("voie orale"), "voie choisie imprimée");
   await popup.close();
+  const rxOf = async () =>
+    (await api("dev-pharmacy", `/api/prescriptions?patientId=${patient.id}`, { expect: 200 })).data
+      .prescriptions;
   const prescriptions = (
     await api("dev-pharmacy", `/api/prescriptions?patientId=${patient.id}`, { expect: 200 })
   ).data.prescriptions;
@@ -220,6 +229,76 @@ try {
     full.overrides[0].justification,
     "Allergie ancienne, tolérance vérifiée en service.",
   );
+
+  // Renouveler : l'alerte d'allergie bloque aussi tant qu'elle n'est pas justifiée.
+  const mine = panel.locator("[data-patient-rx]");
+  await mine.locator("summary").click();
+  const first = mine.locator(`[data-rx="${full.number}"]`);
+  await first.locator("button:has-text('Renouveler')").click();
+  const renew = doc.locator("[data-renew]");
+  await renew.locator("[data-sign-rx]").click();
+  await renew.locator("[role=alert]:has-text('justifiez par écrit')").waitFor();
+  assert.equal((await rxOf()).length, 1, "rien n'est signé sans justification");
+  await shot(doc, "20b-renouvellement");
+  await renew.locator("[data-alert='allergy'] textarea").fill("Tolérance vérifiée ce jour.");
+  const popupOf = async (action) => {
+    const [w] = await Promise.all([doc.waitForEvent("popup"), action()]);
+    await w.close();
+  };
+  await popupOf(() => renew.locator("[data-sign-rx]").click());
+  await renew.waitFor({ state: "detached" });
+  const renewed = (await rxOf()).find((p) => p.renewalOf === full.id);
+  assert.ok(renewed, "ordonnance renouvelée");
+
+  // Réviser : motif exigé, voie et durée changées, l'ancienne version devient « remplacée ».
+  await mine.locator(`[data-rx="${renewed.number}"] button:has-text('Réviser')`).click();
+  const revise = doc.locator("[data-revise]");
+  await revise.locator(`input[aria-label^='Jours']`).fill("7");
+  assert.equal(await revise.locator(`select[aria-label^='Voie']`).inputValue(), "injectable");
+  await revise.locator(`select[aria-label^='Voie']`).selectOption("cutaneous");
+  assert.equal(await revise.locator("[data-sign-rx]").isDisabled(), true, "motif exigé");
+  await revise.locator("label:has-text('Motif de la révision') input").fill("Durée allongée");
+  await revise.locator("[data-sign-rx]").click();
+  await revise.locator("[data-alert='allergy'] textarea").fill("Tolérance vérifiée ce jour.");
+  await shot(doc, "20c-revision");
+  await popupOf(() => revise.locator("[data-sign-rx]").click());
+  await mine.locator(`[data-rx="${renewed.number}"][data-status=superseded]`).waitFor();
+  const revised = (await rxOf()).find((p) => p.supersedes === renewed.id);
+  const revisedLines = (
+    await api("dev-doctor", `/api/prescriptions/${revised.id}`, { expect: 200 })
+  ).data.lines;
+  assert.deepEqual([revisedLines[0].days, revisedLines[0].route], [7, "cutaneous"]);
+
+  // Annuler, avec un motif : la pharmacie ne la voit plus à servir.
+  await mine.locator(`[data-rx="${revised.number}"] button:has-text("Annuler")`).click();
+  await doc.locator("dialog input").fill("Doublon de traitement");
+  await doc.locator("dialog button.danger").click();
+  await mine.locator(`[data-rx="${revised.number}"][data-status=cancelled]`).waitFor();
+  await mine.locator("text=Doublon de traitement").waitFor();
+  await shot(doc, "20d-ordonnances");
+
+  // Une ordonnance commencée mais pas signée bloque la clôture au lieu d'être perdue.
+  await rx.locator("input[aria-label='Chercher un médicament (DCI)']").fill("paracetamol");
+  await rx.locator("button.row", { hasText: "Paracétamol" }).first().click();
+  await panel.locator('.closing small.why:has-text("Signez l\'ordonnance")').waitFor();
+  await rx.locator("button:has-text('Retirer')").click();
+  await panel.locator(".closing small.why").waitFor({ state: "detached" });
+
+  // Allergie : classe inconnue du catalogue signalée ; erreur de saisie retirée avec un motif, l'autre reste.
+  await doc.fill("input[placeholder='Classe (ex. penicillin)']", `inconnue${suffix}`);
+  await doc.locator("[data-unknown-class]").waitFor();
+  await doc.fill("input[placeholder='Libellé']", "saisie par erreur");
+  await doc.click("details button:has-text('Ajouter')");
+  await doc.locator("[data-allergies]:has-text('saisie par erreur')").waitFor();
+  const known = doc.locator("[data-allergy-list]");
+  await known.locator("summary").click();
+  await known.locator("li:has-text('saisie par erreur') button").click();
+  await doc.locator("dialog input").fill("Confusion de dossier");
+  await doc.locator("dialog button.danger").click();
+  await doc
+    .locator("[data-allergies]:has-text('saisie par erreur')")
+    .waitFor({ state: "detached" });
+  await doc.locator("[data-allergies]:has-text('pénicilline')").waitFor();
 
   // Demande d'analyse : payée à la caisse avant exécution, puis valeur critique avec accusé de réception.
   await doc.click("label:has-text('Glycémie') input");
@@ -453,6 +532,23 @@ try {
   await ar.keyboard.press("Escape");
   await ar.locator("iframe.report-frame").waitFor({ state: "detached" });
   assert.equal(await ar.locator("dialog [data-report]").count(), 1);
+
+  // Ordonnances hors consultation : on révise, mais renouveler demande une consultation ouverte.
+  const arRx = ar.locator("dialog [data-patient-rx]");
+  await arRx.locator("summary").click();
+  const live = arRx.locator(`[data-rx="${full.number}"]`);
+  await live.waitFor();
+  assert.equal(await live.locator("button:has-text('تجديد')").isDisabled(), true);
+  assert.equal(await live.locator("button:has-text('مراجعة')").isDisabled(), false);
+  await live.scrollIntoViewIfNeeded();
+  await shot(ar, "27-ordonnances-ar");
+  await live.locator("button:has-text('مراجعة')").click();
+  await ar.locator("[data-revise]").waitFor();
+  assert.ok(
+    await ar.evaluate(() => document.documentElement.scrollWidth <= globalThis.innerWidth),
+    "pas de défilement horizontal",
+  );
+  await shot(ar, "28-revision-ar");
 
   console.log("OK : consultation du médecin vérifiée dans le navigateur.");
 } finally {

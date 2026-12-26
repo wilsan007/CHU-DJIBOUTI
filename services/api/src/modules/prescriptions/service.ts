@@ -4,7 +4,7 @@ import { withTransaction, type Db, type Tx } from "../../db.ts";
 import { DomainError, notFound } from "../../errors.ts";
 import { appendEvent } from "../../events/outbox.ts";
 import { interactionsAmong, requireDrug, standardDosages, type Drug } from "../catalog/clinical.ts";
-import { activeAllergies, consultationRef } from "../clinical/service.ts";
+import { activeAllergies, consultationRef, sameClass } from "../clinical/service.ts";
 import { checkDigits } from "../identity/card.ts";
 import {
   patientSummaries,
@@ -64,6 +64,7 @@ export interface Prescription {
   renewalOf: string | null;
   revisionReason: string | null;
   signedAt: string;
+  cancelReason: string | null;
   /** Pour une ordonnance remplacée : la version en vigueur. */
   currentId?: string;
   lines?: PrescriptionLine[];
@@ -91,10 +92,11 @@ interface Row {
   renewal_of: string | null;
   revision_reason: string | null;
   signed_at: Date;
+  cancel_reason: string | null;
 }
 
 const COLUMNS =
-  "id, number, patient_id, consultation_id, prescriber_id, prescriber_name, status, supersedes, renewal_of, revision_reason, signed_at";
+  "id, number, patient_id, consultation_id, prescriber_id, prescriber_name, status, supersedes, renewal_of, revision_reason, signed_at, cancel_reason";
 
 const toPrescription = (r: Row): Prescription => ({
   id: r.id,
@@ -107,6 +109,7 @@ const toPrescription = (r: Row): Prescription => ({
   renewalOf: r.renewal_of,
   revisionReason: r.revision_reason,
   signedAt: r.signed_at.toISOString(),
+  cancelReason: r.cancel_reason,
 });
 
 export const lineQuantity = (l: { dose: number; perDay: number; days: number }): number =>
@@ -149,7 +152,7 @@ export async function checkLines(
   for (const l of lines) {
     const drug = drugs.get(l.drugCode) as Drug;
     const hit = drug.allergyClass
-      ? allergies.find((a) => a.substanceClass === drug.allergyClass)
+      ? allergies.find((a) => sameClass(a.substanceClass, drug.allergyClass as string))
       : undefined;
     if (hit) {
       alerts.push({
@@ -372,8 +375,12 @@ export async function createPrescription(
 
 /* ------------------------------------------------------------------ lecture */
 
-async function linesOf(tx: Tx | Db, id: string): Promise<PrescriptionLine[]> {
+const linesOf = async (tx: Tx | Db, id: string): Promise<PrescriptionLine[]> =>
+  (await linesOfAll(tx, [id])).get(id) ?? [];
+
+async function linesOfAll(tx: Tx | Db, ids: string[]): Promise<Map<string, PrescriptionLine[]>> {
   const res = await tx.query<{
+    prescription_id: string;
     line_no: number;
     drug_code: string;
     dci: string;
@@ -386,23 +393,26 @@ async function linesOf(tx: Tx | Db, id: string): Promise<PrescriptionLine[]> {
     quantity: number;
     from_standard: boolean;
   }>(
-    `select line_no, drug_code, dci, form, strength, dose, per_day, days, route, quantity, from_standard
-       from prescriptions.lines where prescription_id = $1 order by line_no`,
-    [id],
+    `select prescription_id, line_no, drug_code, dci, form, strength, dose, per_day, days, route, quantity, from_standard
+       from prescriptions.lines where prescription_id = any($1::uuid[]) order by line_no`,
+    [ids],
   );
-  return res.rows.map((r) => ({
-    lineNo: r.line_no,
-    drugCode: r.drug_code,
-    dci: r.dci,
-    form: r.form,
-    strength: r.strength,
-    dose: Number(r.dose),
-    perDay: r.per_day,
-    days: r.days,
-    route: r.route,
-    quantity: r.quantity,
-    fromStandard: r.from_standard,
-  }));
+  const out = new Map<string, PrescriptionLine[]>(ids.map((id) => [id, []]));
+  for (const r of res.rows)
+    out.get(r.prescription_id)?.push({
+      lineNo: r.line_no,
+      drugCode: r.drug_code,
+      dci: r.dci,
+      form: r.form,
+      strength: r.strength,
+      dose: Number(r.dose),
+      perDay: r.per_day,
+      days: r.days,
+      route: r.route,
+      quantity: r.quantity,
+      fromStandard: r.from_standard,
+    });
+  return out;
 }
 
 async function currentVersion(tx: Tx | Db, id: string): Promise<string> {
@@ -502,6 +512,33 @@ export async function listPrescriptions(
   return list.map((p) => ({ ...p, patient: people.get(p.patientId) ?? null }));
 }
 
+/** Ordonnances d'un patient (et de ses dossiers fusionnés), lignes comprises, la plus récente d'abord ; lecture tracée. */
+export async function patientPrescriptions(
+  db: Db,
+  ctx: RequestContext,
+  patientId: string,
+): Promise<Prescription[]> {
+  return withTransaction(db, async (tx) => {
+    const patient = await survivingPatient(tx, patientId);
+    const res = await tx.query<Row>(
+      `select ${COLUMNS} from prescriptions.prescriptions
+        where patient_id = any($1::uuid[]) order by signed_at desc, number desc limit 200`,
+      [await relatedPatientIds(tx, patientId)],
+    );
+    const lines = await linesOfAll(
+      tx,
+      res.rows.map((r) => r.id),
+    );
+    await writeAudit(tx, ctx, {
+      action: "prescription.list",
+      entityType: "patient",
+      entityId: patient.id,
+      patientId: patient.id,
+    });
+    return res.rows.map((r) => ({ ...toPrescription(r), lines: lines.get(r.id) ?? [] }));
+  });
+}
+
 /** Pour l'historique du dossier. */
 export async function prescriptionSummaries(tx: Tx | Db, patientIds: string[]) {
   const res = await tx.query<{
@@ -529,6 +566,24 @@ export async function prescriptionSummaries(tx: Tx | Db, patientIds: string[]) {
 
 /* ------------------------------------------------------------------ révision et renouvellement (F5-6) */
 
+/** Réviser ou annuler : le prescripteur seul, et tant que la pharmacie n'a rien servi. */
+function requireChangeable(old: Row, ctx: RequestContext): void {
+  if (old.prescriber_id !== ctx.user.id)
+    throw new DomainError(
+      "not_your_prescription",
+      "Seul le prescripteur peut réviser ou annuler son ordonnance.",
+      403,
+    );
+  if (old.status === "partially_dispensed" || old.status === "dispensed")
+    throw new DomainError(
+      "already_dispensed",
+      "La pharmacie a déjà servi cette ordonnance : elle ne se révise plus et ne s'annule plus.",
+      409,
+    );
+  if (old.status !== "pending")
+    throw new DomainError("not_revisable", "Cette ordonnance n'est plus en vigueur.", 409);
+}
+
 /** La nouvelle version remplace l'ancienne, qui reste consultable. Impossible si la pharmacie a commencé à servir. */
 export async function revisePrescription(
   db: Db,
@@ -543,22 +598,7 @@ export async function revisePrescription(
     );
     const old = found.rows[0];
     if (!old) throw notFound("Ordonnance");
-    if (old.prescriber_id !== ctx.user.id) {
-      throw new DomainError(
-        "not_your_prescription",
-        "Seul le prescripteur peut réviser son ordonnance.",
-        403,
-      );
-    }
-    if (old.status === "partially_dispensed" || old.status === "dispensed") {
-      throw new DomainError(
-        "already_dispensed",
-        "La pharmacie a déjà servi cette ordonnance : elle ne se révise plus.",
-        409,
-      );
-    }
-    if (old.status !== "pending")
-      throw new DomainError("not_revisable", "Cette ordonnance n'est plus en vigueur.", 409);
+    requireChangeable(old, ctx);
     const patientId = (await survivingPatient(tx, old.patient_id)).id;
     const prescription = await insertPrescription(tx, ctx, {
       patientId,
@@ -576,6 +616,38 @@ export async function revisePrescription(
   });
 }
 
+/** Annulation par le prescripteur (mauvais patient, traitement abandonné), tant que la pharmacie n'a rien servi. */
+export async function cancelPrescription(
+  db: Db,
+  ctx: RequestContext,
+  id: string,
+  reason: string,
+): Promise<Prescription> {
+  return withTransaction(db, async (tx) => {
+    const found = await tx.query<Row>(
+      `select ${COLUMNS} from prescriptions.prescriptions where id = $1 for update`,
+      [id],
+    );
+    const old = found.rows[0];
+    if (!old) throw notFound("Ordonnance");
+    requireChangeable(old, ctx);
+    const res = await tx.query<Row>(
+      `update prescriptions.prescriptions
+          set status = 'cancelled', cancel_reason = $2, cancelled_by = $3, cancelled_by_name = $4, cancelled_at = now()
+        where id = $1 returning ${COLUMNS}`,
+      [id, reason, ctx.user.id, ctx.user.name],
+    );
+    await writeAudit(tx, ctx, {
+      action: "prescription.cancel",
+      entityType: "prescription",
+      entityId: id,
+      patientId: old.patient_id,
+      detail: { number: old.number },
+    });
+    return toPrescription(res.rows[0] as Row);
+  });
+}
+
 /** Renouvellement : copie d'une ancienne ordonnance dans une consultation ouverte, avec les contrôles d'aujourd'hui. */
 export async function renewPrescription(
   db: Db,
@@ -585,13 +657,31 @@ export async function renewPrescription(
 ): Promise<Prescription> {
   return withTransaction(db, async (tx) => {
     const found = await tx.query<Row>(
-      `select ${COLUMNS} from prescriptions.prescriptions where id = $1`,
+      // Verrou : deux renouvellements simultanés de la même ordonnance ne donnent pas deux traitements.
+      `select ${COLUMNS} from prescriptions.prescriptions where id = $1 for update`,
       [id],
     );
     const old = found.rows[0];
     if (!old) throw notFound("Ordonnance");
     if (old.status === "cancelled")
       throw new DomainError("not_renewable", "Cette ordonnance a été annulée.", 409);
+    if (old.status === "superseded")
+      throw new DomainError(
+        "not_renewable",
+        "Cette ordonnance a été remplacée : renouvelez la version en vigueur.",
+        409,
+      );
+    const twin = await tx.query(
+      `select 1 from prescriptions.prescriptions
+        where renewal_of = $1 and consultation_id = $2 and status <> 'cancelled'`,
+      [id, input.consultationId],
+    );
+    if (twin.rowCount)
+      throw new DomainError(
+        "already_renewed",
+        "Cette ordonnance est déjà renouvelée dans cette consultation.",
+        409,
+      );
     const patient = await survivingPatient(tx, old.patient_id);
     await requireOwnDraftConsultation(tx, ctx, patient.id, input.consultationId);
     const lines = (await linesOf(tx, id)).map((l) => ({
