@@ -563,9 +563,21 @@ export function TextField({
 }
 
 /** Tableau qui défile horizontalement sur petit écran : la zone reçoit le focus clavier et porte un nom (lecteurs d'écran). */
-export function ScrollTable({ children }: { children: ReactNode }): ReactNode {
+export function ScrollTable({
+  children,
+  name,
+}: {
+  children: ReactNode;
+  /** Titre du tableau, quand l'écran en montre plusieurs. */
+  name?: string;
+}): ReactNode {
   return (
-    <div className="scroll" tabIndex={0} role="region" aria-label={t("common.table")}>
+    <div
+      className="scroll"
+      tabIndex={0}
+      role="region"
+      aria-label={name ? `${name} · ${t("common.table")}` : t("common.table")}
+    >
       {children}
     </div>
   );

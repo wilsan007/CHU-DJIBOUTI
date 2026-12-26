@@ -12,6 +12,8 @@
    L'écran donne le numéro de **facture** : le patient va la payer **à la caisse**. Sans paiement, pas de consultation.
 4. **« Imprimer la carte du patient (QR) »** : la carte (format carte bancaire) porte un code QR qui ne contient que le numéro de
    dossier ; le laboratoire la scanne pour éviter les erreurs de patient. Le nom imprimé aide à reconnaître la carte.
+5. **Devis** : onglet « Devis ». Prise en charge, prestations, quantités, puis « Imprimer le devis ». Ce n'est **pas une facture** :
+   rien n'est enregistré, et les tarifs sont ceux du jour.
 
 **À retenir** : la règle de la maison est « on paie d'abord, le service travaille ensuite ». Vous ne pouvez rien « offrir » :
 une gratuité passe par un payeur (ex. Ministère) choisi à l'admission, ou par une remise accordée à la caisse.
@@ -30,6 +32,8 @@ cochez « Date de naissance inconnue » et donnez un âge estimé. Rendez-vous, 
 ٣. **أدخل المريض**: اختر القسم والجهة الدافعة والإجراء (مثل الاستشارة العامة) ثم «إدخال إلى الاستشارة». تظهر الشاشة رقم
 **الفاتورة** ليدفعها المريض **في الصندوق**. بلا دفع لا استشارة.
 ٤. **«طباعة بطاقة المريض (QR)»**: للبطاقة حجم بطاقة بنكية وتحمل رمز QR لا يتضمن إلا رقم الملف؛ يمسحه المختبر لتفادي الخطأ في هوية المريض.
+٥. **عرض أسعار**: علامة «عرض أسعار». جهة الدفع، الخدمات، الكميات، ثم «طباعة عرض الأسعار». وهو **ليس فاتورة**: لا يُسجَّل شيء،
+والتعريفة هي تعريفة اليوم.
 
 **للتذكير**: قاعدة المستشفى «يُدفع أولًا ثم تعمل المصلحة». لا يمكنك منح خدمة مجانًا: المجانية تمرّ عبر جهة دافعة (مثل الوزارة)
 تُختار عند الإدخال، أو عبر تخفيض يمنحه الصندوق.

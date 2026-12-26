@@ -827,3 +827,40 @@ fieldset.multi {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* Caisse : somme reçue, monnaie, devis */
+.received {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+}
+.received input {
+  flex: 1 1 200px;
+}
+.change strong {
+  font-size: 1.15rem;
+}
+.last-paid {
+  border-inline-start: 4px solid var(--ok);
+}
+input.short {
+  max-width: 6ch;
+}
+.quote-sum {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 6px 16px;
+  max-width: 420px;
+  margin-inline-start: auto;
+}
+.quote-sum dd {
+  margin: 0;
+  text-align: end;
+}
+.revenue-bar {
+  align-items: end;
+}
+.table tfoot th {
+  background: none;
+}

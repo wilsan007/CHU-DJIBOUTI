@@ -21,6 +21,8 @@ export const QuoteSchema = z.object({
     .max(30),
 });
 
+export const QuotePrintSchema = QuoteSchema.extend({ patientId: z.string().uuid().optional() });
+
 export const PaySchema = z.object({
   method: z.enum(["cash", "mobile", "card", "exempt"]),
   /** Espèces remises par le patient : sert à calculer la monnaie à rendre. */
@@ -36,15 +38,20 @@ export const InvoiceListSchema = z.object({
   status: z.enum(["pending", "paid", "credited"]).optional(),
   patientId: z.string().uuid().optional(),
   orderNumber: z.string().trim().max(30).optional(),
+  q: z.string().trim().min(2).max(60).optional(),
   limit: z.coerce.number().int().min(1).max(200).default(50),
   /** Les plus récentes d'abord (écran de caisse : factures payées du jour pour un avoir). */
   newest: z.enum(["true", "false"]).default("false"),
 });
 
-const day = z.iso.date();
-export const RevenueSchema = z.object({
-  from: day,
-  to: day,
-  groupBy: z.enum(["day", "department", "cashier"]).default("day"),
-  format: z.enum(["json", "csv"]).default("json"),
-});
+const period = { from: z.iso.date(), to: z.iso.date() };
+const ordered = (p: { from: string; to: string }): boolean => p.from <= p.to;
+const wrongOrder = { message: "la fin précède le début", path: ["to"] };
+export const RevenueSchema = z
+  .object({
+    ...period,
+    groupBy: z.enum(["day", "department", "cashier", "method"]).default("day"),
+    format: z.enum(["json", "csv"]).default("json"),
+  })
+  .refine(ordered, wrongOrder);
+export const PeriodSchema = z.object(period).refine(ordered, wrongOrder);
