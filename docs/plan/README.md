@@ -40,7 +40,7 @@ Statuts : à faire, en cours, en relecture, fait, bloqué. « Taille » : S (un 
 | P1-06                                      | Compléments de la consultation                        | P0-06        | 0054, 0055 | M      | fait                                   |
 | P1-07                                      | Compléments des catalogues                            | P0-00        | 0026       | M      | à faire                                |
 | P1-08                                      | Laboratoire : qualité et automates                    | P0-00        |            | M      | à faire                                |
-| P1-09                                      | Caisse : devis, duplicata, rapports                   | P0-00        |            | M      | à faire                                |
+| P1-09                                      | Caisse : devis, duplicata, rapports                   | P0-00        | 0058       | M      | fait                                   |
 | P1-10                                      | Stocks : commandes, inventaire                        | P0-00        |            | M      | à faire                                |
 | [P2-01](04-P2-hospitalisation-urgences.md) | Dossier de soins, API (correctif)                     | P0-05        | 0025       | S      | fait                                   |
 | P2-02                                      | Feuille de soins, écran                               | P2-01        |            | M      | à faire                                |

@@ -5,7 +5,7 @@ import { nextNumber } from "../../common/numbering.ts";
 import { withTransaction, type Db, type Tx } from "../../db.ts";
 import { DomainError, notFound } from "../../errors.ts";
 import { appendEvent } from "../../events/outbox.ts";
-import { getActs } from "../catalog/service.ts";
+import { getActs, listDepartments } from "../catalog/service.ts";
 import { getEncounter, getInvoiceSummaryForOrder } from "../billing/service.ts";
 import { checkDigits } from "../identity/card.ts";
 import {
@@ -14,6 +14,7 @@ import {
   requireActivePatient,
   type PatientSummary,
 } from "../identity/interface.ts";
+import { renderVoucher } from "./print.ts";
 import type { PlaceOrderInput } from "./schemas.ts";
 
 /**
@@ -563,6 +564,29 @@ export async function getVoucher(db: Db, ctx: RequestContext, orderId: string) {
       })),
     };
   });
+}
+
+/** Le même bon, prêt à imprimer, avec le nom des services. */
+export async function printVoucher(
+  db: Db,
+  ctx: RequestContext,
+  orderId: string,
+): Promise<{ html: string }> {
+  const v = await getVoucher(db, ctx, orderId);
+  const names = new Map((await listDepartments(db)).map((d) => [d.code, d]));
+  return {
+    html: renderVoucher({
+      ...v,
+      services: v.services.map((s) => ({
+        name: {
+          fr: names.get(s.departmentCode)?.nameFr ?? s.departmentCode,
+          ar: names.get(s.departmentCode)?.nameAr ?? s.departmentCode,
+        },
+        items: s.items,
+        ticketCode: s.ticket?.code ?? null,
+      })),
+    }),
+  };
 }
 
 /* ------------------------------------------------------------------ travail des services */

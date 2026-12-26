@@ -9,6 +9,8 @@
   moyenne, analyses en cours, lits occupés, agents en activité / de garde / en congé.
 - **Statistiques par service** (bas de l'écran) : choisissez la période ; par service : consultations, actes terminés et
   délai moyen entre le paiement et la réalisation. Ce sont des **chiffres agrégés**, sans aucun nom de patient.
+- **Rapport de recettes** : par jour, service, caisse ou mode de paiement, avec les avoirs et le net ; « Télécharger (tableur) »
+  donne le fichier. Dessous, **toutes les caisses** de la période : encaissé, espèces attendues, comptées, écart, fiche de clôture.
 - Une **sortie impayée** ne peut être autorisée que par la direction, avec un **motif écrit** (écran Hospitalisation).
 
 **Administrateur · Écran « Comptes »**
@@ -34,6 +36,8 @@
   الموظفون العاملون / المناوبون / في إجازة.
 - **إحصائيات حسب المصلحة** (أسفل الشاشة): اختر الفترة؛ لكل مصلحة: الاستشارات، الإجراءات المنجزة، ومتوسط المدة بين الدفع والإنجاز.
   هذه **أرقام مجمعة** دون أي اسم مريض.
+- **تقرير الإيرادات**: حسب اليوم أو القسم أو الصندوق أو طريقة الدفع، مع الإشعارات الدائنة والصافي؛ «تنزيل (جدول بيانات)» يعطي الملف.
+  وتحته **كل صناديق** الفترة: المحصَّل، النقد المنتظر والمعدود، الفارق، بطاقة الإغلاق.
 - **الخروج غير المدفوع** لا تسمح به إلا الإدارة، **بسبب مكتوب** (شاشة الاستشفاء).
 
 **مسؤول الحسابات · شاشة «الحسابات»**

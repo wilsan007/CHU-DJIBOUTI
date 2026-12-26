@@ -1,8 +1,9 @@
 import { useCallback, useState, type ReactNode } from "react";
-import { api } from "../api.ts";
+import { api, can } from "../api.ts";
 import { Trend, type Point } from "../charts.tsx";
 import { label, t } from "../i18n.ts";
 import { Icon, Isobaths } from "../icons.tsx";
+import { Revenue } from "../Revenue.tsx";
 import { Callout, ErrorBox, PageHead, ScrollTable, Skeleton, fdj, useLive } from "../ui.tsx";
 
 interface Dashboard {
@@ -363,6 +364,7 @@ export function Direction(): ReactNode {
         </div>
       )}
       <DepartmentStats />
+      {can("billing:report") && <Revenue />}
     </section>
   );
 }

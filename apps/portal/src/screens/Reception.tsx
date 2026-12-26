@@ -4,6 +4,7 @@ import { PatientSearch, showDate } from "../care.tsx";
 import { DepartmentPicker, useDepartment } from "../department.tsx";
 import { label, t } from "../i18n.ts";
 import { Icon } from "../icons.tsx";
+import { Quote } from "../Quote.tsx";
 import {
   Btn,
   Callout,
@@ -63,18 +64,20 @@ const nameOf = (p: Patient): string =>
   [p.givenName, p.familyName].filter(Boolean).join(" ") || t("patient.unknown");
 
 export function Reception(): ReactNode {
-  const [tab, setTab] = useState<"admission" | "queue">("admission");
+  const [tab, setTab] = useState<"admission" | "queue" | "quote">("admission");
   return (
     <section>
       <PageHead title={t("reception.title")} />
       <Tabs
         name={t("reception.title")}
-        tabs={["admission", "queue"] as const}
+        tabs={["admission", "queue", "quote"] as const}
         current={tab}
         onPick={setTab}
         label={(x) => t(`reception.tab.${x}`)}
       />
-      {tab === "admission" ? <Desk /> : <Waiting />}
+      {tab === "admission" && <Desk />}
+      {tab === "queue" && <Waiting />}
+      {tab === "quote" && <Quote />}
     </section>
   );
 }

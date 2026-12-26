@@ -123,6 +123,15 @@ Chaque ligne a un test automatique, sauf indication contraire.
 - Aperçu du compte rendu et des images essayé avec la politique de sécurité (CSP) de la production.
 - **Non vérifié** : impression sur papier, photo prise avec un vrai téléphone, traduction arabe relue.
 
+### Caisse, P1-09 (26 décembre 2026)
+
+- Tests de l'API : `cash-desk.test.ts` (original puis duplicatas numérotés, impressions simultanées, reçu annulé, devis, bon, recherche, fiche
+  de clôture, recettes, droits).
+- `caisse.mjs` : somme reçue et monnaie, remise en francs, reçu, duplicata, bon, suivi, clôture, devis ; le total du jour est égal à la
+  somme des reçus, à l'écran et dans le fichier ; arabe sur téléphone, accessibilité.
+- **À décider par le CHU** : un avoir sur une facture payée en espèces n'est pas déduit des espèces attendues à la clôture ; la fiche l'indique.
+- **Non vérifié** : impression sur papier, ouverture du fichier dans un tableur, traduction arabe relue.
+
 ### Ordonnances et allergies, fin de P1-06 (26 décembre 2026)
 
 - Tests de l'API : `prescriptions.test.ts` (annulation, renouvellement en double, version remplacée, droits, casse de la classe d'allergie) et
