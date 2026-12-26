@@ -139,6 +139,14 @@ Chaque ligne a un test automatique, sauf indication contraire.
 - `parcours-complet`, remis à jour, passe jusqu'à l'espace patient, qui demande une passerelle SMS factice. **Non rejoués** : les autres scénarios.
 - Les ordonnances signées avant cette correction portent toutes « voie orale » et ne se modifient pas.
 
+### Patient à revoir (26 décembre 2026)
+
+- `pnpm run check` : **332 tests sur 332**, dont `follow-ups.test.ts` (demande, planification, report, annulation, clôture, deux agents à la fois, dossiers fusionnés, droits).
+- `patient-a-revoir.mjs` : médecin, réception, retour de la date, annulation, clôture motivée, arabe sur téléphone.
+- Rejoués aussi : `consultation`, `hosp-imaging`, `urgences-rendez-vous`, `responsive`, `audit-ui`, `click-all`. Sur une base neuve,
+  `urgences-rendez-vous` exige le service `BLOC` (créé à la main) et l'acte `HOSP-1J` (créé par `hosp-imaging`).
+- **Non vérifié** : usage réel par la réception, traduction arabe relue.
+
 ## Toujours non vérifié
 
 - **Workflow GitHub Actions** : YAML valide et étapes rejouées à la main, mais jamais exécuté sur GitHub (pas de dépôt distant).

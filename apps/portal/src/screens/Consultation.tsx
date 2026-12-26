@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { api, ApiError, can } from "../api.ts";
 import { Attachments, PatientDocuments, ReportDialog, type Attachment } from "../Documents.tsx";
+import { FollowUpRequest } from "../FollowUps.tsx";
 import { label, t } from "../i18n.ts";
 import { NewPrescription, PatientPrescriptions } from "../Prescriptions.tsx";
 import { SpecialtyForms } from "../SpecialtyForms.tsx";
@@ -51,6 +52,13 @@ export function ConsultationPanel(props: Parameters<typeof CurrentConsultation>[
     <>
       <PatientDocuments key={props.patientId} patientId={props.patientId} />
       <CurrentConsultation {...props} />
+      {can("follow-up:request") && (
+        <FollowUpRequest
+          key={`revoir:${props.patientId}`}
+          patientId={props.patientId}
+          departmentCode={props.departmentCode}
+        />
+      )}
     </>
   );
 }

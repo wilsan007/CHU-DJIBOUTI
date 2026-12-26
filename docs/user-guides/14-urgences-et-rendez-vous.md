@@ -38,6 +38,10 @@
 4. **« Liste d'attente »** : inscrivez le patient. Quand une heure se libère, elle lui est proposée ; demandez son accord, puis
    **« Prendre ce créneau »**.
 
+5. **« Patients à revoir »** : les demandes des médecins, la plus pressée d'abord. Un rappel s'affiche aussi sur l'écran d'accueil.
+   **« Fixer le rendez-vous »** : choisissez l'heure avec le patient. S'il refuse ou reste injoignable : **« Clore sans
+   rendez-vous »**, avec le motif, que le médecin verra. Un rendez-vous annulé plus tard remet la demande dans la liste.
+
 **Réception : « Accueil des patients »**
 
 - **« Patient non identifié »** ouvre un dossier provisoire. Dès que l'identité est connue : **« Rattacher à un dossier »**, comparez les
@@ -70,8 +74,9 @@
 ١. **«جدول اليوم»**: القسم والطبيب والتاريخ ثم ساعة **«متاح»**. ابحث عن المريض واحفظ.
 ٢. اضغط على موعد **لتأجيله** أو **إلغائه** (السبب إلزامي).
 ٣. **«قائمة الانتظار»**: سجل المريض. عندما تتوفر ساعة تُعرض عليه؛ اطلب موافقته ثم **«قبول هذا الموعد»**.
-٤. **«مريض مجهول الهوية»** يفتح ملفا مؤقتا. عند معرفة الهوية: **«ربط بملف»**، قارن الملفين ثم أكد. **لا يمكن التراجع عن الربط.**
-٥. **«طابور الانتظار»**: النداء وتسجيل المغادرة. **«فتح شاشة النداء»** لشاشة القاعة: أرقام فقط، **بدون أسماء**.
+٤. **«مرضى للمراجعة»**: طلبات الأطباء، الأقرب أجلا أولا. **«تحديد الموعد»** بالاتفاق مع المريض، أو **«إغلاق دون موعد»** مع السبب الذي يراه الطبيب. إذا أُلغي الموعد لاحقا عاد الطلب إلى القائمة.
+٥. **«مريض مجهول الهوية»** يفتح ملفا مؤقتا. عند معرفة الهوية: **«ربط بملف»**، قارن الملفين ثم أكد. **لا يمكن التراجع عن الربط.**
+٦. **«طابور الانتظار»**: النداء وتسجيل المغادرة. **«فتح شاشة النداء»** لشاشة القاعة: أرقام فقط، **بدون أسماء**.
 
 **الإدارة**
 

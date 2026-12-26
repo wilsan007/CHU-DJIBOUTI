@@ -395,6 +395,11 @@ hr {
 .request > * + * {
   margin-block-start: 10px;
 }
+/* Étiquettes longues (date, médecin, motif) : elles passent à la ligne au lieu d'élargir la page. */
+.request :is(.badge, .flag) {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
 .shift-day {
   min-width: 82px;
 }

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from
 import { api, ApiError, can, invalidFields } from "../api.ts";
 import { PatientSearch, showDate } from "../care.tsx";
 import { DepartmentPicker, useDepartment } from "../department.tsx";
+import { FollowUpReminder } from "../FollowUps.tsx";
 import { label, t } from "../i18n.ts";
 import { Icon } from "../icons.tsx";
 import {
@@ -67,6 +68,7 @@ export function Reception(): ReactNode {
   return (
     <section>
       <PageHead title={t("reception.title")} />
+      {can("appointment:book") && <FollowUpReminder />}
       <Tabs
         name={t("reception.title")}
         tabs={["admission", "queue"] as const}
