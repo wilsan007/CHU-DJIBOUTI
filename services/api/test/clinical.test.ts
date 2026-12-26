@@ -604,6 +604,142 @@ test("F4-7 : pièces jointes : types vérifiés sur le contenu, taille limitée,
   );
 });
 
+test("P1-06 : pièce jointe : titre, doublon refusé, retrait motivé, documents du patient, droits", async () => {
+  const { consultation, patient } = await startConsultation(call, DR1, "Document");
+  const url = `/api/consultations/${consultation.id}/attachments`;
+  const body = {
+    filename: "radio.png",
+    mime: "image/png",
+    dataBase64: PNG.toString("base64"),
+    title: "Radio apportée par le patient",
+  };
+  // Double appui : un seul envoi est gardé.
+  const twins = await Promise.all([
+    call("nurse", "POST", url, body, "inf-1"),
+    call("nurse", "POST", url, body, "inf-1"),
+  ]);
+  assert.deepEqual(twins.map((r) => r.status).sort(), [201, 409]);
+  assert.equal(twins.find((r) => r.status === 409)?.body.error.code, "already_attached");
+  const added = twins.find((r) => r.status === 201)?.body;
+  assert.equal(added.title, "Radio apportée par le patient");
+  assert.equal(added.voidedAt, null);
+
+  const documents = `/api/patients/${patient.id}/documents`;
+  const before = await call("doctor", "GET", documents);
+  assert.equal(before.status, 200, before.raw);
+  assert.deepEqual(before.body.reports, []);
+  assert.equal(before.body.patient.identifier, patient.identifier);
+  assert.deepEqual(
+    before.body.attachments.map((a: { id: string; consultationId: string }) => [
+      a.id,
+      a.consultationId,
+    ]),
+    [[added.id, consultation.id]],
+  );
+  assert.equal(before.raw.includes(body.dataBase64), false, "la liste ne contient pas le fichier");
+  assert.equal((await call("cashier", "GET", documents)).status, 403);
+  assert.equal(
+    (await call("doctor", "GET", "/api/patients/00000000-0000-4000-8000-000000000000/documents"))
+      .status,
+    404,
+  );
+
+  const voidUrl = `/api/attachments/${added.id}/void`;
+  assert.equal((await call("cashier", "POST", voidUrl, { reason: "Mauvais patient" })).status, 403);
+  assert.equal((await call("doctor", "POST", voidUrl, { reason: "non" })).status, 400);
+  const gone = await call("doctor", "POST", voidUrl, { reason: "Mauvais patient" });
+  assert.equal(gone.status, 200, gone.raw);
+  assert.equal(gone.body.voidReason, "Mauvais patient");
+  assert.equal(
+    (await call("doctor", "POST", voidUrl, { reason: "Mauvais patient" })).body.error.code,
+    "already_voided",
+  );
+  const read = await call("doctor", "GET", `/api/attachments/${added.id}`);
+  assert.equal(read.status, 410);
+  assert.equal(read.body.error.code, "attachment_voided");
+  assert.equal(
+    (
+      await call("doctor", "POST", "/api/attachments/00000000-0000-4000-8000-000000000000/void", {
+        reason: "Mauvais patient",
+      })
+    ).status,
+    404,
+  );
+  // Retirée par erreur : le même fichier peut être joint de nouveau.
+  assert.equal((await call("nurse", "POST", url, body, "inf-1")).status, 201);
+  await assert.rejects(() => db.owner.query("delete from clinical.attachment_voids"), /ajout seul/);
+  const audit = await db.owner.query(
+    "select action, detail::text from audit.log where patient_id = $1 and action like 'attachment.%'",
+    [patient.id],
+  );
+  assert.ok(audit.rows.some((r) => r.action === "attachment.void"));
+  assert.equal(
+    audit.rows.some((r) => /radio|Mauvais/i.test(r.detail ?? "")),
+    false,
+    "ni nom de fichier ni motif dans l'audit",
+  );
+});
+
+test("P1-06 : le compte rendu garde les retours à la ligne, neutralise le HTML et porte traitement et pièces jointes", async () => {
+  const { consultation, patient } = await startConsultation(call, DR1, "Rapport");
+  const base = `/api/consultations/${consultation.id}`;
+  await call(
+    "doctor",
+    "PUT",
+    base,
+    { expectedVersion: 1, reason: "toux\nfièvre <b>depuis</b> hier" },
+    DR1,
+  );
+  await call("doctor", "POST", `${base}/diagnoses`, { code: "J06" }, DR1);
+  const send = (filename: string, tail: string) =>
+    call(
+      "doctor",
+      "POST",
+      `${base}/attachments`,
+      {
+        filename,
+        mime: "application/pdf",
+        dataBase64: Buffer.from(`%PDF-1.4 ${tail}`).toString("base64"),
+      },
+      DR1,
+    );
+  await send("garde.pdf", "a");
+  const wrong = await send("retire.pdf", "b");
+  await call("doctor", "POST", `/api/attachments/${wrong.body.id}/void`, {
+    reason: "Mauvais patient",
+  });
+  const rx = await call(
+    "doctor",
+    "POST",
+    "/api/prescriptions",
+    {
+      patientId: patient.id,
+      consultationId: consultation.id,
+      lines: [{ drugCode: "PAR-500", dose: 1, perDay: 3, days: 5, route: "oral" }],
+      overrides: [],
+    },
+    DR1,
+  );
+  assert.equal(rx.status, 201, rx.raw);
+  assert.equal((await call("doctor", "POST", `${base}/close`, undefined, DR1)).status, 200);
+  const { html } = (await call("doctor", "GET", `${base}/report`, undefined, DR1)).body;
+  assert.match(
+    html,
+    /<div dir="auto">toux<\/div><div dir="auto">fièvre &lt;b&gt;depuis&lt;\/b&gt; hier<\/div>/,
+  );
+  assert.match(html, /Traitement prescrit<\/h3><ul><li>[^<]*1 × 3 \/jour pendant 5 jours/);
+  assert.match(html, /garde\.pdf/);
+  assert.doesNotMatch(html, /retire\.pdf/);
+  const { reports } = (await call("doctor", "GET", `/api/patients/${patient.id}/documents`)).body;
+  assert.deepEqual(
+    reports.map((r: { consultationId: string }) => r.consultationId),
+    [consultation.id],
+  );
+  // Un document reçu après la clôture se joint encore ; le compte rendu archivé, lui, ne bouge pas.
+  assert.equal((await send("tard.pdf", "c")).status, 201);
+  assert.equal((await call("doctor", "GET", `${base}/report`, undefined, DR1)).body.html, html);
+});
+
 /* ------------------------------------------------------------------ F4-5 historique */
 
 test("F4-5 : historique chronologique filtrable, avec consultations, ordonnances et demandes ; tracé", async () => {

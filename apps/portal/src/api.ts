@@ -123,6 +123,15 @@ export async function readAnswer<T>(res: Response): Promise<T> {
   return data as T;
 }
 
+/** Fichier protégé (pièce jointe) : le navigateur ne peut pas envoyer la connexion avec une simple adresse. */
+export async function apiFile(path: string): Promise<Blob> {
+  const res = await fetch(path, {
+    headers: { authorization: `Bearer ${(await accessToken()) ?? ""}` },
+  });
+  if (!res.ok) await readAnswer(res);
+  return res.blob();
+}
+
 /** Champs refusés par l'API (`validation_error`) : chemin du champ → message à afficher près de lui. */
 export function invalidFields(error: unknown): Record<string, string> {
   if (!(error instanceof ApiError) || error.code !== "validation_error") return {};

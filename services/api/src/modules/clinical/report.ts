@@ -1,13 +1,23 @@
+import { esc } from "../../common/html.ts";
 import { localDate } from "../../common/time.ts";
 import type { PatientSummary } from "../identity/interface.ts";
 import type { FilledForm } from "./forms.ts";
 import type { Consultation } from "./service.ts";
 
-const esc = (s: string): string =>
-  s.replace(
-    /[&<>"']/g,
-    (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c] as string,
-  );
+export interface TreatmentLine {
+  fr: string;
+  ar: string;
+}
+
+/** Texte libre : les retours à la ligne du praticien sont gardés, dans le sens d'écriture de chaque paragraphe. */
+const prose = (s: string): string =>
+  s.trim()
+    ? s
+        .trim()
+        .split(/\r?\n/)
+        .map((l) => `<div dir="auto">${esc(l) || "&nbsp;"}</div>`)
+        .join("")
+    : "<p>—</p>";
 
 const VITAL_LABELS: Record<string, { fr: string; ar: string }> = {
   weight: { fr: "Poids", ar: "الوزن" },
@@ -51,6 +61,7 @@ export function renderActReport(input: { form: FilledForm; patient: PatientSumma
 export function renderReport(input: {
   consultation: Consultation;
   forms: FilledForm[];
+  treatment: TreatmentLine[];
   patient: PatientSummary | null;
   practitionerName: string;
 }): string {
@@ -61,21 +72,28 @@ export function renderReport(input: {
     return { fr: `${l.fr} : ${v.value} ${v.unit}`, ar: `${l.ar} : ${v.value} ${v.unit}` };
   });
   const dx = c.diagnoses ?? [];
+  const files = (c.attachments ?? [])
+    .filter((a) => !a.voidedAt)
+    .map((a) => (a.title ? `${a.title} (${a.filename})` : a.filename));
   return `<!doctype html><html><head><meta charset="utf-8"><title>Compte rendu ${esc(date)}</title></head><body>
 <table width="100%"><tr>
 <td valign="top" width="50%"><h2>CHU Djibouti — Compte rendu de consultation</h2>
 <p>Date : ${esc(date)}<br>Patient : ${esc(input.patient?.name ?? "—")} (${esc(input.patient?.identifier ?? "—")})<br>Praticien : ${esc(input.practitionerName)}</p>
-<h3>Motif</h3><p>${esc(c.reason) || "—"}</p><h3>Examen</h3><p>${esc(c.exam) || "—"}</p>
+<h3>Motif</h3>${prose(c.reason)}<h3>Examen</h3>${prose(c.exam)}
 <h3>Constantes</h3>${list(vitals.map((v) => v.fr))}
 ${input.forms.map((f) => `<h3>${esc(f.titleFr)}</h3>${answers(f, "fr")}`).join("")}
 <h3>Diagnostics (CIM-10)</h3>${list(dx.map((d) => `${d.code} · ${d.labelFr}${d.primary ? " (principal)" : ""}`))}
-<h3>Notes</h3><p>${esc(c.notes) || "—"}</p></td>
+<h3>Traitement prescrit</h3>${list(input.treatment.map((x) => x.fr))}
+<h3>Notes</h3>${prose(c.notes)}
+<h3>Pièces jointes</h3>${list(files)}</td>
 <td valign="top" width="50%" dir="rtl" lang="ar" style="text-align:right"><h2>مستشفى جيبوتي الجامعي — تقرير الاستشارة</h2>
 <p>التاريخ : ${esc(date)}<br>المريض : ${esc(input.patient?.name ?? "—")} (${esc(input.patient?.identifier ?? "—")})<br>الطبيب : ${esc(input.practitionerName)}</p>
-<h3>سبب الزيارة</h3><p>${esc(c.reason) || "—"}</p><h3>الفحص</h3><p>${esc(c.exam) || "—"}</p>
+<h3>سبب الزيارة</h3>${prose(c.reason)}<h3>الفحص</h3>${prose(c.exam)}
 <h3>العلامات الحيوية</h3>${list(vitals.map((v) => v.ar))}
 ${input.forms.map((f) => `<h3>${esc(f.titleAr)}</h3>${answers(f, "ar")}`).join("")}
 <h3>التشخيص (ICD-10)</h3>${list(dx.map((d) => `${d.code} · ${d.labelAr}${d.primary ? " (رئيسي)" : ""}`))}
-<h3>ملاحظات</h3><p>${esc(c.notes) || "—"}</p></td>
+<h3>العلاج الموصوف</h3>${list(input.treatment.map((x) => x.ar))}
+<h3>ملاحظات</h3>${prose(c.notes)}
+<h3>المرفقات</h3>${list(files)}</td>
 </tr></table></body></html>`;
 }

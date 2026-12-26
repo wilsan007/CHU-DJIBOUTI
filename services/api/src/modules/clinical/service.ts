@@ -15,7 +15,7 @@ import {
 } from "../identity/interface.ts";
 import { getPatient } from "../identity/service.ts";
 import { consultationForms } from "./forms.ts";
-import { renderReport } from "./report.ts";
+import { renderReport, type TreatmentLine } from "./report.ts";
 
 export const MAX_ATTACHMENT_BYTES = Number(process.env.MAX_ATTACHMENT_BYTES ?? 5 * 1024 * 1024);
 
@@ -42,8 +42,40 @@ export interface AttachmentMeta {
   filename: string;
   mime: string;
   size: number;
+  title: string | null;
   uploadedAt: string;
+  uploadedByName: string | null;
+  /** Retirée : la ligne reste, le fichier ne s'ouvre plus. */
+  voidedAt: string | null;
+  voidReason: string | null;
 }
+
+interface AttachmentRow {
+  id: string;
+  consultation_id: string;
+  filename: string;
+  mime: string;
+  size: number;
+  title: string | null;
+  uploaded_at: Date;
+  uploaded_by_name: string | null;
+  voided_at: Date | null;
+  void_reason: string | null;
+}
+const ATTACHMENTS = `select a.id, a.consultation_id, a.filename, a.mime, a.size, a.title, a.uploaded_at, a.uploaded_by_name,
+       v.voided_at, v.reason as void_reason
+  from clinical.attachments a left join clinical.attachment_voids v on v.attachment_id = a.id`;
+const toAttachment = (r: AttachmentRow): AttachmentMeta => ({
+  id: r.id,
+  filename: r.filename,
+  mime: r.mime,
+  size: r.size,
+  title: r.title,
+  uploadedAt: r.uploaded_at.toISOString(),
+  uploadedByName: r.uploaded_by_name,
+  voidedAt: r.voided_at?.toISOString() ?? null,
+  voidReason: r.void_reason,
+});
 
 export interface Consultation {
   id: string;
@@ -248,14 +280,8 @@ async function details(tx: Tx | Db, c: Consultation): Promise<Consultation> {
     "select code, label_fr, label_ar, is_primary from clinical.consultation_diagnoses where consultation_id = $1 order by is_primary desc, code",
     [c.id],
   );
-  const attachments = await tx.query<{
-    id: string;
-    filename: string;
-    mime: string;
-    size: number;
-    uploaded_at: Date;
-  }>(
-    "select id, filename, mime, size, uploaded_at from clinical.attachments where consultation_id = $1 order by uploaded_at",
+  const attachments = await tx.query<AttachmentRow>(
+    `${ATTACHMENTS} where a.consultation_id = $1 order by a.uploaded_at`,
     [c.id],
   );
   return {
@@ -274,13 +300,7 @@ async function details(tx: Tx | Db, c: Consultation): Promise<Consultation> {
       labelAr: d.label_ar,
       primary: d.is_primary,
     })),
-    attachments: attachments.rows.map((a) => ({
-      id: a.id,
-      filename: a.filename,
-      mime: a.mime,
-      size: a.size,
-      uploadedAt: a.uploaded_at.toISOString(),
-    })),
+    attachments: attachments.rows.map(toAttachment),
   };
 }
 
@@ -518,7 +538,7 @@ export async function addAttachment(
   db: Db,
   ctx: RequestContext,
   consultationId: string,
-  input: { filename: string; mime: string; dataBase64: string },
+  input: { filename: string; mime: string; dataBase64: string; title?: string | undefined },
 ): Promise<AttachmentMeta> {
   const data = Buffer.from(input.dataBase64, "base64");
   if (data.length === 0) throw new DomainError("empty_file", "Fichier vide.", 400);
@@ -540,15 +560,28 @@ export async function addAttachment(
     throw new DomainError("mime_mismatch", "Le contenu ne correspond pas au type annoncé.", 400);
   return withTransaction(db, async (tx) => {
     const found = await tx.query<{ patient_id: string }>(
-      "select patient_id from clinical.consultations where id = $1",
+      // Verrou : le même fichier envoyé deux fois en même temps (double appui) n'est rangé qu'une fois.
+      "select patient_id from clinical.consultations where id = $1 for update",
       [consultationId],
     );
     const consultation = found.rows[0];
     if (!consultation) throw notFound("Consultation");
     const sha = createHash("sha256").update(data).digest("hex");
-    const res = await tx.query<{ id: string; uploaded_at: Date }>(
-      `insert into clinical.attachments (consultation_id, patient_id, filename, mime, size, sha256, data, uploaded_by)
-       values ($1, $2, $3, $4, $5, $6, $7, $8) returning id, uploaded_at`,
+    const twin = await tx.query(
+      `select 1 from clinical.attachments a where a.consultation_id = $1 and a.sha256 = $2
+          and not exists (select 1 from clinical.attachment_voids v where v.attachment_id = a.id)`,
+      [consultationId, sha],
+    );
+    if (twin.rowCount)
+      throw new DomainError(
+        "already_attached",
+        "Ce fichier est déjà joint à la consultation.",
+        409,
+      );
+    const res = await tx.query<{ id: string }>(
+      `insert into clinical.attachments
+         (consultation_id, patient_id, filename, mime, size, sha256, data, uploaded_by, uploaded_by_name, title)
+       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) returning id`,
       [
         consultationId,
         consultation.patient_id,
@@ -558,22 +591,93 @@ export async function addAttachment(
         sha,
         data,
         ctx.user.id,
+        ctx.user.name,
+        input.title || null,
       ],
     );
-    const r = res.rows[0] as { id: string; uploaded_at: Date };
+    const r = res.rows[0] as { id: string };
     await writeAudit(tx, ctx, {
       action: "attachment.add",
       entityType: "attachment",
       entityId: r.id,
       patientId: consultation.patient_id,
-      detail: { filename: input.filename, size: data.length },
+      detail: { mime: input.mime, size: data.length },
+    });
+    const saved = await tx.query<AttachmentRow>(`${ATTACHMENTS} where a.id = $1`, [r.id]);
+    return toAttachment(saved.rows[0] as AttachmentRow);
+  });
+}
+
+/** Retire une pièce jointe (mauvais patient, fichier illisible) : elle reste listée avec son motif, mais ne s'ouvre plus. */
+export async function voidAttachment(
+  db: Db,
+  ctx: RequestContext,
+  id: string,
+  reason: string,
+): Promise<AttachmentMeta> {
+  return withTransaction(db, async (tx) => {
+    const found = await tx.query<{ patient_id: string }>(
+      "select patient_id from clinical.attachments where id = $1",
+      [id],
+    );
+    const a = found.rows[0];
+    if (!a) throw notFound("Pièce jointe");
+    const res = await tx.query(
+      `insert into clinical.attachment_voids (attachment_id, reason, voided_by, voided_by_name)
+       values ($1, $2, $3, $4) on conflict (attachment_id) do nothing`,
+      [id, reason, ctx.user.id, ctx.user.name],
+    );
+    if (!res.rowCount)
+      throw new DomainError("already_voided", "Cette pièce jointe est déjà retirée.", 409);
+    await writeAudit(tx, ctx, {
+      action: "attachment.void",
+      entityType: "attachment",
+      entityId: id,
+      patientId: a.patient_id,
+    });
+    const saved = await tx.query<AttachmentRow>(`${ATTACHMENTS} where a.id = $1`, [id]);
+    return toAttachment(saved.rows[0] as AttachmentRow);
+  });
+}
+
+/** Documents d'un patient, toutes consultations confondues (et dossiers fusionnés) : comptes rendus et pièces jointes. */
+export async function patientDocuments(db: Db, ctx: RequestContext, patientId: string) {
+  return withTransaction(db, async (tx) => {
+    const patient = await survivingPatient(tx, patientId);
+    if (!patient) throw notFound("Patient");
+    const ids = await relatedPatientIds(tx, patientId);
+    const reports = await tx.query<{
+      id: string;
+      opened_at: Date;
+      closed_at: Date;
+      practitioner_name: string | null;
+    }>(
+      `select id, opened_at, closed_at, practitioner_name from clinical.consultations
+        where patient_id = any($1::uuid[]) and status = 'closed' order by opened_at desc limit 200`,
+      [ids],
+    );
+    const files = await tx.query<AttachmentRow>(
+      `${ATTACHMENTS} where a.patient_id = any($1::uuid[]) order by a.uploaded_at desc limit 200`,
+      [ids],
+    );
+    await writeAudit(tx, ctx, {
+      action: "documents.list",
+      entityType: "patient",
+      entityId: patient.id,
+      patientId: patient.id,
     });
     return {
-      id: r.id,
-      filename: input.filename,
-      mime: input.mime,
-      size: data.length,
-      uploadedAt: r.uploaded_at.toISOString(),
+      patient: { id: patient.id, name: patient.name, identifier: patient.identifier },
+      reports: reports.rows.map((r) => ({
+        consultationId: r.id,
+        openedAt: r.opened_at.toISOString(),
+        closedAt: r.closed_at.toISOString(),
+        practitionerName: r.practitioner_name,
+      })),
+      attachments: files.rows.map((f) => ({
+        ...toAttachment(f),
+        consultationId: f.consultation_id,
+      })),
     };
   });
 }
@@ -589,9 +693,17 @@ export async function getAttachment(
       mime: string;
       data: Buffer;
       patient_id: string;
-    }>("select filename, mime, data, patient_id from clinical.attachments where id = $1", [id]);
+      voided: boolean;
+    }>(
+      `select filename, mime, data, patient_id,
+              exists (select 1 from clinical.attachment_voids v where v.attachment_id = a.id) as voided
+         from clinical.attachments a where id = $1`,
+      [id],
+    );
     const r = res.rows[0];
     if (!r) throw notFound("Pièce jointe");
+    if (r.voided)
+      throw new DomainError("attachment_voided", "Cette pièce jointe a été retirée.", 410);
     await writeAudit(tx, ctx, {
       action: "attachment.read",
       entityType: "attachment",
@@ -608,6 +720,8 @@ export async function closeConsultation(
   db: Db,
   ctx: RequestContext,
   id: string,
+  /** Traitement prescrit, fourni par le module des ordonnances (qui dépend déjà de celui-ci). */
+  treatment: (tx: Tx, consultationId: string) => Promise<TreatmentLine[]>,
 ): Promise<Consultation> {
   return withTransaction(db, async (tx) => {
     const row = await lock(tx, id);
@@ -626,6 +740,7 @@ export async function closeConsultation(
     const html = renderReport({
       consultation: before,
       forms: await consultationForms(tx, id),
+      treatment: await treatment(tx, id),
       patient,
       practitionerName: row.practitioner_name ?? row.practitioner_id,
     });

@@ -64,3 +64,20 @@ enregistré à votre nom.
 **الإيواء**: شاشة «الاستشفاء» ← «إقامة جديدة» (انظر بطاقة الممرض).
 
 **الأمومة والطفل واللقاحات**: شاشتا «الأمومة» و«دفتر الطفل» (البطاقة ١٣).
+
+## Pièces jointes
+
+Dans la consultation, **« Joindre un fichier »** : photo (PNG, JPEG) ou PDF, 5 Mo au plus. Donnez un titre clair, puis **« Ajouter au
+dossier »**. Une photo trop lourde est réduite automatiquement ; un PDF trop lourd est refusé. On peut encore joindre un document après la
+clôture (résultat reçu plus tard).
+
+**Mauvais fichier ou mauvais patient ?** **« Retirer »**, avec le motif. Le fichier ne s'ouvre plus ; son nom et le motif restent visibles.
+Pensez à le joindre au bon dossier.
+
+## Compte rendu
+
+Il est créé à la **clôture**, en français et en arabe : motif, examen, constantes, diagnostics, traitement prescrit, notes, liste des pièces
+jointes. **« Voir et imprimer le compte rendu »**. Il ne change plus ensuite : une pièce jointe ajoutée après la clôture n'y figure pas.
+
+**Le patient a quitté la file ?** Sous la file d'attente, **« Retrouver les documents d'un patient »** : cherchez-le, puis ouvrez ses
+comptes rendus et ses pièces jointes. Dans un dossier ouvert, ils sont sous **« Documents du patient »**. Chaque ouverture est tracée.

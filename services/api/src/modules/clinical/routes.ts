@@ -2,6 +2,7 @@ import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import type { Db } from "../../db.ts";
 import { contextOf, parseWith, requirePermission } from "../../http.ts";
+import { consultationTreatment } from "../prescriptions/service.ts";
 import {
   addAllergy,
   addAttachment,
@@ -12,6 +13,7 @@ import {
   getConsultation,
   getReport,
   listTemplates,
+  patientDocuments,
   patientBanner,
   recordVital,
   removeDiagnosis,
@@ -19,6 +21,7 @@ import {
   saveTemplate,
   startConsultation,
   voidAllergy,
+  voidAttachment,
 } from "./service.ts";
 
 const Start = z.object({
@@ -45,7 +48,9 @@ const Attachment = z.object({
   filename: z.string().trim().min(1).max(200),
   mime: z.string().max(100),
   dataBase64: z.string().min(1),
+  title: z.string().trim().max(120).optional(),
 });
+const Void = z.object({ reason: z.string().trim().min(5).max(300) });
 const Allergy = z.object({
   substanceClass: z.string().trim().min(1).max(40),
   label: z.string().trim().min(1).max(200),
@@ -163,9 +168,21 @@ export async function registerClinicalRoutes(app: FastifyInstance, db: Db): Prom
     },
   );
   app.post(
+    "/api/attachments/:id/void",
+    { preHandler: requirePermission("clinical:write") },
+    async (request) =>
+      voidAttachment(db, contextOf(request), id(request), parseWith(Void, request.body).reason),
+  );
+  app.get(
+    "/api/patients/:id/documents",
+    { preHandler: requirePermission("clinical:read") },
+    async (request) => patientDocuments(db, contextOf(request), id(request)),
+  );
+  app.post(
     "/api/consultations/:id/close",
     { preHandler: requirePermission("clinical:write") },
-    async (request) => closeConsultation(db, contextOf(request), id(request)),
+    async (request) =>
+      closeConsultation(db, contextOf(request), id(request), consultationTreatment),
   );
   app.get(
     "/api/consultations/:id/report",
