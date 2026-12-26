@@ -103,7 +103,14 @@ test("allergies : pas de doublon, jamais supprimées, seulement marquées « sai
     ).status,
     403,
   );
-  assert.equal((await call("doctor", "POST", `/api/allergies/${first.body.id}/void`)).status, 200);
+  assert.equal(
+    (
+      await call("doctor", "POST", `/api/allergies/${first.body.id}/void`, {
+        reason: "Confusion de dossier",
+      })
+    ).status,
+    200,
+  );
   assert.equal(
     (await call("doctor", "GET", `/api/patients/${p.id}/banner`)).body.allergies.length,
     0,
@@ -114,10 +121,51 @@ test("allergies : pas de doublon, jamais supprimées, seulement marquées « sai
     "entered_in_error",
   );
   assert.equal(
-    (await call("doctor", "POST", `/api/allergies/${first.body.id}/void`)).status,
+    (
+      await call("doctor", "POST", `/api/allergies/${first.body.id}/void`, {
+        reason: "Confusion de dossier",
+      })
+    ).status,
     404,
     "déjà annulée",
   );
+});
+
+test("P1-06 : retrait d'une allergie : motif exigé, réservé aux soignants, rien de médical dans l'audit", async () => {
+  const p = await newPatient(call);
+  const a = await call("nurse", "POST", `/api/patients/${p.id}/allergies`, {
+    substanceClass: "Penicillin",
+    label: "pénicilline",
+  });
+  assert.equal(a.status, 201, a.raw);
+  assert.equal(
+    (
+      await call("nurse", "POST", `/api/patients/${p.id}/allergies`, {
+        substanceClass: "penicillin",
+        label: "encore",
+      })
+    ).body.error.code,
+    "allergy_exists",
+    "la casse ne crée pas de doublon",
+  );
+  const url = `/api/allergies/${a.body.id}/void`;
+  assert.equal((await call("doctor", "POST", url)).status, 400);
+  assert.equal((await call("doctor", "POST", url, { reason: "non" })).status, 400);
+  assert.equal(
+    (await call("pharmacy", "POST", url, { reason: "Confusion de dossier" })).status,
+    403,
+  );
+  assert.equal((await call("doctor", "POST", url, { reason: "Confusion de dossier" })).status, 200);
+  const row = await db.owner.query("select void_reason from clinical.allergies where id = $1", [
+    a.body.id,
+  ]);
+  assert.equal(row.rows[0].void_reason, "Confusion de dossier");
+  const audit = await db.owner.query(
+    "select detail::text as d from audit.log where action = 'allergy.void' and patient_id = $1",
+    [p.id],
+  );
+  assert.equal(audit.rowCount, 1);
+  assert.doesNotMatch(audit.rows[0].d ?? "", /Confusion/);
 });
 
 /* ------------------------------------------------------------------ ouverture, modèles, conflits */

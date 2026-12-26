@@ -1,3 +1,4 @@
+import { AllergyTools, type Allergy } from "../AllergyTools.tsx";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { DayPicker, SlotPicker, hour, type Appointment } from "../agenda.tsx";
 import { api, can } from "../api.ts";
@@ -36,7 +37,7 @@ import {
   useLiveFor,
 } from "../ui.tsx";
 import { ConsultationPanel, VITALS } from "./Consultation.tsx";
-import { AddAllergy, ImagingReports, Notifications, OrderForm, Results } from "./Doctor.tsx";
+import { ImagingReports, Notifications, OrderForm, Results } from "./Doctor.tsx";
 import { NewPatient, UnknownFields, unknownBody, type UnknownPerson } from "./Reception.tsx";
 
 interface Level {
@@ -538,9 +539,7 @@ function VisitPanel({
     useCallback(
       () =>
         patientId
-          ? api<{ age: number | null; allergies: { label: string }[] }>(
-              `/api/patients/${patientId}/banner`,
-            )
+          ? api<{ age: number | null; allergies: Allergy[] }>(`/api/patients/${patientId}/banner`)
           : Promise.resolve(null),
       [patientId],
     ),
@@ -595,7 +594,11 @@ function VisitPanel({
         onSaved={done}
         onVoid={(x) => setVoiding(`/api/emergency/observations/${x}/void`)}
       />
-      <AddAllergy patientId={visit.patient.id} onAdded={banner.reload} />
+      <AllergyTools
+        patientId={visit.patient.id}
+        list={banner.data?.allergies}
+        onChanged={banner.reload}
+      />
       {isOpen && (
         <details className="card" data-medical open={visit.consultation?.status === "draft"}>
           <summary>{t("emer.exam")}</summary>

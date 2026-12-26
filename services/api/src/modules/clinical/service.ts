@@ -842,6 +842,10 @@ export async function activeAllergies(tx: Tx | Db, patientId: string): Promise<A
   }));
 }
 
+/** Même classe d'allergie, quelle que soit la casse : « Penicillin » saisi à la main doit déclencher l'alerte de « penicillin ». */
+export const sameClass = (a: string, b: string): boolean =>
+  a.trim().toLowerCase() === b.trim().toLowerCase();
+
 export async function addAllergy(
   db: Db,
   ctx: RequestContext,
@@ -850,8 +854,8 @@ export async function addAllergy(
 ): Promise<Allergy> {
   return withTransaction(db, async (tx) => {
     const patient = await requireActivePatient(tx, patientId);
-    const dup = (await activeAllergies(tx, patient.id)).find(
-      (a) => a.substanceClass === input.substanceClass,
+    const dup = (await activeAllergies(tx, patient.id)).find((a) =>
+      sameClass(a.substanceClass, input.substanceClass),
     );
     if (dup)
       throw new DomainError("allergy_exists", "Cette allergie est déjà enregistrée.", 409, {
@@ -875,12 +879,17 @@ export async function addAllergy(
 }
 
 /** Une allergie saisie par erreur n'est jamais supprimée : elle est marquée « saisie par erreur ». */
-export async function voidAllergy(db: Db, ctx: RequestContext, id: string): Promise<void> {
+export async function voidAllergy(
+  db: Db,
+  ctx: RequestContext,
+  id: string,
+  reason: string,
+): Promise<void> {
   await withTransaction(db, async (tx) => {
     const res = await tx.query<{ patient_id: string }>(
-      `update clinical.allergies set status = 'entered_in_error', voided_by = $2, voided_at = now()
+      `update clinical.allergies set status = 'entered_in_error', voided_by = $2, voided_at = now(), void_reason = $3
         where id = $1 and status = 'active' returning patient_id`,
-      [id, ctx.user.id],
+      [id, ctx.user.id, reason],
     );
     if (!res.rows[0]) throw notFound("Allergie");
     await writeAudit(tx, ctx, {

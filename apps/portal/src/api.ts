@@ -148,6 +148,9 @@ export const rememberMe = (me: Me | null): void => {
 export const can = (permission: string): boolean =>
   currentMe?.permissions.includes(permission) ?? false;
 
+/** Est-ce le compte connecté ? (ex. : seul le prescripteur révise son ordonnance.) */
+export const isMe = (id: string): boolean => currentMe?.id === id;
+
 export interface Me {
   id: string;
   name: string;
