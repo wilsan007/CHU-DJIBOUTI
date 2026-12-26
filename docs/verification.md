@@ -123,6 +123,15 @@ Chaque ligne a un test automatique, sauf indication contraire.
 - Aperçu du compte rendu et des images essayé avec la politique de sécurité (CSP) de la production.
 - **Non vérifié** : impression sur papier, photo prise avec un vrai téléphone, traduction arabe relue.
 
+### Laboratoire, qualité et automates, P1-08 (26 décembre 2026)
+
+- Tests de l'API : `lab-quality.test.ts` (cibles, rejet et action corrective, changement de lot, niveau retiré, correspondances, journal, réglages, droits).
+- `laboratoire.mjs` : contrôle conforme, en alerte puis rejeté, graphique, tableau et clavier, automate, compte rendu, réglages, arabe sur téléphone.
+- Défauts trouvés et corrigés : un résultat en texte (« Négatif ») et un nombre à virgule ne s'enregistraient pas à l'écran ; une alerte escaladée au
+  biologiste n'était affichée nulle part pour lui.
+- **À décider par le CHU** : un contrôle du jour rejeté ou manquant avertit, il ne bloque pas la validation des résultats.
+- **Non vérifié** : aucun vrai automate, valeurs réelles des lots de contrôle, impression sur papier, traduction arabe relue.
+
 ### Caisse, P1-09 (26 décembre 2026)
 
 - Tests de l'API : `cash-desk.test.ts` (original puis duplicatas numérotés, impressions simultanées, reçu annulé, devis, bon, recherche, fiche

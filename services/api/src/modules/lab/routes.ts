@@ -15,19 +15,29 @@ import {
   myNotifications,
   printLabel,
   printReport,
-  qcSeries,
-  qcStatusToday,
   receiveSpecimen,
-  recordQc,
   rejectSpecimen,
-  setAnalyzerMappings,
-  setQcTarget,
   setRanges,
   technicalValidation,
-  updateSettings,
   visibleResults,
 } from "./service.ts";
 import { openEmergencyAccess } from "./access.ts";
+import {
+  analyzerMappings,
+  analyzerMessages,
+  listAnalyzers,
+  setAnalyzerMappings,
+} from "./analyzers.ts";
+import {
+  addQcAction,
+  listQcTargets,
+  qcSeries,
+  qcStatusToday,
+  readSettings,
+  recordQc,
+  setQcTarget,
+  updateSettings,
+} from "./quality.ts";
 
 const Collect = z.object({ patientScan: z.string().min(1), specimenType: z.string().min(1) });
 const Scan = z.object({ scan: z.string().min(1) });
@@ -61,7 +71,9 @@ const EmergencyAccess = z.object({ reason: z.string().trim().min(10).max(500) })
 const Message = z.object({ message: z.string().min(1).max(20000) });
 const Mappings = z.object({
   mappings: z
-    .array(z.object({ analyzerCode: z.string().min(1), testCode: z.string().min(1) }))
+    .array(
+      z.object({ analyzerCode: z.string().trim().min(1).max(60), testCode: z.string().min(1) }),
+    )
     .max(500),
 });
 const Settings = z.object({
@@ -70,11 +82,21 @@ const Settings = z.object({
 });
 const QcTarget = z.object({
   testCode: z.string().min(1),
-  level: z.string().min(1).max(20),
+  level: z.string().trim().min(1).max(20),
   mean: z.number().finite(),
   sd: z.number().positive(),
   setOn: z.iso.date(),
+  lot: z.string().trim().max(60).optional(),
+  active: z.boolean().default(true),
 });
+const QcAction = z.object({ note: z.string().trim().min(5).max(500) });
+// « | » sépare les champs du message de l'automate.
+const AnalyzerName = z
+  .string()
+  .trim()
+  .min(1)
+  .max(60)
+  .regex(/^[^|/]+$/);
 const QcRun = z.object({
   testCode: z.string().min(1),
   level: z.string().min(1).max(20),
@@ -178,6 +200,21 @@ export async function registerLabRoutes(app: FastifyInstance, db: Db): Promise<v
         parseWith(Message, request.body).message,
       ),
   );
+  app.get(
+    "/api/lab/analyzers",
+    { preHandler: requireAnyPermission("lab:write", "lab:configure") },
+    async () => ({ analyzers: await listAnalyzers(db) }),
+  );
+  app.get(
+    "/api/lab/analyzers/:analyzer/messages",
+    { preHandler: requireAnyPermission("lab:write", "lab:configure") },
+    async (request) => ({ messages: await analyzerMessages(db, p(request, "analyzer")) }),
+  );
+  app.get(
+    "/api/lab/analyzers/:analyzer/mappings",
+    { preHandler: requirePermission("lab:configure") },
+    async (request) => ({ mappings: await analyzerMappings(db, p(request, "analyzer")) }),
+  );
   app.put(
     "/api/lab/analyzers/:analyzer/mappings",
     { preHandler: requirePermission("lab:configure") },
@@ -185,7 +222,7 @@ export async function registerLabRoutes(app: FastifyInstance, db: Db): Promise<v
       setAnalyzerMappings(
         db,
         contextOf(request),
-        p(request, "analyzer"),
+        parseWith(AnalyzerName, p(request, "analyzer")),
         parseWith(Mappings, request.body).mappings,
       ),
   );
@@ -233,12 +270,18 @@ export async function registerLabRoutes(app: FastifyInstance, db: Db): Promise<v
     { preHandler: requirePermission("lab:read") },
     async (request) => acknowledge(db, contextOf(request), Number(p(request, "id"))),
   );
+  app.get("/api/lab/settings", { preHandler: requirePermission("lab:configure") }, async () =>
+    readSettings(db),
+  );
   app.put(
     "/api/lab/settings",
     { preHandler: requirePermission("lab:configure") },
     async (request) => updateSettings(db, contextOf(request), parseWith(Settings, request.body)),
   );
 
+  app.get("/api/lab/qc/targets", { preHandler: requirePermission("lab:configure") }, async () => ({
+    targets: await listQcTargets(db),
+  }));
   app.put(
     "/api/lab/qc/targets",
     { preHandler: requirePermission("lab:configure") },
@@ -251,6 +294,21 @@ export async function registerLabRoutes(app: FastifyInstance, db: Db): Promise<v
       reply
         .status(201)
         .send(await recordQc(db, contextOf(request), parseWith(QcRun, request.body))),
+  );
+  app.post(
+    "/api/lab/qc/runs/:id/actions",
+    { preHandler: requirePermission("lab:write") },
+    async (request, reply) =>
+      reply
+        .status(201)
+        .send(
+          await addQcAction(
+            db,
+            contextOf(request),
+            parseWith(z.coerce.number().int().positive(), p(request, "id")),
+            parseWith(QcAction, request.body).note,
+          ),
+        ),
   );
   app.get("/api/lab/qc/status", { preHandler: requirePermission("lab:write") }, async () => ({
     tests: await qcStatusToday(db),

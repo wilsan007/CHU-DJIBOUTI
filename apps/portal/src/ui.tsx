@@ -138,6 +138,10 @@ export function Callout({
   );
 }
 
+/** Nombre saisi avec une virgule ou un point ; `NaN` si ce n'en est pas un. */
+export const decimal = (s: string): number =>
+  s.trim() === "" ? Number.NaN : Number(s.trim().replace(",", "."));
+
 /** Montant négatif : isolé de gauche à droite (U+2066…U+2069), sinon le signe moins passe après le nombre en arabe. */
 export const fdj = (n: number): string => {
   const text = `${n.toLocaleString("fr-FR")} FDJ`;

@@ -27,6 +27,8 @@ import { FindDocuments } from "../Documents.tsx";
 import { ConsultationPanel } from "./Consultation.tsx";
 import { DicomStudies, openImage, type Study } from "./Imaging.tsx";
 
+import { ReportButton } from "./LabReports.tsx";
+
 interface Entry {
   id: string;
   ticket: string;
@@ -59,6 +61,7 @@ interface LabResult {
   value: number | string | null;
   unit: string | null;
   flag: string;
+  requestId: string;
   requestNumber: string;
 }
 interface Notification {
@@ -315,6 +318,7 @@ export function Results({ patientId }: { patientId: string }): ReactNode {
   );
   const { results = [], hidden = 0, access } = live.data ?? {};
   if (results.length === 0 && hidden === 0) return <ErrorBox error={live.error} />;
+  const requests = new Map(results.map((r) => [r.requestId, r.requestNumber]));
   return (
     <div className="block" data-results>
       <h3>{t("doctor.results")}</h3>
@@ -346,6 +350,13 @@ export function Results({ patientId }: { patientId: string }): ReactNode {
           </li>
         ))}
       </ul>
+      {requests.size > 0 && (
+        <div className="actions">
+          {[...requests].map(([id, number]) => (
+            <ReportButton key={id} requestId={id} number={number} />
+          ))}
+        </div>
+      )}
       {hidden > 0 && (
         <EmergencyAccess
           key={patientId}

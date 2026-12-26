@@ -1,5 +1,9 @@
 import { useCallback, useState, type ReactNode } from "react";
 import { api, type Me } from "../api.ts";
+import { Notifications } from "./Doctor.tsx";
+import { LabAnalyzers } from "./LabAnalyzers.tsx";
+import { LabQuality, QcAlert, loadQc, type QcStatus } from "./LabQuality.tsx";
+import { LabReports, LabSettings } from "./LabReports.tsx";
 import { label, t } from "../i18n.ts";
 import { Icon } from "../icons.tsx";
 import {
@@ -12,6 +16,8 @@ import {
   PageHead,
   SearchBox,
   Skeleton,
+  Tabs,
+  decimal,
   useDraft,
   useLive,
 } from "../ui.tsx";
@@ -64,7 +70,33 @@ const FLAG_CLASS: Record<string, string> = {
   none: "flag",
 };
 
+const TABS = ["work", "reports", "qc", "analyzers", "settings"] as const;
+
 export function Lab({ me }: { me: Me }): ReactNode {
+  const [tab, setTab] = useState<(typeof TABS)[number]>("work");
+  return (
+    <section>
+      <PageHead title={t("lab.title")} />
+      <Tabs
+        name={t("lab.title")}
+        tabs={TABS.filter((x) => x !== "settings" || me.permissions.includes("lab:configure"))}
+        current={tab}
+        onPick={setTab}
+        label={(x) => t(`lab.tab.${x}`)}
+      />
+      <div className="stack">
+        <Notifications />
+        {tab === "work" && <Work me={me} />}
+        {tab === "reports" && <LabReports />}
+        {tab === "qc" && <LabQuality me={me} />}
+        {tab === "analyzers" && <LabAnalyzers me={me} />}
+        {tab === "settings" && <LabSettings />}
+      </div>
+    </section>
+  );
+}
+
+function Work({ me }: { me: Me }): ReactNode {
   const [filter, setFilter] = useState("");
   const [notice, setNotice] = useState("");
   const live = useLive(
@@ -81,6 +113,8 @@ export function Lab({ me }: { me: Me }): ReactNode {
     }, []),
     5000,
   );
+  // Le contrôle qualité informe : s'il ne se charge pas, le travail continue.
+  const qc = useLive(loadQc, 60_000).data ?? [];
   const done = (message?: string): void => {
     if (message) setNotice(message);
     void live.reload();
@@ -109,45 +143,41 @@ export function Lab({ me }: { me: Me }): ReactNode {
   );
 
   return (
-    <section>
-      <PageHead title={t("lab.title")}>
-        <SearchBox
-          type="search"
-          aria-label={t("lab.filter")}
-          value={filter}
-          onChange={(e) => setFilter(e.target.value)}
-        />
-      </PageHead>
-      <div className="stack">
-        <ErrorBox error={live.error} />
-        <Notice>{notice}</Notice>
-        {!live.data && !live.error && <Skeleton />}
-        {live.data?.truncated && <Callout tone="warn">{t("common.truncated")}</Callout>}
-        {live.data && (
-          <div className="lanes">
-            <Lane title={t("lab.toCollect")} count={toCollect.length}>
-              {toCollect.length === 0 && none(t("lab.emptyCollect"))}
-              {toCollect.length > 0 && <p className="muted">{t("lab.scanPatient.hint")}</p>}
-              {toCollect.map((r) => (
-                <CollectCard key={r.id} request={r} onDone={done} />
-              ))}
-            </Lane>
-            <Lane title={t("lab.lane.receive")} count={toReceive.length}>
-              {toReceive.length === 0 && none(t("lab.lane.receiveEmpty"))}
-              {toReceive.map((s) => (
-                <SpecimenCard key={s.id} specimen={s} me={me} onDone={done} />
-              ))}
-            </Lane>
-            <Lane title={t("lab.lane.results")} count={toAnalyse.length}>
-              {toAnalyse.length === 0 && none(t("lab.emptySpecimens"))}
-              {toAnalyse.map((s) => (
-                <SpecimenCard key={s.id} specimen={s} me={me} onDone={done} />
-              ))}
-            </Lane>
-          </div>
-        )}
-      </div>
-    </section>
+    <>
+      <SearchBox
+        type="search"
+        aria-label={t("lab.filter")}
+        value={filter}
+        onChange={(e) => setFilter(e.target.value)}
+      />
+      <ErrorBox error={live.error} />
+      <Notice>{notice}</Notice>
+      {!live.data && !live.error && <Skeleton />}
+      {live.data?.truncated && <Callout tone="warn">{t("common.truncated")}</Callout>}
+      {live.data && (
+        <div className="lanes">
+          <Lane title={t("lab.toCollect")} count={toCollect.length}>
+            {toCollect.length === 0 && none(t("lab.emptyCollect"))}
+            {toCollect.length > 0 && <p className="muted">{t("lab.scanPatient.hint")}</p>}
+            {toCollect.map((r) => (
+              <CollectCard key={r.id} request={r} onDone={done} />
+            ))}
+          </Lane>
+          <Lane title={t("lab.lane.receive")} count={toReceive.length}>
+            {toReceive.length === 0 && none(t("lab.lane.receiveEmpty"))}
+            {toReceive.map((s) => (
+              <SpecimenCard key={s.id} specimen={s} me={me} qc={qc} onDone={done} />
+            ))}
+          </Lane>
+          <Lane title={t("lab.lane.results")} count={toAnalyse.length}>
+            {toAnalyse.length === 0 && none(t("lab.emptySpecimens"))}
+            {toAnalyse.map((s) => (
+              <SpecimenCard key={s.id} specimen={s} me={me} qc={qc} onDone={done} />
+            ))}
+          </Lane>
+        </div>
+      )}
+    </>
   );
 }
 
@@ -257,10 +287,12 @@ function Steps({ now }: { now: 1 | 2 | 3 | 4 }): ReactNode {
 function SpecimenCard({
   specimen,
   me,
+  qc,
   onDone,
 }: {
   specimen: Specimen;
   me: Me;
+  qc: QcStatus[];
   onDone: (message?: string) => void;
 }): ReactNode {
   const [scan, setScan] = useState("");
@@ -360,7 +392,10 @@ function SpecimenCard({
             const locked = x.resultStatus !== null && x.resultStatus !== "entered";
             return (
               <div key={x.testCode} className="result" data-test={x.testCode}>
-                <strong>{label(x.labelFr, x.labelAr)}</strong>
+                <p className="item">
+                  <strong>{label(x.labelFr, x.labelAr)}</strong>
+                  {x.resultStatus !== "validated" && <QcAlert qc={qc} testCode={x.testCode} />}
+                </p>
                 {x.value !== null && (
                   <span className="item">
                     <span>
@@ -385,10 +420,13 @@ function SpecimenCard({
                     />
                     <Btn
                       why={
-                        !(values[x.testCode] ?? "").trim() ||
-                        Number.isNaN(Number(values[x.testCode]))
-                          ? t("why.fields")
-                          : null
+                        x.valueKind === "text"
+                          ? (values[x.testCode] ?? "").trim()
+                            ? null
+                            : t("why.fields")
+                          : Number.isNaN(decimal(values[x.testCode] ?? ""))
+                            ? t("why.number")
+                            : null
                       }
                       onClick={() =>
                         void run(async () => {
@@ -398,7 +436,7 @@ function SpecimenCard({
                             body:
                               x.valueKind === "text"
                                 ? { testCode: x.testCode, text: raw }
-                                : { testCode: x.testCode, value: Number(raw) },
+                                : { testCode: x.testCode, value: decimal(raw) },
                           });
                           setValues({ ...values, [x.testCode]: "" });
                         })
