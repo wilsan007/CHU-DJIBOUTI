@@ -20,6 +20,7 @@ tools/dev-stack/stack.sh stop >/dev/null 2>&1 || true
 tools/dev-stack/stack.sh start
 export CHU_DEV_USER_PASSWORD="$(cat "${STACK_DIR:-/tmp/chu-dev-stack}/dev_password")"
 KEYCLOAK_URL="http://localhost:${KC_PORT:-8081}/auth" API_URL="http://localhost:${API_PORT:-3100}" node tools/dev-stack/demo-data.mjs
+KEYCLOAK_URL="http://localhost:${KC_PORT:-8081}/auth" API_URL="http://localhost:${API_PORT:-3100}" node tools/dev-stack/demo-acces.mjs
 cat <<MSG
 
 ================================================================================
