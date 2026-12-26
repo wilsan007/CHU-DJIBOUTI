@@ -56,6 +56,13 @@ Date : 3 novembre 2026. Ces décisions répondent aux questions ouvertes (`docs/
 - **Réadmission** : un passage sans consultation est clos après **24 heures** si le patient revient dans le même service. Une consultation laissée ouverte bloque toujours et doit être clôturée.
 - **File après minuit** : un patient arrivé la veille reste dans la file pendant **12 heures** au plus, ce qui couvre une garde entière (8 à 10 heures).
 
+## Patient à revoir (26 décembre 2026)
+
+- Le **médecin** demande, la **réception** fixe la date avec le patient, le médecin voit le résultat. Une seule demande ouverte par médecin, patient et service.
+- Un rendez-vous **reporté** garde le lien ; **annulé**, il remet la demande à planifier. Un patient **non venu** est signalé au médecin, qui décide.
+- La consigne est lue par la réception et le patient peut l'entendre : aucune information médicale. L'audit ne la recopie pas.
+- Aucun message n'est envoyé au patient au moment de la demande : seul le rappel habituel du rendez-vous s'applique.
+
 ## Ce qui reste volontairement ouvert
 
 Les valeurs médicales (seuils, interactions, posologies, valeurs de référence), les recettes d'actes réelles, le fournisseur de messages, le modèle d'analyseur, la liste des prix des médicaments et le plan réel des lits. Ils demandent un référent du CHU, pas une décision technique.

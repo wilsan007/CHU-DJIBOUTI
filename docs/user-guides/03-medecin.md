@@ -25,6 +25,11 @@ suite, la caisse régularise ensuite. Tout est tracé à votre nom.
 **Valeur critique** (ex. glycémie 30 mmol/L) : un message rouge apparaît ; cliquez **« Accusé de réception »**. Sans accusé dans
 le délai fixé, le système prévient le responsable désigné.
 
+**Patient à revoir** : sous la consultation, ouvrez **« Faire revoir ce patient »**. Choisissez le service, le médecin (ou n'importe
+lequel), la période, puis **« Envoyer à la réception »**. La consigne est lue par la réception : **n'y mettez rien de médical**. La
+date fixée s'affiche au même endroit, et dans « Rendez-vous » → **« Patients à revoir »** avec toutes vos demandes : date, patient non
+venu, ou motif si aucun rendez-vous n'a été pris.
+
 **Hospitaliser** : écran « Hospitalisation » → « Nouveau séjour » (voir fiche infirmier).
 
 **Maternité, enfant et vaccins** : écrans « Maternité » et « Carnet de l'enfant » (fiche 13).
@@ -50,6 +55,10 @@ le délai fixé, le système prévient le responsable désigné.
 
 **قيمة حرجة** (مثل سكر 30 ملمول/لتر): تظهر رسالة حمراء؛ اضغط **«إشعار بالاستلام»**. بلا إشعار في المدة المحددة ينبّه النظام
 المسؤول المعيَّن.
+
+**مريض للمراجعة**: أسفل الاستشارة افتح **«تحديد مراجعة لهذا المريض»**. اختر القسم والطبيب (أو أي طبيب) والفترة ثم **«إرسال إلى
+الاستقبال»**. يقرأ الاستقبال التعليمات: **لا تكتب فيها أي معلومة طبية**. يظهر الموعد في المكان نفسه، وفي «المواعيد» ← **«مرضى
+للمراجعة»** مع كل طلباتك: التاريخ، أو عدم الحضور، أو السبب إن لم يُحدد موعد.
 
 **الإيواء**: شاشة «الاستشفاء» ← «إقامة جديدة» (انظر بطاقة الممرض).
 

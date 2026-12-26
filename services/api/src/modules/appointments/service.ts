@@ -193,6 +193,12 @@ async function cancelInTx(
       where id = $1 returning ${COLUMNS}`,
     [id, reason],
   );
+  // Un patient à revoir ne se perd pas : sans rendez-vous, la demande du médecin redevient à planifier.
+  await tx.query(
+    `update appointments.follow_ups set status = 'open', appointment_id = null, closed_by_name = null, closed_at = null
+      where appointment_id = $1`,
+    [id],
+  );
   const appointment = toAppointment(res.rows[0] as Row);
   await writeAudit(tx, ctx, {
     action: "appointment.cancel",
@@ -261,6 +267,11 @@ export async function rescheduleAppointment(
           rescheduledFrom: id,
         },
         now,
+      );
+      // La demande « patient à revoir » suit le rendez-vous reporté.
+      await tx.query(
+        "update appointments.follow_ups set appointment_id = $2 where appointment_id = $1",
+        [id, appointment.id],
       );
       const previous = await cancelInTx(tx, ctx, id, "reporté");
       return { previous, appointment };

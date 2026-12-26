@@ -13,6 +13,7 @@ import {
   type Slot,
 } from "../agenda.tsx";
 import { api } from "../api.ts";
+import { FollowUpList } from "../FollowUps.tsx";
 import { PatientSearch, showDate, showTime, todayLocal } from "../care.tsx";
 import { label, t } from "../i18n.ts";
 import {
@@ -58,7 +59,7 @@ const statusOf = (a: Appointment): string =>
   a.status === "booked" && Date.parse(a.startsAt) < Date.now() ? "missed" : a.status;
 
 export function Appointments(): ReactNode {
-  const [tab, setTab] = useState<"day" | "list" | "wait">("day");
+  const [tab, setTab] = useState<"day" | "list" | "revoir" | "wait">("day");
   const [notice, setNotice] = useState("");
   const [departments, setDepartments] = useState<Department[]>([]);
   const people = usePractitioners();
@@ -75,7 +76,7 @@ export function Appointments(): ReactNode {
       <PageHead title={t("appt.title")} sub={t("appt.intro")} />
       <Tabs
         name={t("appt.title")}
-        tabs={["day", "list", "wait"] as const}
+        tabs={["day", "list", "revoir", "wait"] as const}
         current={tab}
         onPick={(x) => {
           setNotice("");
@@ -90,6 +91,9 @@ export function Appointments(): ReactNode {
         {people.list?.length === 0 && <Empty icon="appointments">{t("agenda.noAgenda")}</Empty>}
         {people.list && tab === "day" && people.list.length > 0 && <Day {...shared} />}
         {people.list && tab === "list" && <Booked {...shared} />}
+        {people.list && tab === "revoir" && (
+          <FollowUpList people={people.list} doctorName={doctorName} onNotice={setNotice} />
+        )}
         {people.list && tab === "wait" && <Waitlist {...shared} />}
       </div>
     </section>
