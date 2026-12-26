@@ -194,7 +194,11 @@ try {
     .locator("button.row", { hasText: AMO.length ? "Amoxicilline" : "" })
     .first()
     .click();
-  await rx.locator("button:has-text('Signer l\\'ordonnance')").click();
+  // La voie n'est jamais supposée : tant qu'elle n'est pas choisie, rien ne se signe.
+  const signer = rx.locator("button:has-text('Signer l\\'ordonnance')");
+  assert.equal(await signer.isDisabled(), true, "voie obligatoire");
+  await rx.locator("select[aria-label^='Voie']").selectOption("injectable");
+  await signer.click();
   await rx.locator("[data-alert='allergy']").waitFor();
   await rx.locator("[role=alert].error, p.error").first().waitFor();
   await shot(doc, "20-consultation-alerte");
@@ -207,7 +211,9 @@ try {
   ]);
   await doc.locator("[role=status]:has-text('signée')").waitFor();
   await popup.waitForLoadState();
-  assert.ok((await popup.content()).includes("Ordonnance"), "ordonnance imprimable ouverte");
+  const paper = await popup.content();
+  assert.ok(paper.includes("Ordonnance"), "ordonnance imprimable ouverte");
+  assert.ok(paper.includes("injectable") && !paper.includes("voie orale"), "voie choisie imprimée");
   await popup.close();
   const prescriptions = (
     await api("dev-pharmacy", `/api/prescriptions?patientId=${patient.id}`, { expect: 200 })

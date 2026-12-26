@@ -10,7 +10,7 @@
    modifié le dossier en même temps, l'écran affiche les deux versions : comparez puis « Garder ma version » ou « Reprendre la version enregistrée ».
 3. **Constantes** : mesure + valeur. Une valeur inhabituelle demande « je confirme la mesure » ; une valeur impossible est refusée.
 4. **Diagnostics** : cherchez par code ou mot (sans accents), le premier est le diagnostic **principal**.
-5. **Ordonnance** : médicament, dose, jours. Le système vérifie **allergies et interactions** ; une alerte demande une
+5. **Ordonnance** : médicament, **voie** (à choisir chaque fois), dose, jours. Le système vérifie **allergies et interactions** ; une alerte demande une
    **justification écrite** pour continuer. « Signer » : l'ordonnance reçoit un code QR pour la pharmacie.
 6. **Demander des prestations** (analyse, radio, acte) : cochez, **« Envoyer à la caisse »**. **Aucun service ne la reçoit avant
    le paiement du patient.**
@@ -39,7 +39,7 @@ le délai fixé, le système prévient le responsable désigné.
 تعرض الشاشة النسختين: قارن ثم «أبقِ نسختي» أو «خذ النسخة المحفوظة».
 ٣. **العلامات الحيوية**: القياس + القيمة. القيمة غير المعتادة تتطلب «أؤكد القياس»؛ والمستحيلة تُرفض.
 ٤. **التشخيصات**: ابحث بالرمز أو بكلمة؛ الأول هو التشخيص **الرئيسي**.
-٥. **الوصفة**: الدواء والجرعة والأيام. يفحص النظام **الحساسيات والتداخلات**؛ والتنبيه يتطلب **تبريرًا مكتوبًا** للمتابعة. «توقيع»:
+٥. **الوصفة**: الدواء و**طريق الإعطاء** (يُختار في كل مرة) والجرعة والأيام. يفحص النظام **الحساسيات والتداخلات**؛ والتنبيه يتطلب **تبريرًا مكتوبًا** للمتابعة. «توقيع»:
 تحصل الوصفة على رمز QR للصيدلية.
 ٦. **طلب خدمات** (تحليل، أشعة، إجراء): حدّد ثم **«إرسال إلى الصندوق»**. **لا تصل أي مصلحة قبل دفع المريض.**
 ٧. **أغلق** الاستشارة. الاستشارة المغلقة **لا تُعدَّل**.

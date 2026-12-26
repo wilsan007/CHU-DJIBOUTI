@@ -7,7 +7,7 @@
 1. Onglet **« Ordonnances à servir »** : ouvrez l'ordonnance (ou saisissez/scannez son **code QR** puis « Vérifier » : une
    ordonnance remplacée ouvre la version en vigueur ; « non valide ou déjà servie » = ne pas délivrer).
 2. Lisez **« Allergies connues »** et **« Alertes justifiées par le prescripteur »** avant de délivrer.
-3. Pour chaque ligne : **Prescrit / Servi / Reste**. Saisissez la **quantité à servir** puis **« Délivrer »**. La délivrance
+3. Pour chaque ligne : vérifiez la **voie** (orale, injectable…), puis **Prescrit / Servi / Reste**. Saisissez la **quantité à servir** puis **« Délivrer »**. La délivrance
    **partielle** est possible (le reste demeure à servir). Le système prélève sur les **lots qui expirent en premier**.
 4. **Stock insuffisant** : la délivrance est refusée, rien n'est enregistré ; servez ce qui est disponible ou prévenez le magasin.
 5. Onglet **« Stock et alertes »** : stock par lot, **péremption proche** (6 mois) / **périmé**, articles **sous le seuil minimal**.
@@ -23,7 +23,7 @@
 ١. تبويب **«وصفات للصرف»**: افتح الوصفة (أو أدخل/امسح **رمز QR** ثم «تحقق»: الوصفة المستبدَلة تفتح النسخة السارية؛
 «غير صالحة أو مصروفة سابقًا» = لا تصرف).
 ٢. اقرأ **«الحساسيات المعروفة»** و**«التنبيهات المبرَّرة من الواصف»** قبل الصرف.
-٣. لكل سطر: **الموصوف / المصروف / المتبقي**. أدخل **الكمية المصروفة** ثم **«صرف»**. **الصرف الجزئي** ممكن (يبقى الباقي).
+٣. لكل سطر: تحقق من **طريق الإعطاء** (فموي، حقن…)، ثم **الموصوف / المصروف / المتبقي**. أدخل **الكمية المصروفة** ثم **«صرف»**. **الصرف الجزئي** ممكن (يبقى الباقي).
 يسحب النظام من **الدفعات الأقرب انتهاءً** أولًا.
 ٤. **مخزون غير كافٍ**: يُرفض الصرف ولا يُسجَّل شيء؛ اصرف المتوفر أو أبلغ المخزن.
 ٥. تبويب **«المخزون والتنبيهات»**: المخزون حسب الدفعة، **قرب انتهاء الصلاحية** (6 أشهر) / **منتهي الصلاحية**، المواد **دون الحد الأدنى**.
