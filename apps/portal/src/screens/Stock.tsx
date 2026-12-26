@@ -1,6 +1,11 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { api, type Me } from "../api.ts";
 import { itemLabel, label, t } from "../i18n.ts";
+import { StockDepots } from "./StockDepots.tsx";
+import { StockInventory } from "./StockInventory.tsx";
+import { StockOrders } from "./StockOrders.tsx";
+import { ItemPicker, useDepots, type Item } from "./StockParts.tsx";
+import { StockTrace } from "./StockTrace.tsx";
 import {
   Btn,
   Empty,
@@ -14,18 +19,6 @@ import {
   useLive,
 } from "../ui.tsx";
 
-export interface Item {
-  code: string;
-  labelFr: string;
-  labelAr: string | null;
-  kind: string;
-  unit: string;
-}
-interface Depot {
-  code: string;
-  name: string;
-  kind: string;
-}
 interface Lot {
   lotId: string;
   itemCode: string;
@@ -46,6 +39,7 @@ interface Alerts {
     labelAr: string | null;
     total: number;
     minimum: number;
+    onOrder: number;
   }[];
   expiry: {
     lotId: string;
@@ -77,71 +71,30 @@ interface Shortfall {
   refId: string | null;
 }
 
-type Tab = "levels" | "receive" | "transfer" | "recipes" | "shortfalls" | "items";
-
-/** Recherche d'article avec liste de choix : partagée par les formulaires du stock. */
-export function ItemPicker({
-  onPick,
-  kinds,
-}: {
-  onPick: (item: Item) => void;
-  kinds?: string[];
-}): ReactNode {
-  const [q, setQ] = useState("");
-  const [hits, setHits] = useState<Item[]>([]);
-  useEffect(() => {
-    if (q.trim().length < 2) {
-      setHits([]);
-      return;
-    }
-    const timer = setTimeout(() => {
-      api<{ items: Item[] }>(`/api/stock/items?q=${encodeURIComponent(q.trim())}`)
-        .then((r) => setHits(kinds ? r.items.filter((i) => kinds.includes(i.kind)) : r.items))
-        .catch(() => setHits([]));
-    }, 250);
-    return () => clearTimeout(timer);
-  }, [q, kinds]);
-  return (
-    <div className="picker">
-      <SearchBox
-        aria-label={t("stock.item.search")}
-        value={q}
-        onChange={(e) => setQ(e.target.value)}
-      />
-      <ul className="list">
-        {hits.map((i) => (
-          <li key={i.code}>
-            <button
-              className="row"
-              data-item={i.code}
-              onClick={() => {
-                onPick(i);
-                setQ("");
-              }}
-            >
-              <span className="row-top">
-                <strong>{itemLabel(i)}</strong>
-                <span className="code">{i.code}</span>
-              </span>
-              <span className="muted">
-                {t(`stock.kind.${i.kind}`)} · {i.unit}
-              </span>
-            </button>
-          </li>
-        ))}
-      </ul>
-    </div>
-  );
-}
+type Tab =
+  | "levels"
+  | "orders"
+  | "receive"
+  | "transfer"
+  | "inventory"
+  | "trace"
+  | "recipes"
+  | "shortfalls"
+  | "depots"
+  | "items";
 
 export function Stock({ me }: { me: Me }): ReactNode {
   const [tab, setTab] = useState<Tab>("levels");
   const tabs: Tab[] = [
     "levels",
+    "orders",
     "receive",
     "transfer",
+    "inventory",
+    "trace",
     ...(me.permissions.includes("stock:recipes") ? (["recipes"] as Tab[]) : []),
     "shortfalls",
+    "depots",
     "items",
   ];
   return (
@@ -155,6 +108,10 @@ export function Stock({ me }: { me: Me }): ReactNode {
         label={(x) => t(`stock.tab.${x}`)}
       />
       {tab === "levels" && <Levels />}
+      {tab === "orders" && <StockOrders me={me} />}
+      {tab === "inventory" && <StockInventory me={me} />}
+      {tab === "trace" && <StockTrace />}
+      {tab === "depots" && <StockDepots />}
       {tab === "receive" && <Receive />}
       {tab === "transfer" && <Transfer />}
       {tab === "recipes" && <Recipes />}
@@ -162,16 +119,6 @@ export function Stock({ me }: { me: Me }): ReactNode {
       {tab === "items" && <Items />}
     </section>
   );
-}
-
-function useDepots(): Depot[] {
-  const [depots, setDepots] = useState<Depot[]>([]);
-  useEffect(() => {
-    api<{ depots: Depot[] }>("/api/stock/depots")
-      .then((r) => setDepots(r.depots))
-      .catch(() => setDepots([]));
-  }, []);
-  return depots;
 }
 
 function Levels(): ReactNode {
@@ -316,6 +263,7 @@ function Levels(): ReactNode {
                   total: b.total,
                   minimum: b.minimum,
                 })}
+                {b.onOrder > 0 && ` · ${t("stock.onOrder", { n: b.onOrder })}`}
               </p>
             ))}
             {alerts?.expiry

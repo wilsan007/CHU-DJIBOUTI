@@ -308,7 +308,7 @@ try {
   await shot(nurse, "32-materiel-utilise");
   const trace = (
     await api(
-      "dev-storekeeper",
+      "dev-pharmacy",
       `/api/stock/lots/${(await api("dev-storekeeper", `/api/stock/levels?depot=HOSP&itemCode=${SYR}`)).data.lots[0].lotId}/patients`,
       { expect: 200 },
     )

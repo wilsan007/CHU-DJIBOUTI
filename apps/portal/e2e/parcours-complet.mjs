@@ -752,7 +752,7 @@ try {
     async () => {
       const lot = (await api("dev-storekeeper", `/api/stock/levels?depot=HOSP&itemCode=${SYR}`))
         .data.lots[0];
-      const trace = (await api("dev-storekeeper", `/api/stock/lots/${lot.lotId}/patients`)).data;
+      const trace = (await api("dev-pharmacy", `/api/stock/lots/${lot.lotId}/patients`)).data;
       assert.ok(trace.uses.some((u) => u.patient.identifier === patient.identifier));
     },
   );
