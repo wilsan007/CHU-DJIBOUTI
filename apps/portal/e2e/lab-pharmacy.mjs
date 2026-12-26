@@ -249,6 +249,7 @@ try {
   await disp.locator("text=Allergies connues : pénicilline").waitFor();
   await disp.locator("text=/Allergie ancienne, tolérance/").waitFor();
   assert.equal(await disp.locator(`tr[data-line='${AMO}'] td`).nth(3).textContent(), "15");
+  assert.match(await disp.locator(`tr[data-line='${AMO}'] [data-route]`).textContent(), /Orale/);
   await shot(ph, "12-pharmacie-delivrance");
 
   // Stock insuffisant pour l'amoxicilline (10 sur 15) : refusé, rien n'est délivré.

@@ -40,6 +40,7 @@ interface Status {
 interface Detail {
   patientId: string;
   patient: { name: string; identifier: string } | null;
+  lines: { lineNo: number; route: string }[];
   overrides: { drugCode: string; justification: string; justifiedBy: string }[];
 }
 export function Pharmacy(): ReactNode {
@@ -200,6 +201,9 @@ function Dispense({ id, onDone }: { id: string; onDone: (message: string) => voi
     void load();
   }, [load]);
 
+  const route = (lineNo: number): string | undefined =>
+    detail?.lines.find((l) => l.lineNo === lineNo)?.route;
+
   const dispense = async (): Promise<void> => {
     if (!status) return;
     setError(null);
@@ -269,6 +273,12 @@ function Dispense({ id, onDone }: { id: string; onDone: (message: string) => voi
               <tr key={l.lineNo} data-line={l.drugCode}>
                 <td>
                   <strong>{l.dci}</strong> {l.strength}
+                  {route(l.lineNo) && (
+                    <span className="muted" data-route>
+                      {" "}
+                      · {t(`rx.route.${route(l.lineNo)}`)}
+                    </span>
+                  )}
                 </td>
                 <td data-label={t("pharmacy.prescribed")}>{l.prescribed}</td>
                 <td data-label={t("pharmacy.dispensed")}>{l.dispensed}</td>

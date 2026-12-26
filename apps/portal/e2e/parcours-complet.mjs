@@ -234,7 +234,7 @@ try {
         .allTextContents();
       assert.deepEqual(
         names.map((n) => n.trim()),
-        ["Réception", "Mon espace"],
+        ["Réception", "Rendez-vous", "Mon espace"],
       );
     },
   );
@@ -341,7 +341,7 @@ try {
     },
   );
   await step("Médecin", "allergie ajoutée au dossier (alerte visible)", async () => {
-    await doc.click("summary");
+    await doc.locator("summary:has-text('Ajouter une allergie')").click();
     await doc.fill("input[placeholder='Classe (ex. penicillin)']", "penicillin");
     await doc.fill("input[placeholder='Libellé']", "pénicilline");
     await doc.click("details button:has-text('Ajouter')");
@@ -386,6 +386,7 @@ try {
       const rx = panel.locator("[data-prescription]");
       await rx.locator("input[aria-label='Chercher un médicament (DCI)']").fill("amoxicilline");
       await rx.locator("button.row", { hasText: "Amoxicilline" }).first().click();
+      await rx.locator("select[aria-label^='Voie']").selectOption("oral");
       await rx.locator("button:has-text('Signer l\\'ordonnance')").click();
       await rx.locator("[data-alert='allergy']").waitFor();
       await rx

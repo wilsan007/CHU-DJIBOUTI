@@ -111,6 +111,13 @@ Chaque ligne a un test automatique, sauf indication contraire.
 - Aperçu du compte rendu et des images essayé avec la politique de sécurité (CSP) de la production.
 - **Non vérifié** : impression sur papier, photo prise avec un vrai téléphone, traduction arabe relue.
 
+### Voie d'administration sur l'ordonnance (26 décembre 2026)
+
+- Défaut : l'écran envoyait toujours « voie orale ». Le médecin choisit maintenant la voie de chaque médicament ; elle est imprimée et montrée à la pharmacie.
+- `pnpm run check` : **326 tests sur 326**. Navigateur : `consultation`, `lab-pharmacy`, et l'ordonnance en arabe sur téléphone.
+- `parcours-complet`, remis à jour, passe jusqu'à l'espace patient, qui demande une passerelle SMS factice. **Non rejoués** : les autres scénarios.
+- Les ordonnances signées avant cette correction portent toutes « voie orale » et ne se modifient pas.
+
 ## Toujours non vérifié
 
 - **Workflow GitHub Actions** : YAML valide et étapes rejouées à la main, mais jamais exécuté sur GitHub (pas de dépôt distant).

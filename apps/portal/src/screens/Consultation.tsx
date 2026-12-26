@@ -537,11 +537,14 @@ interface Drug {
   strength: string;
   labelAr: string | null;
 }
+const ROUTES = ["oral", "injectable", "cutaneous", "other"] as const;
 interface RxLine {
   drug: Drug;
   dose: string;
   perDay: string;
   days: string;
+  /** Vide tant que le médecin n'a pas choisi : une voie supposée finirait imprimée sur l'ordonnance. */
+  route: "" | (typeof ROUTES)[number];
 }
 interface Alert {
   key: string;
@@ -589,12 +592,13 @@ function Prescription({
       dose: Number(l.dose),
       perDay: Number(l.perDay),
       days: Number(l.days),
-      route: "oral",
+      route: l.route,
     })),
   });
   const valid =
     lines.length > 0 &&
     lines.every((l) => Number(l.dose) > 0 && Number(l.perDay) >= 1 && Number(l.days) >= 1);
+  const why = !valid ? t("why.rx") : lines.some((l) => !l.route) ? t("why.rxRoute") : null;
 
   const check = async (): Promise<Alert[] | null> => {
     setError(null);
@@ -659,7 +663,7 @@ function Prescription({
             <button
               className="row"
               onClick={() => {
-                setLines([...lines, { drug: d, dose: "1", perDay: "3", days: "5" }]);
+                setLines([...lines, { drug: d, dose: "1", perDay: "3", days: "5", route: "" }]);
                 setAlerts(null);
                 setQ("");
               }}
@@ -675,6 +679,7 @@ function Prescription({
             <thead>
               <tr>
                 <th>{t("rx.drug")}</th>
+                <th>{t("rx.route")}</th>
                 <th>{t("rx.dose")}</th>
                 <th>{t("rx.perDay")}</th>
                 <th>{t("rx.days")}</th>
@@ -686,6 +691,20 @@ function Prescription({
                 <tr key={`${l.drug.code}-${i}`} data-rx-line={l.drug.code}>
                   <td>
                     {l.drug.dci} {l.drug.strength}
+                  </td>
+                  <td>
+                    <select
+                      aria-label={`${t("rx.route")} ${l.drug.code}`}
+                      value={l.route}
+                      onChange={(e) => update(i, { route: e.target.value as RxLine["route"] })}
+                    >
+                      <option value="">{t("rx.route.choose")}</option>
+                      {ROUTES.map((r) => (
+                        <option key={r} value={r}>
+                          {t(`rx.route.${r}`)}
+                        </option>
+                      ))}
+                    </select>
                   </td>
                   <td>
                     <input
@@ -746,10 +765,10 @@ function Prescription({
       ))}
       <ErrorBox error={error} />
       <div className="actions">
-        <Btn why={!valid ? t("why.rx") : null} onClick={() => void check()}>
+        <Btn why={why} onClick={() => void check()}>
           {t("rx.check")}
         </Btn>
-        <Btn className="primary" why={!valid ? t("why.rx") : null} onClick={() => void sign()}>
+        <Btn className="primary" why={why} onClick={() => void sign()}>
           {t("rx.sign")}
         </Btn>
       </div>
