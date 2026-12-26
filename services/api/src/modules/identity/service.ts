@@ -151,7 +151,16 @@ export async function createProvisionalPatient(
   ctx: RequestContext,
   input: CreateProvisionalInput,
 ): Promise<Patient> {
-  return withTransaction(db, async (tx) => {
+  return withTransaction(db, (tx) => createProvisionalIn(tx, ctx, input));
+}
+
+/** Même chose dans la transaction de l'appelant (arrivée aux urgences d'une personne inconnue). */
+export async function createProvisionalIn(
+  tx: Tx,
+  ctx: RequestContext,
+  input: CreateProvisionalInput,
+): Promise<Patient> {
+  {
     const res = await tx.query<PatientRow>(
       `insert into identity.patients
          (identifier, kind, sex, birth_date, age_estimated, note, created_by)
@@ -184,7 +193,7 @@ export async function createProvisionalPatient(
       },
     });
     return patient;
-  });
+  }
 }
 
 /* ------------------------------------------------------------------ lecture */

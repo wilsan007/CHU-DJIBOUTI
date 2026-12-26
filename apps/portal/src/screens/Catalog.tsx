@@ -17,8 +17,18 @@ import {
   useLive,
 } from "../ui.tsx";
 import { ChildSettings } from "./ChildSettings.tsx";
+import { EmergencySettings } from "./EmergencySettings.tsx";
 
-type Tab = "departments" | "acts" | "tests" | "payers" | "diagnoses" | "drugs" | "forms" | "child";
+type Tab =
+  | "departments"
+  | "acts"
+  | "tests"
+  | "payers"
+  | "diagnoses"
+  | "drugs"
+  | "forms"
+  | "child"
+  | "emergency";
 
 interface Department {
   code: string;
@@ -1220,6 +1230,7 @@ export function Catalog({ me }: { me: Me }): ReactNode {
     "drugs",
     "forms",
     "child",
+    "emergency",
   ];
   return (
     <section>
@@ -1238,6 +1249,7 @@ export function Catalog({ me }: { me: Me }): ReactNode {
       {tab === "diagnoses" && <Diagnoses />}
       {tab === "drugs" && <Drugs me={me} />}
       {tab === "forms" && <Forms />}
+      {tab === "emergency" && <EmergencySettings />}
       {tab === "child" && (
         <ChildSettings
           importer={(onDone) => (

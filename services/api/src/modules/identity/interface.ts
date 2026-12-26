@@ -75,7 +75,21 @@ export async function patientSummaries(
        from identity.patients where id = any($1::uuid[])`,
     [[...new Set(ids)]],
   );
+  const merged = res.rows.filter((r) => r.status === "merged").map((r) => r.id);
   for (const r of res.rows) out.set(r.id, summary(r));
+  if (merged.length === 0) return out;
+  // Patient inconnu rattaché à son vrai dossier, doublon fusionné : son nom d'aujourd'hui, pas « Inconnu U-000123 ».
+  const kept = await tx.query<Row & { asked: string }>(
+    `with recursive up(asked, id, merged_into) as (
+       select id, id, merged_into from identity.patients where id = any($1::uuid[])
+       union all
+       select up.asked, p.id, p.merged_into from up join identity.patients p on p.id = up.merged_into
+     )
+     select up.asked, p.id, p.identifier, p.kind, p.status, p.merged_into, p.given_name, p.family_name, p.birth_date, p.sex
+       from up join identity.patients p on p.id = up.id where up.merged_into is null`,
+    [merged],
+  );
+  for (const r of kept.rows) out.set(r.asked, summary(r));
   return out;
 }
 

@@ -605,3 +605,92 @@ test("F3-5 : report de 9 h à 9 h 15 après passage à des créneaux de 15 min :
   assert.ok(moved.status < 300, moved.raw);
   assert.equal(moved.body.appointment.startsAt, at(day, "09:15"));
 });
+
+/* ------------------------------------------------------------------ agendas et liste d'attente à l'écran */
+
+test("P1-03 : la semaine et les absences se relisent ; une absence saisie par erreur se retire", async () => {
+  const url = `/api/schedule/practitioners/${DR2}`;
+  const monday = futureMonday(20);
+  const add = await call("admin", "POST", `${url}/absences`, {
+    from: monday,
+    to: monday,
+    reason: "formation",
+  });
+  assert.equal(add.status, 201, add.raw);
+  const week = await call("reception", "GET", `${url}/availability`);
+  assert.equal(week.status, 200, week.raw);
+  assert.equal(week.body.rules.length, 5);
+  assert.deepEqual(week.body.rules[0], {
+    weekday: 1,
+    start: "08:00",
+    end: "10:00",
+    slotMinutes: 30,
+  });
+  const absence = week.body.absences.find((a: { from: string }) => a.from === monday);
+  const status = async () =>
+    (await call("reception", "GET", `${url}/slots?date=${monday}`)).body.slots[0].status;
+  assert.equal(await status(), "absent");
+  assert.equal((await call("reception", "DELETE", `${url}/absences/${absence.id}`)).status, 403);
+  assert.equal((await call("admin", "DELETE", `${url}/absences/${absence.id}`)).status, 200);
+  assert.equal((await call("admin", "DELETE", `${url}/absences/${absence.id}`)).status, 404);
+  assert.equal(await status(), "free");
+  assert.equal((await call("cashier", "GET", `${url}/availability`)).status, 403);
+});
+
+test("congé approuvé par les ressources humaines : l'agenda n'offre plus ces jours", async () => {
+  const monday = futureMonday(21);
+  const member = (
+    await db.owner.query(
+      `insert into staff.members (matricule, given_name, family_name, category, job_title, department_code, hired_on, user_id, created_by)
+       values ('T-AGENDA', 'Agenda', 'Test', 'physician', 'Médecin', 'CONS', '2020-01-01', $1, 'test') returning id`,
+      [DR2],
+    )
+  ).rows[0].id;
+  const leave = (status: string) =>
+    db.owner.query(
+      `insert into staff.leaves (member_id, kind, starts_on, ends_on, status, requested_by, decided_by) values ($1, 'annual', $2, $2, $3, 'test', 'test')`,
+      [member, monday, status],
+    );
+  const p = await newPatient(call, "Conge");
+  await leave("requested");
+  const ok = await book(p.id, DR2, at(monday, "08:00"));
+  assert.equal(ok.status, 201, "demande pas encore acceptée : créneau ouvert");
+  await leave("approved");
+  const refused = await book(p.id, DR2, at(monday, "09:00"));
+  assert.equal(refused.body.error.code, "practitioner_absent");
+});
+
+test("P1-02 : liste d'attente par service, offre périmée signalée, retrait ; période et service des rendez-vous", async () => {
+  const p = await newPatient(call, "Attente");
+  const monday = futureMonday(22);
+  const added = await call("reception", "POST", "/api/waitlist", {
+    patientId: p.id,
+    departmentCode: "CONS",
+    earliest: monday,
+    latest: monday,
+  });
+  assert.equal(added.status, 201, added.raw);
+  const list = async (dept: string) =>
+    (await call("reception", "GET", `/api/waitlist?department=${dept}`)).body.waitlist;
+  const mine = async () => (await list("CONS")).find((w: { id: string }) => w.id === added.body.id);
+  assert.equal((await mine()).patient.id, p.id);
+  assert.equal((await mine()).expired, false);
+  assert.deepEqual(await list("URG"), []);
+  await db.owner.query(
+    "update appointments.waitlist set status = 'offered', offered_practitioner_id = $2, offered_slot = now() - interval '1 hour', offered_at = now() where id = $1",
+    [added.body.id, DR],
+  );
+  assert.equal((await mine()).expired, true);
+  const cancel = () =>
+    call("reception", "POST", `/api/waitlist/${added.body.id}/cancel`, { reason: "ne vient plus" });
+  assert.equal((await cancel()).status, 200);
+  assert.equal(await mine(), undefined);
+  assert.equal((await cancel()).body.error.code, "not_waiting");
+  assert.equal((await call("cashier", "GET", "/api/waitlist")).status, 403);
+
+  await book(p.id, DR, at(monday, "08:00"));
+  const count = async (q: string) =>
+    (await call("reception", "GET", `/api/appointments?${q}`)).body.appointments.length;
+  assert.equal(await count(`department=CONS&from=${monday}&to=${monday}`), 1);
+  assert.equal(await count(`department=URG&from=${monday}&to=${monday}`), 0);
+});

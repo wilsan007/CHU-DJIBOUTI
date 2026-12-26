@@ -936,3 +936,28 @@ export async function consultationRef(
   if (!r) throw notFound("Consultation");
   return { id: r.id, patientId: r.patient_id, status: r.status, practitionerId: r.practitioner_id };
 }
+
+/** Dernière consultation (brouillon d'abord) de chacun de ces passages, sans aucun contenu médical. */
+export async function encounterConsultations(tx: Tx | Db, encounterIds: readonly string[]) {
+  const res = await tx.query<{
+    encounter_id: string;
+    status: "draft" | "closed";
+    practitioner_name: string | null;
+    opened_at: Date;
+  }>(
+    `select distinct on (encounter_id) encounter_id, status, practitioner_name, opened_at
+       from clinical.consultations where encounter_id = any($1::uuid[])
+      order by encounter_id, (status = 'draft') desc, opened_at desc`,
+    [encounterIds],
+  );
+  return new Map(
+    res.rows.map((r) => [
+      r.encounter_id,
+      {
+        status: r.status,
+        practitionerName: r.practitioner_name,
+        openedAt: r.opened_at.toISOString(),
+      },
+    ]),
+  );
+}

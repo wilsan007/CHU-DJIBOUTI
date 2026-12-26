@@ -17,7 +17,8 @@
 une gratuité passe par un payeur (ex. Ministère) choisi à l'admission, ou par une remise accordée à la caisse.
 
 **Si…** le patient n'a pas de téléphone : laissez vide (pas de rappel SMS). Le patient ne connaît pas sa date de naissance :
-indiquez une année estimée (le système met le 1er juillet).
+cochez « Date de naissance inconnue » et donnez un âge estimé. Rendez-vous, patient non identifié et file d'attente : voir la
+[fiche 14](14-urgences-et-rendez-vous.md).
 
 ## العربية
 
@@ -33,4 +34,4 @@ indiquez une année estimée (le système met le 1er juillet).
 **للتذكير**: قاعدة المستشفى «يُدفع أولًا ثم تعمل المصلحة». لا يمكنك منح خدمة مجانًا: المجانية تمرّ عبر جهة دافعة (مثل الوزارة)
 تُختار عند الإدخال، أو عبر تخفيض يمنحه الصندوق.
 
-**إذا**… لم يكن للمريض هاتف فاتركه فارغًا (لا تذكير بالرسائل). وإذا جهل تاريخ ميلاده فأدخل سنة تقديرية (يضع النظام 1 يوليو).
+**إذا**… لم يكن للمريض هاتف فاتركه فارغًا (لا تذكير بالرسائل). وإذا جهل تاريخ ميلاده فاختر «تاريخ الميلاد غير معروف» وأدخل عمرا تقديريا. للمواعيد والمريض المجهول والطابور: البطاقة 14.

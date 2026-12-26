@@ -640,6 +640,25 @@ export function useLive<T>(
   return { data, error, reload, at };
 }
 
+/**
+ * Comme `useLive`, mais `data` redevient vide dès que la question change : les créneaux d'un autre jour ou la file d'un
+ * autre service ne restent jamais affichés sous le nouveau titre, même sur un réseau lent.
+ */
+export function useLiveFor<T>(
+  load: () => Promise<T>,
+  every = 0,
+): { data: T | null; error: unknown; reload: () => Promise<void> } {
+  const live = useLive(
+    useCallback(async () => ({ load, value: await load() }), [load]),
+    every,
+  );
+  return {
+    data: live.data?.load === load ? live.data.value : null,
+    error: live.error,
+    reload: live.reload,
+  };
+}
+
 /** Saisies non enregistrées, gardées en mémoire de l'onglet seulement (données de santé : jamais dans un stockage). */
 const drafts = new Map<string, unknown>();
 window.addEventListener("beforeunload", (e) => {

@@ -30,13 +30,19 @@ export async function ensureSignedIn(): Promise<User | null> {
     // Dans la petite fenêtre de reconnexion, signinCallback prévient la page d'origine, ferme la fenêtre et ne renvoie rien.
     user = await manager.signinCallback();
     if (!user) return null;
-    window.history.replaceState({}, document.title, "/");
+    // L'écran d'appel se rouvre tel quel après la connexion ; toute autre adresse revient à l'accueil.
+    const wanted = typeof user.state === "string" ? user.state : "";
+    window.history.replaceState(
+      {},
+      document.title,
+      wanted.startsWith("?affichage=") ? `/${wanted}` : "/",
+    );
   } else user = await manager.getUser();
   if (user && !user.expired) {
     subject = user.profile.sub;
     return user;
   }
-  await manager.signinRedirect();
+  await manager.signinRedirect({ state: url.search });
   return null;
 }
 
