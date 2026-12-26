@@ -103,6 +103,14 @@ Chaque ligne a un test automatique, sauf indication contraire.
 - **Non rejoué** : `patient-portal` (demande une passerelle SMS factice), `pacs`, `https-auth`, `import-patients`. **Non vérifié** : usage réel aux
   urgences, traduction arabe relue, écran d'appel sur un grand écran de salle. L'échelle de tri et ses délais restent à fournir (D-03).
 
+### Pièces jointes et compte rendu de consultation, P1-06 en partie (26 décembre 2026)
+
+- Tests de l'API : `clinical.test.ts` (titre, double envoi simultané, retrait motivé, droits, compte rendu archivé inchangé, HTML neutralisé).
+- `consultation.mjs` : refus expliqués, ajout, ouverture, photo de plus de 5 Mo réduite, retrait, compte rendu aperçu et imprimé (appel
+  d'impression simulé), ajout après clôture, documents retrouvés après la file ; arabe sur téléphone.
+- Aperçu du compte rendu et des images essayé avec la politique de sécurité (CSP) de la production.
+- **Non vérifié** : impression sur papier, photo prise avec un vrai téléphone, traduction arabe relue.
+
 ## Toujours non vérifié
 
 - **Workflow GitHub Actions** : YAML valide et étapes rejouées à la main, mais jamais exécuté sur GitHub (pas de dépôt distant).

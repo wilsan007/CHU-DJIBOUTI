@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { api, ApiError, can } from "../api.ts";
+import { Attachments, PatientDocuments, ReportDialog, type Attachment } from "../Documents.tsx";
 import { label, t } from "../i18n.ts";
 import { SpecialtyForms } from "../SpecialtyForms.tsx";
 import {
@@ -34,6 +35,7 @@ interface Consultation {
   version: number;
   vitals?: Vital[];
   diagnoses?: Diagnosis[];
+  attachments?: Attachment[];
 }
 interface Template {
   id: number;
@@ -51,7 +53,17 @@ export const VITALS = [
   "spo2",
 ] as const;
 
-export function ConsultationPanel({
+/** La consultation du passage, et les documents déjà au dossier du patient. */
+export function ConsultationPanel(props: Parameters<typeof CurrentConsultation>[0]): ReactNode {
+  return (
+    <>
+      <PatientDocuments key={props.patientId} patientId={props.patientId} />
+      <CurrentConsultation {...props} />
+    </>
+  );
+}
+
+function CurrentConsultation({
   patientId,
   encounterId,
   departmentCode,
@@ -69,6 +81,7 @@ export function ConsultationPanel({
   const [notice, setNotice] = useState("");
   const [draft, setDraft] = useDraft<TextDraft>(`texts:${encounterId}`);
   const [formsUnsaved, setFormsUnsaved] = useState(false);
+  const [report, setReport] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -105,6 +118,14 @@ export function ConsultationPanel({
       <h3>{t("consult.title")}</h3>
       <ErrorBox error={error} />
       <Notice keep={closed}>{closed ? t("consult.closed") : notice}</Notice>
+      {closed && (
+        <div className="actions">
+          <button className="primary" onClick={() => setReport(true)} data-open-report>
+            {t("doc.openReport")}
+          </button>
+        </div>
+      )}
+      {report && <ReportDialog consultationId={consultation.id} onClose={() => setReport(false)} />}
       <Texts
         consultation={consultation}
         disabled={closed}
@@ -122,6 +143,11 @@ export function ConsultationPanel({
         onUnsaved={setFormsUnsaved}
       />
       <Diagnoses consultation={consultation} disabled={closed} onChanged={load} />
+      <Attachments
+        consultationId={consultation.id}
+        files={consultation.attachments ?? []}
+        onChanged={load}
+      />
       {!closed && can("prescription:write") && (
         <Prescription patientId={patientId} consultationId={consultation.id} />
       )}

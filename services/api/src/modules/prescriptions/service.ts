@@ -13,7 +13,7 @@ import {
   survivingPatient,
   type PatientSummary,
 } from "../identity/interface.ts";
-import { renderPrescription } from "./print.ts";
+import { renderPrescription, treatmentLine } from "./print.ts";
 
 export type Route = "oral" | "injectable" | "cutaneous" | "other";
 
@@ -463,6 +463,21 @@ export async function getPrescription(
     });
     return p;
   });
+}
+
+/** Pour le compte rendu de consultation : traitements en vigueur (ni remplacés, ni annulés) prescrits pendant celle-ci. */
+export async function consultationTreatment(
+  tx: Tx | Db,
+  consultationId: string,
+): Promise<{ fr: string; ar: string }[]> {
+  const res = await tx.query<{ id: string }>(
+    `select id from prescriptions.prescriptions
+      where consultation_id = $1 and status not in ('superseded', 'cancelled') order by signed_at, number`,
+    [consultationId],
+  );
+  const out: { fr: string; ar: string }[] = [];
+  for (const r of res.rows) out.push(...(await linesOf(tx, r.id)).map(treatmentLine));
+  return out;
 }
 
 export async function listPrescriptions(

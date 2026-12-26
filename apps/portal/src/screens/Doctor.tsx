@@ -19,6 +19,7 @@ import {
   useDraft,
   useLive,
 } from "../ui.tsx";
+import { FindDocuments } from "../Documents.tsx";
 import { ConsultationPanel } from "./Consultation.tsx";
 import { DicomStudies, openImage, type Study } from "./Imaging.tsx";
 
@@ -156,6 +157,7 @@ export function Doctor(): ReactNode {
                   </li>
                 ))}
               </ul>
+              <FindDocuments />
             </>
           }
         >
