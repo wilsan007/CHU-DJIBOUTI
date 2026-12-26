@@ -210,7 +210,7 @@ export async function registerClinicalRoutes(app: FastifyInstance, db: Db): Prom
     "/api/allergies/:id/void",
     { preHandler: requirePermission("clinical:write") },
     async (request) => {
-      await voidAllergy(db, contextOf(request), id(request));
+      await voidAllergy(db, contextOf(request), id(request), parseWith(Void, request.body).reason);
       return { ok: true };
     },
   );

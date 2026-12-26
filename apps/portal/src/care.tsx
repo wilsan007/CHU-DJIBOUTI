@@ -311,11 +311,17 @@ export function RecordTable({
 /** Annulation d'une ligne fausse : le motif est obligatoire et reste visible. */
 export function VoidDialog({
   path,
+  title = t("care.void.title"),
+  help = t("care.void.help"),
+  action = t("care.void"),
   onClose,
   onDone,
 }: {
   /** Adresse d'annulation ; null : boîte fermée. */
   path: string | null;
+  title?: string;
+  help?: string;
+  action?: string;
   onClose: () => void;
   onDone: () => Promise<void>;
 }): ReactNode {
@@ -337,7 +343,7 @@ export function VoidDialog({
     }
   };
   return (
-    <Modal title={t("care.void.title")} describe={t("care.void.help")} onClose={onClose}>
+    <Modal title={title} describe={help} onClose={onClose}>
       <div className="form">
         <label>
           {t("common.reason")}
@@ -351,7 +357,7 @@ export function VoidDialog({
             why={reason.trim().length < 5 ? t("why.reason", { n: 5 }) : null}
             onClick={() => void go()}
           >
-            {t("care.void")}
+            {action}
           </Btn>
         </div>
       </div>

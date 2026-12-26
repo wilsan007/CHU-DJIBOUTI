@@ -81,6 +81,14 @@ export async function searchDrugs(db: Db, q: string, limit = 15): Promise<Drug[]
   return res.rows.map(toDrug);
 }
 
+/** Classes d'allergie des médicaments actifs : une allergie saisie hors de cette liste ne déclenche aucune alerte. */
+export async function allergyClasses(tx: Tx | Db): Promise<string[]> {
+  const res = await tx.query<{ c: string }>(
+    "select distinct allergy_class as c from catalog.drugs where active and allergy_class is not null order by 1",
+  );
+  return res.rows.map((r) => r.c);
+}
+
 export async function requireDrug(tx: Tx | Db, code: string): Promise<Drug> {
   const res = await tx.query<DrugRow>(
     "select code, dci, form, strength, label_ar, allergy_class, interaction_class, active from catalog.drugs where code = $1",

@@ -5,6 +5,7 @@ import type { Db } from "../../db.ts";
 import { DomainError } from "../../errors.ts";
 import { contextOf, parseWith, requirePermission } from "../../http.ts";
 import {
+  allergyClasses,
   importDiagnoses,
   importDrugs,
   saveInteraction,
@@ -72,6 +73,11 @@ export async function registerClinicalCatalogRoutes(app: FastifyInstance, db: Db
     async (request) => ({
       dosages: await standardDosages(db, (request.params as { code: string }).code),
     }),
+  );
+  app.get(
+    "/api/catalog/allergy-classes",
+    { preHandler: requirePermission("catalog:read") },
+    async () => ({ classes: await allergyClasses(db) }),
   );
   app.get(
     "/api/catalog/vital-limits",

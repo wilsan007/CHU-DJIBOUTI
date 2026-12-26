@@ -351,6 +351,132 @@ test("F5-6 : le renouvellement recopie l'ordonnance mais applique les alertes d'
   assert.notEqual(renewed.body.number, rx.body.number);
 });
 
+test("P1-06 : annulation motivée par le prescripteur, avant tout service ; plus de renouvellement ni d'impression", async () => {
+  const { patient, consultation } = await startConsultation(call, DR1, "Annule");
+  const rx = await prescribe(consultation, patient.id, [line("PAR-500", 1, 3, 3)]);
+  const url = `/api/prescriptions/${rx.body.id}/cancel`;
+  const why = { reason: "Prescrite au mauvais patient" };
+  assert.equal((await call("doctor", "POST", url, { reason: "non" }, DR1)).status, 400);
+  assert.equal((await call("nurse", "POST", url, why)).status, 403);
+  assert.equal(
+    (await call("doctor", "POST", url, why, DR2)).body.error.code,
+    "not_your_prescription",
+  );
+  assert.equal(
+    (
+      await call(
+        "doctor",
+        "POST",
+        "/api/prescriptions/00000000-0000-4000-8000-000000000000/cancel",
+        why,
+        DR1,
+      )
+    ).status,
+    404,
+  );
+  const done = await call("doctor", "POST", url, why, DR1);
+  assert.equal(done.status, 200, done.raw);
+  assert.equal(done.body.status, "cancelled");
+  assert.equal((await call("doctor", "POST", url, why, DR1)).body.error.code, "not_revisable");
+  assert.equal(
+    (
+      await call(
+        "doctor",
+        "POST",
+        `/api/prescriptions/${rx.body.id}/renew`,
+        { consultationId: consultation.id, overrides: [] },
+        DR1,
+      )
+    ).body.error.code,
+    "not_renewable",
+  );
+  assert.equal((await call("doctor", "GET", `/api/prescriptions/${rx.body.id}/print`)).status, 409);
+
+  const served = await prescribe(consultation, patient.id, [line("PAR-500", 1, 3, 3)]);
+  await db.owner.query(
+    "update prescriptions.prescriptions set status = 'partially_dispensed' where id = $1",
+    [served.body.id],
+  );
+  assert.equal(
+    (await call("doctor", "POST", `/api/prescriptions/${served.body.id}/cancel`, why, DR1)).body
+      .error.code,
+    "already_dispensed",
+  );
+
+  const list = `/api/patients/${patient.id}/prescriptions`;
+  assert.equal((await call("cashier", "GET", list)).status, 403);
+  const seen = await call("doctor", "GET", list, undefined, DR1);
+  assert.deepEqual(
+    seen.body.prescriptions.map(
+      (p: { id: string; cancelReason: string | null; lines: unknown[] }) => [
+        p.id,
+        p.cancelReason,
+        p.lines.length,
+      ],
+    ),
+    [
+      [served.body.id, null, 1],
+      [rx.body.id, why.reason, 1],
+    ],
+  );
+  const audit = await db.owner.query(
+    "select action, detail::text as d from audit.log where patient_id = $1 and action in ('prescription.cancel', 'prescription.list')",
+    [patient.id],
+  );
+  assert.deepEqual(audit.rows.map((r) => r.action).sort(), [
+    "prescription.cancel",
+    "prescription.list",
+  ]);
+  assert.ok(
+    audit.rows.every((r) => !/mauvais/.test(r.d ?? "")),
+    "le motif n'est pas dans l'audit",
+  );
+});
+
+test("P1-06 : une version remplacée ne se renouvelle pas ; double appui = un seul renouvellement", async () => {
+  const { patient, consultation } = await startConsultation(call, DR1, "Double");
+  const rx = await prescribe(consultation, patient.id, [line("PAR-500", 1, 3, 3)]);
+  const rev = await call(
+    "doctor",
+    "POST",
+    `/api/prescriptions/${rx.body.id}/revise`,
+    { lines: [line("PAR-500", 1, 2, 3)], overrides: [], reason: "dose réduite" },
+    DR1,
+  );
+  const renew = (id: string) =>
+    call(
+      "doctor",
+      "POST",
+      `/api/prescriptions/${id}/renew`,
+      { consultationId: consultation.id, overrides: [] },
+      DR1,
+    );
+  assert.equal((await renew(rx.body.id)).body.error.code, "not_renewable");
+  const id = rev.body.prescription.id as string;
+  const both = await Promise.all([renew(id), renew(id)]);
+  assert.deepEqual(both.map((r) => r.status).sort(), [201, 409]);
+  assert.equal(both.find((r) => r.status === 409)?.body.error.code, "already_renewed");
+});
+
+test("P1-06 : une classe d'allergie saisie avec une majuscule déclenche l'alerte ; classes du catalogue", async () => {
+  const { patient, consultation } = await startConsultation(call, DR1, "Casse");
+  await call("doctor", "POST", `/api/patients/${patient.id}/allergies`, {
+    substanceClass: "Penicillin",
+    label: "pénicilline",
+  });
+  const rx = await prescribe(consultation, patient.id, [line("AMO-500")]);
+  assert.equal(rx.body.error.code, "alerts_require_justification");
+  const classes = await call("nurse", "GET", "/api/catalog/allergy-classes");
+  assert.ok(classes.body.classes.includes("penicillin"), classes.raw);
+});
+
+test("P1-06 : l'impression en arabe écrit la dose et le nombre de prises en toutes lettres", async () => {
+  const { patient, consultation } = await startConsultation(call, DR1, "Arabe");
+  const rx = await prescribe(consultation, patient.id, [line("PAR-500", 1, 3, 5)]);
+  const { html } = (await call("doctor", "GET", `/api/prescriptions/${rx.body.id}/print`)).body;
+  assert.match(html, /الجرعة الواحدة: 1، عدد المرات في اليوم: 3، عدد الأيام: 5/);
+});
+
 test("une ordonnance signée ne se modifie ni ne se supprime, même par SQL", async () => {
   const { patient, consultation } = await startConsultation(call, DR1, "Immuable");
   const rx = await prescribe(consultation, patient.id, [line("PAR-500", 1, 3, 3)]);

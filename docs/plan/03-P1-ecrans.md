@@ -120,7 +120,10 @@ Dans `Consultation.tsx` et `Record.tsx` (P0-06). Chaque ligne peut être une dem
 **Fait** (migration `0054_attachment_details.sql`) : pièces jointes et compte rendu. Ajouts à la fiche : titre de la pièce, doublon
 refusé (409 `already_attached`), retrait motivé `POST /api/attachments/:id/void`, documents de toutes les consultations
 `GET /api/patients/:id/documents`, traitement prescrit et pièces jointes dans le compte rendu. Composants dans `Documents.tsx`.
-**Reste** : renouveler, réviser, annuler une allergie.
+Puis (migration `0055_cancel_reasons.sql`) renouveler, réviser et retirer une allergie. Ajouts à la fiche : annuler une ordonnance
+`POST /api/prescriptions/:id/cancel` `{ reason }`, ordonnances du patient `GET /api/patients/:id/prescriptions`, classes d'allergie
+`GET /api/catalog/allergy-classes`, motif exigé pour retirer une allergie, choix de la voie. Composants dans `Prescriptions.tsx` et
+`AllergyTools.tsx`.
 
 `renew` et `revise` peuvent répondre 409 `alerts_require_justification` : réutilisez le bloc de justification de `Prescription`, sans le
 recopier.

@@ -10,10 +10,14 @@ const ROUTE: Record<string, { fr: string; ar: string }> = {
   other: { fr: "autre voie", ar: "طريق آخر" },
 };
 
+/** En toutes lettres : de droite à gauche, « 1 × 3 » s'afficherait « 3 × 1 » et ferait confondre dose et nombre de prises. */
+const dosageAr = (l: PrescriptionLine): string =>
+  `الجرعة الواحدة: ${l.dose}، عدد المرات في اليوم: ${l.perDay}، عدد الأيام: ${l.days}`;
+
 /** Une ligne d'ordonnance en texte simple, pour le compte rendu de consultation. */
 export const treatmentLine = (l: PrescriptionLine): { fr: string; ar: string } => ({
   fr: `${l.dci} ${l.strength} (${l.form}) : ${l.dose} × ${l.perDay} /jour pendant ${l.days} jours, ${ROUTE[l.route]?.fr ?? l.route}`,
-  ar: `${l.dci} ${l.strength} : ${l.dose} × ${l.perDay} يوميا لمدة ${l.days} أيام، ${ROUTE[l.route]?.ar ?? l.route}`,
+  ar: `${l.dci} ${l.strength} : ${dosageAr(l)}، ${ROUTE[l.route]?.ar ?? l.route}`,
 });
 
 /** Ordonnance bilingue imprimable, avec le code de vérification (le numéro et sa clé de contrôle). */
@@ -29,7 +33,7 @@ export function renderPrescription(input: { prescription: Prescription; payload:
   const ar = lines
     .map(
       (l) =>
-        `<li><strong dir="ltr">${esc(l.dci)} ${esc(l.strength)}</strong> — ${l.dose} × ${l.perDay} يوميا لمدة ${l.days} أيام، ${ROUTE[l.route]?.ar ?? l.route} — الكمية : ${l.quantity}</li>`,
+        `<li><strong dir="ltr">${esc(l.dci)} ${esc(l.strength)}</strong> — ${dosageAr(l)}، ${ROUTE[l.route]?.ar ?? l.route} — الكمية : ${l.quantity}</li>`,
     )
     .join("");
   const date = localDate(new Date(p.signedAt));

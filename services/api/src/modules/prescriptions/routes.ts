@@ -3,9 +3,11 @@ import { z } from "zod";
 import type { Db } from "../../db.ts";
 import { contextOf, parseWith, requirePermission } from "../../http.ts";
 import {
+  cancelPrescription,
   createPrescription,
   getPrescription,
   listPrescriptions,
+  patientPrescriptions,
   previewAlerts,
   printPrescription,
   renewPrescription,
@@ -36,6 +38,7 @@ const Revise = z.object({
   overrides: z.array(Override).max(40).default([]),
   reason: z.string().trim().min(3).max(300),
 });
+const Cancel = z.object({ reason: z.string().trim().min(5).max(300) });
 const Renew = z.object({
   consultationId: z.string().uuid(),
   overrides: z.array(Override).max(40).default([]),
@@ -105,6 +108,25 @@ export async function registerPrescriptionRoutes(app: FastifyInstance, db: Db): 
             parseWith(Revise, request.body),
           ),
         ),
+  );
+  app.post(
+    "/api/prescriptions/:id/cancel",
+    { preHandler: requirePermission("prescription:write") },
+    async (request) =>
+      cancelPrescription(
+        db,
+        contextOf(request),
+        id(request),
+        parseWith(Cancel, request.body).reason,
+      ),
+  );
+  // Renouveler, réviser, annuler : le médecin part des ordonnances du patient.
+  app.get(
+    "/api/patients/:id/prescriptions",
+    { preHandler: requirePermission("prescription:read") },
+    async (request) => ({
+      prescriptions: await patientPrescriptions(db, contextOf(request), id(request)),
+    }),
   );
   app.post(
     "/api/prescriptions/:id/renew",
