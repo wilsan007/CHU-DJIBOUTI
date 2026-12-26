@@ -5,6 +5,7 @@ import { withTransaction, type Db, type Tx } from "../../db.ts";
 import { DomainError, notFound } from "../../errors.ts";
 import { appendEvent } from "../../events/outbox.ts";
 import { cardPayload, parseCardPayload } from "./card.ts";
+import { relatedPatientIds } from "./interface.ts";
 import { nameTokens, normalizeName, phoneDigits } from "./normalize.ts";
 import type { CreatePatientInput, CreateProvisionalInput, MergeInput } from "./schemas.ts";
 import {
@@ -198,7 +199,11 @@ export async function createProvisionalIn(
 
 /* ------------------------------------------------------------------ lecture */
 
-async function fetchByRef(tx: Tx, ref: string, lock = false): Promise<PatientRow | undefined> {
+export async function fetchByRef(
+  tx: Tx | Db,
+  ref: string,
+  lock = false,
+): Promise<PatientRow | undefined> {
   const where = UUID.test(ref) ? "id = $1::uuid" : "identifier = $1";
   const res = await tx.query<PatientRow>(
     `select ${PATIENT_COLUMNS} from identity.patients where ${where}${lock ? " for update" : ""}`,
@@ -379,8 +384,33 @@ async function mergeInTx(
   if (survivor.kind !== "regular") {
     throw new DomainError("invalid_merge", "Le dossier conservé doit être un dossier normal.", 400);
   }
+  const family = await tx.query(
+    `select 1 from identity.relations
+      where (patient_id = any($1::uuid[]) and related_id = any($2::uuid[]))
+         or (patient_id = any($2::uuid[]) and related_id = any($1::uuid[])) limit 1`,
+    [await relatedPatientIds(tx, survivor.id), await relatedPatientIds(tx, merged.id)],
+  );
+  if (family.rows.length > 0)
+    throw new DomainError(
+      "mother_and_child",
+      "Ces deux dossiers sont ceux d'une mère et de son enfant : ils ne se fusionnent pas.",
+      409,
+    );
   await tx.query(
     "update identity.patients set status = 'merged', merged_into = $1, updated_at = now() where id = $2",
+    [survivor.id, merged.id],
+  );
+  // Un refus de rappel donné dans l'un des deux dossiers reste valable ; un téléphone connu n'est pas perdu.
+  const kept = await tx.query<PatientRow>(
+    `update identity.patients s
+        set reminder_opt_out = s.reminder_opt_out or m.reminder_opt_out,
+            phone = coalesce(s.phone, m.phone),
+            phone_digits = case when s.phone is null then m.phone_digits else s.phone_digits end,
+            updated_at = now()
+       from (select reminder_opt_out, phone, phone_digits from identity.patients where id = $2) m
+      where s.id = $1 returning ${PATIENT_COLUMNS.split(",")
+        .map((c) => `s.${c.trim()}`)
+        .join(", ")}`,
     [survivor.id, merged.id],
   );
   await writeAudit(tx, ctx, {
@@ -400,18 +430,16 @@ async function mergeInTx(
       mergedIdentifier: merged.identifier,
     },
   });
-  return toPatient(survivor);
+  return toPatient(kept.rows[0] as PatientRow);
 }
 
 /** Histoire F1-4 : fusion de doublons, réservée à l'administration. L'ancien identifiant renvoie vers le nouveau. */
-export async function mergePatients(
-  db: Db,
+export async function mergePatientsIn(
+  tx: Tx,
   ctx: RequestContext,
   input: MergeInput,
 ): Promise<Patient> {
-  return withTransaction(db, (tx) =>
-    mergeInTx(tx, ctx, input.survivorId, input.mergedId, "patient.merge", input.reason),
-  );
+  return mergeInTx(tx, ctx, input.survivorId, input.mergedId, "patient.merge", input.reason);
 }
 
 /** Histoire F1-5 : rattache un dossier provisoire à un vrai dossier, sans perte d'historique. */

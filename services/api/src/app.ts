@@ -9,6 +9,7 @@ import { databaseFailure, requestFailure } from "./failures.ts";
 import { registerIdempotency } from "./idempotency.ts";
 import { registerAppointmentRoutes } from "./modules/appointments/routes.ts";
 import { registerHistoryRoutes } from "./history.ts";
+import { registerPatientFileRoutes } from "./patient-files.ts";
 import { registerClinicalRoutes } from "./modules/clinical/routes.ts";
 import { registerFormRoutes } from "./modules/clinical/form-routes.ts";
 import type { UserDirectory } from "./modules/admin/directory.ts";
@@ -195,5 +196,6 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   await registerStaffRoutes(app, deps.db, deps.directory ?? null);
   await registerDashboardRoutes(app, deps.db);
   await registerHistoryRoutes(app, deps.db);
+  await registerPatientFileRoutes(app, deps.db);
   return app;
 }
