@@ -16,6 +16,10 @@
    **« Enregistrer la sortie du patient »**. Tant que la facture n'est pas payée, la sortie est refusée (seule la direction peut
    autoriser une sortie impayée, avec un motif écrit).
 
+**Analyses que vous avez demandées** : une **valeur critique** ou un échantillon rejeté s'affiche en haut des écrans « Urgences » et
+« Hospitalisation ». Prévenez le médecin, puis cliquez **« Accusé de réception »**. Vous lisez les résultats selon les mêmes règles
+que le médecin (fiche 3).
+
 **Matériel** : tout ce que vous utilisez (seringue, pansement, perfusion) s'enregistre dans « Matériel utilisé » (patient facultatif + motif).
 
 **Prestations (tickets du service)** : écran **« Prestations »** → choisissez le service → **« Commencer »** la prestation.
@@ -38,6 +42,9 @@ aussi refusée par le serveur. Une correction après la fin crée une révision,
 (عملية كبرى…): **«طلب إجراء ثقيل»**: **يُدفع أولًا** وبشكل منفصل.
 ٥. **الخروج**: يضغط الطبيب **«أمر بالخروج»**؛ تظهر **فاتورة الخروج**؛ يدفعها المريض؛ ثم تضغط **«تسجيل خروج المريض»**. ما لم تُدفع
 الفاتورة يُرفض الخروج (الإدارة وحدها تستطيع السماح بخروج غير مدفوع بسبب مكتوب).
+
+**التحاليل التي طلبتها**: تظهر **القيمة الحرجة** أو العيّنة المرفوضة أعلى شاشتي «الطوارئ» و«الإيواء». أخبر الطبيب ثم اضغط
+**«تأكيد الاستلام»**. تطّلع على النتائج وفق القواعد نفسها المطبقة على الطبيب (البطاقة ٣).
 
 **المعدات**: كل ما تستعمله (حقنة، ضمادة، مصل) يُسجَّل في «المعدات المستعملة» (المريض اختياري + السبب).
 

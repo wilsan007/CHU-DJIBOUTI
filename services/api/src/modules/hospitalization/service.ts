@@ -745,3 +745,23 @@ export async function exitStay(db: Db, ctx: RequestContext, stayId: string, unpa
     return toStay(await lockStay(tx, stayId));
   });
 }
+
+/** Interface pour les autres modules : séjours au lit de ce patient, avec le service d'admission et ceux qui l'ont demandé ou admis. */
+export async function currentStays(tx: Tx | Db, patientIds: readonly string[]) {
+  const res = await tx.query<{
+    encounter_id: string;
+    requested_by: string;
+    admitted_by: string | null;
+  }>(
+    `select encounter_id, requested_by, admitted_by from hosp.stays
+      where patient_id = any($1::uuid[]) and status in ('admitted', 'discharge_pending')`,
+    [patientIds],
+  );
+  const stays = [];
+  for (const r of res.rows)
+    stays.push({
+      caregivers: [r.requested_by, r.admitted_by],
+      departmentCode: (await getEncounter(tx, r.encounter_id)).departmentCode,
+    });
+  return stays;
+}

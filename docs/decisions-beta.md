@@ -56,6 +56,16 @@ Date : 3 novembre 2026. Ces décisions répondent aux questions ouvertes (`docs/
 - **Réadmission** : un passage sans consultation est clos après **24 heures** si le patient revient dans le même service. Une consultation laissée ouverte bloque toujours et doit être clôturée.
 - **File après minuit** : un patient arrivé la veille reste dans la file pendant **12 heures** au plus, ce qui couvre une garde entière (8 à 10 heures).
 
+## Accès aux résultats d'analyses (26 décembre 2026, D-18 en partie)
+
+Demandé par le responsable du projet, **à confirmer par la direction médicale** : les résultats se lisent par le **prescripteur** et l'**équipe en charge**. Tout autre médecin ou infirmier peut ouvrir un **accès d'urgence motivé**.
+
+- **Équipe en charge** : le praticien qui a une consultation en cours avec le patient ou qui l'a appelé dans la file ; aux urgences, ceux qui l'ont trié, surveillé ou décidé de la suite, et le personnel des urgences ; pendant une hospitalisation, ceux qui ont demandé ou fait l'admission, et le personnel du service d'admission ou de l'hospitalisation. Le « personnel du service » vient de la fiche d'agent (service, garde en cours) ou de l'agenda du praticien.
+- **Le droit suit la prise en charge** : il s'arrête à la clôture, au départ ou à la sortie. Le prescripteur garde ses propres analyses.
+- **Accès d'urgence** : motif de 10 caractères au moins, 12 heures (exemple, à confirmer), jamais refusé, conservé sans modification possible.
+- **Ce qui ne change pas** : le laboratoire voit tout ; le patient voit ses résultats sur son portail ; la consultation, l'imagerie et les ordonnances restent ouvertes et tracées.
+- **À faire par le CHU** : rattacher chaque compte à sa fiche d'agent, avec son service. Sans cela, un collègue du service passe par l'accès d'urgence.
+
 ## Patient à revoir (26 décembre 2026)
 
 - Le **médecin** demande, la **réception** fixe la date avec le patient, le médecin voit le résultat. Une seule demande ouverte par médecin, patient et service.

@@ -881,3 +881,16 @@ export async function onApprovedLeave(tx: Tx | Db, userId: string, date: string)
   );
   return Boolean(res.rowCount);
 }
+
+/** Interface pour les autres modules : service de l'agent en activité, et services où il est de garde en ce moment. */
+export async function workingDepartments(tx: Tx | Db, userId: string): Promise<string[]> {
+  const res = await tx.query<{ department_code: string }>(
+    `select department_code from staff.members
+      where user_id = $1 and status = 'active' and department_code is not null
+     union
+     select s.department_code from staff.shifts s join staff.members m on m.id = s.member_id
+      where m.user_id = $1 and m.status = 'active' and s.starts_at <= now() and s.ends_at > now()`,
+    [userId],
+  );
+  return res.rows.map((r) => r.department_code);
+}

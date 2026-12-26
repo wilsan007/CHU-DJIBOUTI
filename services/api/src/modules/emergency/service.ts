@@ -624,3 +624,22 @@ export async function leaveForBed(tx: Tx, ctx: RequestContext, stayId: string, a
     detail: { stayId },
   });
 }
+
+/** Interface pour les autres modules : patient en ce moment aux urgences, et soignants qui l'y ont pris en charge ; sinon `null`. */
+export async function currentVisit(
+  tx: Tx | Db,
+  patientIds: readonly string[],
+): Promise<{ caregivers: string[] } | null> {
+  const visits = await tx.query<{ encounter_id: string }>(
+    "select encounter_id from emergency.visits where patient_id = any($1::uuid[]) and closed_at is null",
+    [patientIds],
+  );
+  if (visits.rows.length === 0) return null;
+  const res = await tx.query<{ recorded_by: string }>(
+    `select recorded_by from emergency.triages where encounter_id = any($1::uuid[])
+     union select recorded_by from emergency.observations where encounter_id = any($1::uuid[]) and voided_at is null
+     union select recorded_by from emergency.decisions where encounter_id = any($1::uuid[]) and voided_at is null`,
+    [visits.rows.map((v) => v.encounter_id)],
+  );
+  return { caregivers: res.rows.map((r) => r.recorded_by) };
+}

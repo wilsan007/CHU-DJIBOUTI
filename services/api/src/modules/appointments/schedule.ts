@@ -313,3 +313,12 @@ export async function assertBookableSlot(
     );
   return { endsAt: new Date(slot.endsAt) };
 }
+
+/** Interface pour les autres modules : service de l'agenda actif de cette personne, sinon `null`. */
+export async function practitionerDepartment(tx: Tx | Db, userId: string): Promise<string | null> {
+  const res = await tx.query<{ department_code: string }>(
+    "select department_code from appointments.practitioners where id = $1 and active",
+    [userId],
+  );
+  return res.rows[0]?.department_code ?? null;
+}
