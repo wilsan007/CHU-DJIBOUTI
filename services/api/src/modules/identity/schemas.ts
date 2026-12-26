@@ -48,6 +48,29 @@ export const MergeSchema = z.object({
 });
 export type MergeInput = z.infer<typeof MergeSchema>;
 
+/** Correction d'une identité : tous les champs sont renvoyés ; `phone: null` retire le numéro. */
+export const CorrectPatientSchema = z
+  .object({
+    givenName: z.string().trim().min(1).max(100),
+    familyName: z.string().trim().min(1).max(100),
+    sex,
+    birthDate: isoDate,
+    /** La date n'est qu'un repère calculé d'après un âge estimé. */
+    ageEstimated: z.boolean().default(false),
+    phone: z.string().trim().min(3).max(30).nullable(),
+    reason: z.string().trim().min(3).max(300),
+  })
+  .strict();
+export type CorrectPatientInput = z.infer<typeof CorrectPatientSchema>;
+
+export const DistinctSchema = z
+  .object({ firstId: z.string().uuid(), secondId: z.string().uuid() })
+  .refine((v) => v.firstId !== v.secondId, { message: "Deux dossiers différents attendus." });
+
+export const DuplicatesSchema = z.object({
+  limit: z.coerce.number().int().min(1).max(200).default(50),
+});
+
 export const LinkSchema = z.object({
   patientId: z.string().uuid(),
 });

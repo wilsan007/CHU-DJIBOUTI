@@ -24,6 +24,7 @@ export type Role = (typeof ROLES)[number];
 export const PERMISSIONS = [
   "patient:read",
   "patient:create",
+  "patient:correct",
   "patient:merge",
   "patient:link-provisional",
   "patient:import",
@@ -88,6 +89,7 @@ const BASE_ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
   reception: [
     "patient:read",
     "patient:create",
+    "patient:correct",
     "patient:link-provisional",
     "catalog:read",
     "billing:read",
@@ -199,6 +201,7 @@ const BASE_ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
   admin: [
     "patient:read",
     "patient:create",
+    "patient:correct",
     "patient:merge",
     "patient:link-provisional",
     "patient:import",

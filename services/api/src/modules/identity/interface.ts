@@ -124,14 +124,17 @@ export async function survivingPatient(tx: Tx | Db, id: string): Promise<Patient
   return requireActivePatient(tx, root ?? id);
 }
 
-/** Coordonnées pour un rappel : le numéro et le refus éventuel du patient. */
+/**
+ * Coordonnées pour un rappel : le numéro et le refus éventuel du patient. Après une fusion, ce sont celles du dossier
+ * conservé : un rendez-vous pris avec l'ancien numéro respecte un refus donné depuis.
+ */
 export async function getReminderContact(
   tx: Tx | Db,
   id: string,
 ): Promise<{ phone: string | null; optOut: boolean } | null> {
   const res = await tx.query<{ phone: string | null; reminder_opt_out: boolean }>(
     "select phone, reminder_opt_out from identity.patients where id = $1",
-    [id],
+    [(await relatedPatientIds(tx, id))[0] ?? id],
   );
   const r = res.rows[0];
   return r ? { phone: r.phone, optOut: r.reminder_opt_out } : null;

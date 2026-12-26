@@ -61,6 +61,7 @@ test("page de la carte : QR décodé = code de la carte, sans donnée personnell
     ageEstimated: false,
     phone: "77123456",
     note: "secret",
+    reminderOptOut: false,
     createdAt: new Date().toISOString(),
   });
   const decoded = decodeSvg(svgIn(html, "card"));

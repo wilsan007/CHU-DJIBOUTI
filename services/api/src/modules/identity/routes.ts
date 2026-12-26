@@ -1,5 +1,7 @@
 import type { FastifyInstance } from "fastify";
 import { renderCardHtml } from "./card-print.ts";
+import { correctPatient, listCorrections } from "./correction.ts";
+import { listDuplicates, markDistinct } from "./duplicates.ts";
 import { importPatients } from "./import.ts";
 import { DomainError } from "../../errors.ts";
 import { contextOf, parseWith, requirePermission } from "../../http.ts";
@@ -8,7 +10,9 @@ import {
   CreatePatientSchema,
   CreateProvisionalSchema,
   LinkSchema,
-  MergeSchema,
+  CorrectPatientSchema,
+  DistinctSchema,
+  DuplicatesSchema,
   PreferencesSchema,
   SearchSchema,
 } from "./schemas.ts";
@@ -19,7 +23,6 @@ import {
   getPatient,
   getPatientByCard,
   linkProvisional,
-  mergePatients,
   searchPatients,
   setReminderPreference,
 } from "./service.ts";
@@ -46,14 +49,42 @@ export async function registerIdentityRoutes(app: FastifyInstance, db: Db): Prom
     },
   );
 
-  // F1-4 : fusion, administration seulement.
-  app.post(
-    "/api/patients/merge",
+  // F1-4 : dossiers qui se ressemblent, à comparer. La fusion elle-même est dans `patient-files.ts`.
+  app.get(
+    "/api/patients/duplicates",
     { preHandler: requirePermission("patient:merge") },
-    async (request) => {
-      const input = parseWith(MergeSchema, request.body);
-      return mergePatients(db, contextOf(request), input);
+    async (request) => listDuplicates(db, parseWith(DuplicatesSchema, request.query).limit),
+  );
+  app.post(
+    "/api/patients/distinct",
+    { preHandler: requirePermission("patient:merge") },
+    async (request, reply) => {
+      const { firstId, secondId } = parseWith(DistinctSchema, request.body);
+      await markDistinct(db, contextOf(request), [firstId, secondId]);
+      return reply.status(204).send();
     },
+  );
+
+  // Correction d'une identité mal saisie, avec un motif ; l'ancienne valeur est gardée.
+  app.put(
+    "/api/patients/:ref",
+    { preHandler: requirePermission("patient:correct") },
+    async (request) => {
+      const { ref } = request.params as { ref: string };
+      return correctPatient(
+        db,
+        contextOf(request),
+        ref,
+        parseWith(CorrectPatientSchema, request.body),
+      );
+    },
+  );
+  app.get(
+    "/api/patients/:ref/corrections",
+    { preHandler: requirePermission("patient:correct") },
+    async (request) => ({
+      corrections: await listCorrections(db, (request.params as { ref: string }).ref),
+    }),
   );
 
   // F1-2 : recherche tolérante aux fautes.

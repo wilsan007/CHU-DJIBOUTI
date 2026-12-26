@@ -1,5 +1,5 @@
 import { writeAudit, type RequestContext } from "../../audit/audit.ts";
-import { parseCsv } from "../../common/csv.ts";
+import { parseCsv, separatorOf } from "../../common/csv.ts";
 import { withTransaction, type Db } from "../../db.ts";
 import { DomainError } from "../../errors.ts";
 import type { Patient } from "./types.ts";
@@ -14,14 +14,32 @@ export interface PatientImportReport {
   total: number;
   created: number;
   alreadyImported: number;
-  invalid: { line: number; errors: string[] }[];
+  /** `columns` : colonnes du fichier en cause, pour que l'écran les nomme dans la langue de la personne. */
+  invalid: { line: number; columns: string[]; errors: string[] }[];
   /** Lignes laissées de côté : un dossier très proche existe déjà. À trancher par une personne (même patient ou non). */
   duplicates: {
     line: number;
     externalId: string;
-    candidates: { identifier: string; name: string }[];
+    /** `line` : la ressemblance est avec une autre ligne du même fichier (son numéro de dossier n'est sûr qu'après l'import). */
+    candidates: { identifier: string; name: string; line: number | null }[];
   }[];
 }
+
+const COLUMN_OF: Record<string, string> = {
+  givenName: "prenom",
+  familyName: "nom",
+  sex: "sexe",
+  birthDate: "date_naissance",
+  estimatedAge: "age_estime",
+  phone: "telephone",
+  externalId: "id_externe",
+};
+
+/** Un tableur réglé en français écrit 02/03/1981 : jour, mois, année. */
+const isoOf = (raw: string): string => {
+  const fr = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(raw);
+  return fr ? `${fr[3]}-${fr[2]?.padStart(2, "0")}-${fr[1]?.padStart(2, "0")}` : raw;
+};
 
 const SEX: Record<string, "female" | "male"> = {
   f: "female",
@@ -45,7 +63,7 @@ export async function importPatients(
   csv: string,
   options: { apply: boolean },
 ): Promise<PatientImportReport> {
-  const rows = parseCsv(csv);
+  const rows = parseCsv(csv, separatorOf(csv));
   const head = (rows.shift() ?? []).map((h) => h.trim().toLowerCase());
   const col = (name: string): number => head.indexOf(name);
   for (const required of ["id_externe", "prenom", "nom", "sexe"])
@@ -73,12 +91,14 @@ export async function importPatients(
     const get = (name: string): string => (r[col(name)] ?? "").trim();
     const externalId = get("id_externe");
     const errors: string[] = [];
+    const columns = new Set<string>();
     if (!externalId) errors.push("id_externe obligatoire (identifiant dans l'ancien registre)");
-    if (seen.has(externalId)) errors.push("id_externe répété dans le fichier");
+    else if (seen.has(externalId)) errors.push("id_externe répété dans le fichier");
+    if (errors.length > 0) columns.add("id_externe");
     seen.add(externalId);
     const sex = SEX[get("sexe").toLowerCase()];
     if (!sex) errors.push("sexe : F, H, M, femme, homme, female ou male");
-    const birth = get("date_naissance");
+    const birth = isoOf(get("date_naissance"));
     const age = get("age_estime");
     const parsed = CreatePatientSchema.safeParse({
       givenName: get("prenom"),
@@ -90,13 +110,18 @@ export async function importPatients(
       externalId,
     });
     if (!parsed.success)
-      errors.push(...parsed.error.issues.map((x) => `${x.path.join(".")} : ${x.message}`));
-    if (errors.length > 0 || !parsed.success) report.invalid.push({ line, errors });
+      for (const x of parsed.error.issues) {
+        errors.push(`${x.path.join(".")} : ${x.message}`);
+        columns.add(COLUMN_OF[String(x.path[0])] ?? String(x.path[0]));
+      }
+    if (errors.length > 0 || !parsed.success)
+      report.invalid.push({ line, columns: [...columns], errors });
     else valid.push({ line, externalId, input: parsed.data });
   }
 
   // Tout le fichier dans UNE transaction. L'essai suit exactement le même chemin que l'application (mêmes contrôles,
   // y compris les ressemblances entre deux lignes du fichier) puis annule : ce qu'il annonce est ce qui arrivera.
+  const madeHere = new Map<string, number>();
   const ROLLBACK = new Error("essai : annulation voulue");
   try {
     await withTransaction(db, async (tx) => {
@@ -105,8 +130,10 @@ export async function importPatients(
         try {
           const r = await createPatientIn(tx, ctx, v.input);
           await tx.query("release savepoint row");
-          if (r.created) report.created += 1;
-          else report.alreadyImported += 1;
+          if (r.created) {
+            report.created += 1;
+            madeHere.set(r.patient.id, v.line);
+          } else report.alreadyImported += 1;
         } catch (error) {
           await tx.query("rollback to savepoint row");
           if (!(error instanceof DomainError && error.code === "possible_duplicates")) throw error;
@@ -119,6 +146,7 @@ export async function importPatients(
             candidates: found.map((c) => ({
               identifier: c.patient.identifier,
               name: [c.patient.givenName, c.patient.familyName].filter(Boolean).join(" "),
+              line: madeHere.get(c.patient.id) ?? null,
             })),
           });
         }
