@@ -117,6 +117,11 @@ Dans `Consultation.tsx` et `Record.tsx` (P0-06). Chaque ligne peut être une dem
 | Réviser              | `POST /api/prescriptions/:id/revise` `{ lines, overrides, reason }`   | ordonnance non encore délivrée                                       |
 | Annuler une allergie | `POST /api/allergies/:id/void`                                        | confirmation ; l'audit garde la trace                                |
 
+**Fait** (migration `0054_attachment_details.sql`) : pièces jointes et compte rendu. Ajouts à la fiche : titre de la pièce, doublon
+refusé (409 `already_attached`), retrait motivé `POST /api/attachments/:id/void`, documents de toutes les consultations
+`GET /api/patients/:id/documents`, traitement prescrit et pièces jointes dans le compte rendu. Composants dans `Documents.tsx`.
+**Reste** : renouveler, réviser, annuler une allergie.
+
 `renew` et `revise` peuvent répondre 409 `alerts_require_justification` : réutilisez le bloc de justification de `Prescription`, sans le
 recopier.
 

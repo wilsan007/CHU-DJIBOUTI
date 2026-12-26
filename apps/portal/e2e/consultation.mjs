@@ -109,7 +109,7 @@ try {
   await doc.waitForSelector("h2:has-text('Consult')");
 
   // Allergie ajoutée au dossier : elle s'affiche en alerte.
-  await doc.click("summary");
+  await doc.locator("summary:has-text('Ajouter une allergie')").click();
   await doc.fill("input[placeholder='Classe (ex. penicillin)']", "penicillin");
   await doc.fill("input[placeholder='Libellé']", "pénicilline");
   await doc.click("details button:has-text('Ajouter')");
@@ -310,6 +310,83 @@ try {
     "examen d'imagerie créé sans attendre le paiement",
   );
 
+  // Pièces jointes : refus expliqués avant l'envoi, ajout, ouverture, photo trop lourde réduite, retrait motivé.
+  const files = panel.locator("[data-attachments]");
+  const png = Buffer.from(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
+    "base64",
+  );
+  const pick = (name, mimeType, buffer) =>
+    files.locator("[data-file-input]").setInputFiles({ name, mimeType, buffer });
+  const send = files.locator("[data-send-file]");
+  await files.locator("summary").click();
+  assert.equal(await send.isDisabled(), true);
+  await pick("notes.txt", "text/plain", Buffer.from("texte"));
+  await files.locator("small.why:has-text('PNG ou JPEG')").waitFor();
+  await pick("gros.pdf", "application/pdf", Buffer.alloc(5 * 1024 * 1024 + 1, 65));
+  await files.locator("small.why:has-text('5 Mo au plus')").waitFor();
+  assert.equal(await send.isDisabled(), true);
+
+  await pick("radio.png", "image/png", png);
+  await files.locator("[data-file-title]").fill("Radio apportée par le patient");
+  await send.click();
+  await files.locator("li:has-text('Radio apportée par le patient')").waitFor();
+  await files.locator("li:has-text('Radio apportée') button:has-text('Ouvrir')").click();
+  await doc.locator("dialog img.picture").waitFor();
+  assert.equal(await doc.locator("dialog img.picture").evaluate((i) => i.naturalWidth), 1);
+  await doc.locator("dialog button:has-text('Fermer')").click();
+
+  // Le même fichier une seconde fois est refusé.
+  await files.locator("summary").click();
+  await pick("radio.png", "image/png", png);
+  await send.click();
+  await files.locator("[role=alert]:has-text('déjà joint')").waitFor();
+
+  // Photo de plus de 5 Mo (bruit, donc peu compressible) : réduite puis envoyée.
+  const heavy = Buffer.from(
+    await doc.evaluate(async () => {
+      const c = document.createElement("canvas");
+      c.width = 1800;
+      c.height = 1400;
+      const pen = c.getContext("2d");
+      const px = pen.createImageData(c.width, c.height);
+      for (let i = 0; i < px.data.length; i += 1)
+        px.data[i] = i % 4 === 3 ? 255 : Math.random() * 256;
+      pen.putImageData(px, 0, 0);
+      return c.toDataURL("image/png").split(",")[1];
+    }),
+    "base64",
+  );
+  assert.ok(heavy.length > 5 * 1024 * 1024, "la photo d'essai dépasse la limite");
+  await pick("photo.png", "image/png", heavy);
+  await send.click();
+  await doc.getByText("sa taille a été réduite").waitFor();
+  await files.locator("li:has-text('photo.jpg')").waitFor();
+
+  // Un PDF s'ouvre dans un nouvel onglet.
+  await files.locator("summary").click();
+  await pick("courrier.pdf", "application/pdf", Buffer.from("%PDF-1.4\n%%EOF"));
+  await send.click();
+  const letter = files.locator("li:has-text('courrier.pdf')");
+  await letter.waitFor();
+  const [tab] = await Promise.all([
+    doc.waitForEvent("popup"),
+    letter.locator("button:has-text('Ouvrir')").click(),
+  ]);
+  await tab.close();
+
+  await letter.locator("button:has-text('Retirer')").click();
+  await doc.locator("dialog input").fill("Mauvais patient");
+  await doc.locator("dialog button.danger").click();
+  await files.locator("li[data-file=voided]:has-text('Mauvais patient')").waitFor();
+  assert.equal(
+    await files.locator("li[data-file=voided] button").count(),
+    0,
+    "une pièce retirée ne s'ouvre plus",
+  );
+  assert.equal(await doc.locator("[data-open-report]").count(), 0, "pas de compte rendu avant");
+  await shot(doc, "21-pieces-jointes");
+
   // Clôture : impossible sans diagnostic (déjà posé ici), puis plus aucune modification.
   await confirmed(
     doc,
@@ -325,6 +402,57 @@ try {
   assert.equal(closed.status, "closed");
   assert.equal(closed.diagnoses[0].code, "E11");
   await shot(doc, "22-consultation-cloturee");
+
+  // Compte rendu : aperçu puis impression, seulement après la clôture.
+  await doc.locator("[data-open-report]").click();
+  const report = doc.frameLocator("iframe.report-frame");
+  await report.locator("h2:has-text('Compte rendu de consultation')").waitFor();
+  const text = await report.locator("body").innerText();
+  for (const part of ["Radio apportée par le patient", "photo.jpg", "Amoxicilline", "E11"])
+    assert.ok(text.includes(part), `le compte rendu porte « ${part} »`);
+  assert.ok(!text.includes("courrier.pdf"), "la pièce retirée n'y figure pas");
+  await doc.locator("iframe.report-frame").evaluate((f) => {
+    f.contentWindow.print = () => (globalThis.printed = true);
+  });
+  await doc.locator("[data-print-report]").click();
+  assert.equal(await doc.evaluate(() => globalThis.printed), true);
+  await shot(doc, "23-compte-rendu");
+  await doc.locator("dialog button:has-text('Fermer')").click();
+
+  // Un résultat reçu après la clôture se joint encore.
+  await files.locator("summary").click();
+  await pick("resultat.pdf", "application/pdf", Buffer.from("%PDF-1.4 tard\n%%EOF"));
+  await send.click();
+  await files.locator("li:has-text('resultat.pdf')").waitFor();
+
+  // Documents du patient, toutes consultations confondues.
+  await doc.locator("[data-documents] > summary").click();
+  await doc.locator("[data-documents] [data-report]").waitFor();
+  await doc.locator("[data-documents] li:has-text('resultat.pdf')").waitFor();
+  await shot(doc, "24-documents");
+  await doc.context().close();
+
+  // Plus tard, sur téléphone et en arabe : le patient a quitté la file, ses documents se retrouvent par son nom.
+  const ar = await login(browser, "dev-doctor", "ar", { width: 375, height: 800 });
+  assert.equal(await ar.locator("button.row", { hasText: `Essai${suffix}` }).count(), 0);
+  const find = ar.locator("[data-find-documents]");
+  await find.locator("summary").click();
+  await find.locator("input").fill(`Essai${suffix}`);
+  await find.locator("button.row", { hasText: `Essai${suffix}` }).click();
+  await ar.locator("dialog [data-report] button").waitFor();
+  await ar.locator("dialog li:has-text('Radio apportée')").waitFor();
+  await shot(ar, "25-documents-ar");
+  await ar.locator("dialog [data-report] button").click();
+  await ar.frameLocator("iframe.report-frame").locator("h2:has-text('تقرير الاستشارة')").waitFor();
+  assert.ok(
+    await ar.evaluate(() => document.documentElement.scrollWidth <= globalThis.innerWidth),
+    "pas de défilement horizontal",
+  );
+  await shot(ar, "26-compte-rendu-ar");
+  // Fermer le compte rendu ramène à la liste, sans la fermer.
+  await ar.keyboard.press("Escape");
+  await ar.locator("iframe.report-frame").waitFor({ state: "detached" });
+  assert.equal(await ar.locator("dialog [data-report]").count(), 1);
 
   console.log("OK : consultation du médecin vérifiée dans le navigateur.");
 } finally {

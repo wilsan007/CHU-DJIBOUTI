@@ -1,7 +1,7 @@
 import { localDate } from "../../common/time.ts";
 import { esc } from "../../common/html.ts";
 import { qrSvg } from "../../common/qr.ts";
-import type { Prescription } from "./service.ts";
+import type { Prescription, PrescriptionLine } from "./service.ts";
 
 const ROUTE: Record<string, { fr: string; ar: string }> = {
   oral: { fr: "voie orale", ar: "فموي" },
@@ -9,6 +9,12 @@ const ROUTE: Record<string, { fr: string; ar: string }> = {
   cutaneous: { fr: "cutanée", ar: "موضعي" },
   other: { fr: "autre voie", ar: "طريق آخر" },
 };
+
+/** Une ligne d'ordonnance en texte simple, pour le compte rendu de consultation. */
+export const treatmentLine = (l: PrescriptionLine): { fr: string; ar: string } => ({
+  fr: `${l.dci} ${l.strength} (${l.form}) : ${l.dose} × ${l.perDay} /jour pendant ${l.days} jours, ${ROUTE[l.route]?.fr ?? l.route}`,
+  ar: `${l.dci} ${l.strength} : ${l.dose} × ${l.perDay} يوميا لمدة ${l.days} أيام، ${ROUTE[l.route]?.ar ?? l.route}`,
+});
 
 /** Ordonnance bilingue imprimable, avec le code de vérification (le numéro et sa clé de contrôle). */
 export function renderPrescription(input: { prescription: Prescription; payload: string }): string {

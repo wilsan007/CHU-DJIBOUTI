@@ -242,10 +242,13 @@ export function Modal({
       aria-labelledby={id}
       aria-describedby={describe ? `${id}d` : undefined}
       onCancel={(e) => {
+        // Boîte ouverte par-dessus celle-ci : React fait remonter son événement, qui ne nous concerne pas.
+        if (e.target !== ref.current) return;
         e.preventDefault();
         onClose?.();
       }}
-      onClose={() => {
+      onClose={(e) => {
+        if (e.target !== ref.current) return;
         // Fermée par le navigateur (double Échap) : traitée comme un refus, ou rouverte si la boîte est obligatoire.
         if (!ref.current || ref.current.open) return;
         if (onClose) onClose();
