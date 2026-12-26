@@ -497,3 +497,34 @@ test("une ordonnance signée ne se modifie ni ne se supprime, même par SQL", as
     /ne se modifie pas/,
   );
 });
+
+test("la voie choisie par le médecin est enregistrée et imprimée ; absente ou inconnue, elle est refusée", async () => {
+  const { patient, consultation } = await startConsultation(call, DR1, "Voie");
+  const send = (route?: string) =>
+    call(
+      "doctor",
+      "POST",
+      "/api/prescriptions",
+      {
+        patientId: patient.id,
+        consultationId: consultation.id,
+        lines: [{ drugCode: "PAR-500", dose: 1, perDay: 3, days: 3, route }],
+        overrides: [],
+      },
+      DR1,
+    );
+  assert.equal((await send()).status, 400);
+  assert.equal((await send("")).status, 400);
+  assert.equal((await send("nasale")).status, 400);
+  for (const [route, fr, ar] of [
+    ["injectable", "injectable", "حقن"],
+    ["cutaneous", "cutanée", "موضعي"],
+    ["other", "autre voie", "طريق آخر"],
+  ] as const) {
+    const rx = await send(route);
+    assert.equal(rx.status, 201, rx.raw);
+    const { html } = (await call("doctor", "GET", `/api/prescriptions/${rx.body.id}/print`)).body;
+    assert.ok(html.includes(fr) && html.includes(ar), route);
+    assert.equal(html.includes("voie orale"), false, route);
+  }
+});

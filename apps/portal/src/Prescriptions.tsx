@@ -28,6 +28,7 @@ interface RxLine {
   dose: string;
   perDay: string;
   days: string;
+  /** Vide tant que le médecin n'a pas choisi : une voie supposée finirait imprimée sur l'ordonnance. */
   route: string;
 }
 interface Alert {
@@ -205,7 +206,7 @@ function RxForm({
       setBusy(false);
     }
   };
-  const blocked = valid ? null : t("why.rx");
+  const blocked = !valid ? t("why.rx") : lines.some((l) => !l.route) ? t("why.rxRoute") : null;
 
   return (
     <>
@@ -220,7 +221,7 @@ function RxForm({
             <button
               className="row"
               onClick={() => {
-                change([...lines, { drug: d, dose: "1", perDay: "3", days: "5", route: "oral" }]);
+                change([...lines, { drug: d, dose: "1", perDay: "3", days: "5", route: "" }]);
                 setQ("");
               }}
             >
@@ -278,6 +279,7 @@ function RxForm({
                       value={l.route}
                       onChange={(e) => update(i, { route: e.target.value })}
                     >
+                      <option value="">{t("rx.route.choose")}</option>
                       {ROUTES.map((r) => (
                         <option key={r} value={r}>
                           {t(`rx.route.${r}`)}

@@ -194,7 +194,11 @@ try {
     .locator("button.row", { hasText: AMO.length ? "Amoxicilline" : "" })
     .first()
     .click();
-  await rx.locator("button:has-text('Signer l\\'ordonnance')").click();
+  // La voie n'est jamais supposée : tant qu'elle n'est pas choisie, rien ne se signe.
+  const signer = rx.locator("button:has-text('Signer l\\'ordonnance')");
+  assert.equal(await signer.isDisabled(), true, "voie obligatoire");
+  await rx.locator("select[aria-label^='Voie']").selectOption("injectable");
+  await signer.click();
   await rx.locator("[data-alert='allergy']").waitFor();
   await rx.locator("[role=alert].error, p.error").first().waitFor();
   await shot(doc, "20-consultation-alerte");
@@ -207,7 +211,9 @@ try {
   ]);
   await doc.locator("[role=status]:has-text('signée')").waitFor();
   await popup.waitForLoadState();
-  assert.ok((await popup.content()).includes("Ordonnance"), "ordonnance imprimable ouverte");
+  const paper = await popup.content();
+  assert.ok(paper.includes("Ordonnance"), "ordonnance imprimable ouverte");
+  assert.ok(paper.includes("injectable") && !paper.includes("voie orale"), "voie choisie imprimée");
   await popup.close();
   const rxOf = async () =>
     (await api("dev-pharmacy", `/api/prescriptions?patientId=${patient.id}`, { expect: 200 })).data
@@ -248,7 +254,8 @@ try {
   await mine.locator(`[data-rx="${renewed.number}"] button:has-text('Réviser')`).click();
   const revise = doc.locator("[data-revise]");
   await revise.locator(`input[aria-label^='Jours']`).fill("7");
-  await revise.locator(`select[aria-label^='Voie']`).selectOption("injectable");
+  assert.equal(await revise.locator(`select[aria-label^='Voie']`).inputValue(), "injectable");
+  await revise.locator(`select[aria-label^='Voie']`).selectOption("cutaneous");
   assert.equal(await revise.locator("[data-sign-rx]").isDisabled(), true, "motif exigé");
   await revise.locator("label:has-text('Motif de la révision') input").fill("Durée allongée");
   await revise.locator("[data-sign-rx]").click();
@@ -260,7 +267,7 @@ try {
   const revisedLines = (
     await api("dev-doctor", `/api/prescriptions/${revised.id}`, { expect: 200 })
   ).data.lines;
-  assert.deepEqual([revisedLines[0].days, revisedLines[0].route], [7, "injectable"]);
+  assert.deepEqual([revisedLines[0].days, revisedLines[0].route], [7, "cutaneous"]);
 
   // Annuler, avec un motif : la pharmacie ne la voit plus à servir.
   await mine.locator(`[data-rx="${revised.number}"] button:has-text("Annuler")`).click();

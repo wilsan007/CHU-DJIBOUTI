@@ -120,6 +120,13 @@ Chaque ligne a un test automatique, sauf indication contraire.
 - Défaut trouvé et corrigé : en arabe, « 1 × 3 » s'affichait « 3 × 1 » (écran, ordonnance imprimée, compte rendu) ; écrit en toutes lettres.
 - **Non vérifié** : traduction arabe relue par un soignant, impression sur papier.
 
+### Voie d'administration sur l'ordonnance (26 décembre 2026)
+
+- Défaut : l'écran envoyait toujours « voie orale ». Le médecin choisit maintenant la voie de chaque médicament ; elle est imprimée et montrée à la pharmacie.
+- `pnpm run check` : **326 tests sur 326**. Navigateur : `consultation`, `lab-pharmacy`, et l'ordonnance en arabe sur téléphone.
+- `parcours-complet`, remis à jour, passe jusqu'à l'espace patient, qui demande une passerelle SMS factice. **Non rejoués** : les autres scénarios.
+- Les ordonnances signées avant cette correction portent toutes « voie orale » et ne se modifient pas.
+
 ## Toujours non vérifié
 
 - **Workflow GitHub Actions** : YAML valide et étapes rejouées à la main, mais jamais exécuté sur GitHub (pas de dépôt distant).
