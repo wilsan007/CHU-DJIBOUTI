@@ -294,7 +294,7 @@ function PatientPanel({
   );
 }
 
-function AddAllergy({
+export function AddAllergy({
   patientId,
   onAdded,
 }: {
@@ -344,7 +344,7 @@ function AddAllergy({
 }
 
 /** Le médecin ne voit que les résultats validés par le biologiste. */
-function Results({ patientId }: { patientId: string }): ReactNode {
+export function Results({ patientId }: { patientId: string }): ReactNode {
   const live = useLive(
     useCallback(
       async () =>
@@ -393,7 +393,13 @@ interface OrderDraft {
 const NO_ORDER: OrderDraft = { picked: [], emergency: false, why: "" };
 const ORDER_GROUPS = ["laboratory", "imaging", "hospitalization", "other"] as const;
 
-function OrderForm({ entry, onSent }: { entry: Entry; onSent: (m: string) => void }): ReactNode {
+export function OrderForm({
+  entry,
+  onSent,
+}: {
+  entry: Entry;
+  onSent: (m: string) => void;
+}): ReactNode {
   const [acts, setActs] = useState<Act[] | null>(null);
   const [filter, setFilter] = useState("");
   const [draft, setDraft] = useDraft<OrderDraft>(`order:${entry.id}`);
@@ -544,7 +550,7 @@ interface ImagingDetail {
 }
 
 /** Comptes rendus d'imagerie signés : lecture seule pour le médecin. */
-function ImagingReports({ patientId }: { patientId: string }): ReactNode {
+export function ImagingReports({ patientId }: { patientId: string }): ReactNode {
   const live = useLive(
     useCallback(async () => {
       const list = (

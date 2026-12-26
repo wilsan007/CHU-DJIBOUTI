@@ -38,7 +38,10 @@ interface Row {
 }
 
 /** Contrôle les constantes : impossible = refus ; inhabituelle = confirmation demandée une fois pour toutes. */
-async function checkVitals(tx: Tx, input: RecordInput): Promise<NursingVital[]> {
+export async function checkVitals(
+  tx: Tx,
+  input: Pick<RecordInput, "vitals" | "confirm">,
+): Promise<NursingVital[]> {
   const limits = await vitalLimits(tx);
   if (new Set(input.vitals.map((v) => v.kind)).size !== input.vitals.length)
     throw new DomainError("duplicate_vital", "Une constante est saisie deux fois.", 400);

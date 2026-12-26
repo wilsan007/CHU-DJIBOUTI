@@ -336,7 +336,7 @@ export async function issueInvoice(
  * Clôt les passages terminés du patient dans ce service avant une nouvelle admission. Sans cela, un patient venu une fois
  * ne pourrait plus jamais être réadmis dans le même service. Un passage est terminé quand il n'a pas de séjour en cours et
  * que sa dernière consultation est clôturée, que le patient a quitté la file sans consultation en cours, ou qu'il date de
- * plus de 24 heures sans consultation en cours. Un passage encore actif garde le refus « déjà admis ».
+ * plus de 24 heures sans consultation en cours. Un patient encore au tableau des urgences (moins de 24 heures) y reste. Un passage encore actif garde le refus « déjà admis ».
  */
 async function closeFinishedEncounters(
   tx: Tx,
@@ -349,6 +349,7 @@ async function closeFinishedEncounters(
       where e.patient_id = $1 and e.department_code = $2 and e.status = 'open'
         and not exists (select 1 from hosp.stays s where s.encounter_id = e.id and s.status in ('awaiting_payment', 'admitted', 'discharge_pending'))
         and not exists (select 1 from clinical.consultations c where c.encounter_id = e.id and c.status = 'draft')
+        and not exists (select 1 from emergency.visits v where v.encounter_id = e.id and v.closed_at is null and v.arrived_at > now() - interval '24 hours')
         and (exists (select 1 from clinical.consultations c where c.encounter_id = e.id)
              or exists (select 1 from appointments.queue_entries q where q.encounter_id = e.id and q.status in ('done', 'left'))
              or e.opened_at < now() - interval '24 hours')
@@ -370,7 +371,16 @@ export async function admit(
   ctx: RequestContext,
   input: AdmitInput,
 ): Promise<{ encounter: EncounterSummary; invoice: Invoice }> {
-  return withTransaction(db, async (tx) => {
+  return withTransaction(db, (tx) => admitIn(tx, ctx, input));
+}
+
+/** Même chose dans la transaction de l'appelant (arrivée aux urgences). */
+export async function admitIn(
+  tx: Tx,
+  ctx: RequestContext,
+  input: AdmitInput,
+): Promise<{ encounter: EncounterSummary; invoice: Invoice }> {
+  {
     const patient = await requireActivePatient(tx, input.patientId);
     const department = await requireDepartment(tx, input.departmentCode);
     const payer = await requirePayer(tx, input.payerCode);
@@ -456,7 +466,7 @@ export async function admit(
       },
       invoice,
     };
-  });
+  }
 }
 
 /** Devis avant l'acte : montants calculés, rien n'est enregistré. */

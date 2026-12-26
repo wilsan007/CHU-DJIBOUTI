@@ -41,7 +41,7 @@ interface Template {
   specialty: string;
 }
 
-const VITALS = [
+export const VITALS = [
   "weight",
   "height",
   "systolic",

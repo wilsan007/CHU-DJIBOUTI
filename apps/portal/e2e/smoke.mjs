@@ -81,10 +81,11 @@ try {
   // 1. Réception : création du patient SANS téléphone (facultatif) (avec détection de doublon) et admission.
   const reception = await login(browser, "dev-reception");
   await reception.locator("nav button:has-text('Réception')").waitFor();
-  assert.equal(
-    await reception.locator("nav button").count(),
-    2,
-    "la réception voit son écran et « Mon espace », rien d'autre",
+  const menu = await reception.locator("nav[aria-label='principal'] button").allInnerTexts();
+  assert.deepEqual(
+    menu.map((x) => x.trim()),
+    ["Réception", "Rendez-vous", "Mon espace"],
+    "la réception voit ses deux écrans et « Mon espace », rien d'autre",
   );
   await reception.click("text=Nouveau patient");
   await reception.fill("label:text-is('Prénom') input", "Amina");

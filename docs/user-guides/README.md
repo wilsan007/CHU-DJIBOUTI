@@ -19,6 +19,7 @@ en recto-verso.
 | [11-patient.md](11-patient.md)                                   | patients (à afficher à l'accueil)                  |
 | [12-examens-specialises.md](12-examens-specialises.md)           | médecins, infirmiers, administrateur (P9)          |
 | [13-maternite-enfant-vaccins.md](13-maternite-enfant-vaccins.md) | sages-femmes, infirmiers, médecins, administrateur |
+| [14-urgences-et-rendez-vous.md](14-urgences-et-rendez-vous.md)   | urgences, réception, médecins, administrateur      |
 
 **À relire avant diffusion** : la version arabe doit être relue par un agent du CHU du métier concerné (vocabulaire du
 service) ; les captures d'écran seront ajoutées à partir de l'environnement de formation.

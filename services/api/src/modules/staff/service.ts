@@ -871,3 +871,13 @@ export async function headcount(db: Db, day: string) {
       .reduce((n, [, count]) => n + count, 0),
   };
 }
+
+/** Cette personne (compte de connexion) a-t-elle un congé approuvé ce jour-là ? Pour les agendas de rendez-vous. */
+export async function onApprovedLeave(tx: Tx | Db, userId: string, date: string): Promise<boolean> {
+  const res = await tx.query(
+    `select 1 from staff.leaves l join staff.members m on m.id = l.member_id
+      where m.user_id = $1 and l.status = 'approved' and $2::date between l.starts_on and l.ends_on limit 1`,
+    [userId, date],
+  );
+  return Boolean(res.rowCount);
+}

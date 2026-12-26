@@ -91,6 +91,18 @@ Chaque ligne a un test automatique, sauf indication contraire.
 - **Non vérifié** : usage par une sage-femme ou un pédiatre, traduction arabe relue, impression sur papier. Calendrier vaccinal, âges des examens et courbes
   de référence : à fournir par le CHU.
 
+### Urgences, rendez-vous, agendas et écran d'appel, P1-01 à P1-04 et P2-07 (26 décembre 2026)
+
+- `pnpm run check` : **323 tests sur 323**, dont `emergency.test.ts` (cas normaux, refus, droits, deux saisies simultanées, annulations).
+- `urgences-rendez-vous.mjs` : agenda, absence, rendez-vous pris (créneau perdu entre-temps), reporté, annulé, liste d'attente ; personne
+  non identifiée, tri, box, relevé, sept suites possibles, décision annulée, registre ; rattachement d'identité, file, écran d'appel sans nom
+  et réseau coupé ; arabe et téléphone.
+- `audit-ui` (réception, médecin, infirmier, administrateur : arabe, téléphone et ordinateur), `click-all` (mêmes rôles), `responsive`, et
+  `smoke`, `consultation`, `lab-pharmacy`, `stock`, `staff`, `hosp-imaging`, `direction-admin`, `lab-bridge`, `interface`, `caisse-qr`,
+  `specialites`, `maternite-enfant` rejoués.
+- **Non rejoué** : `patient-portal` (demande une passerelle SMS factice), `pacs`, `https-auth`, `import-patients`. **Non vérifié** : usage réel aux
+  urgences, traduction arabe relue, écran d'appel sur un grand écran de salle. L'échelle de tri et ses délais restent à fournir (D-03).
+
 ## Toujours non vérifié
 
 - **Workflow GitHub Actions** : YAML valide et étapes rejouées à la main, mais jamais exécuté sur GitHub (pas de dépôt distant).

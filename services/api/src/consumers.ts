@@ -1,6 +1,7 @@
 import type { Consumer } from "./events/dispatcher.ts";
 import { appointmentConsumers } from "./modules/appointments/consumers.ts";
 import { billingConsumers } from "./modules/billing/consumers.ts";
+import { emergencyConsumers } from "./modules/emergency/consumers.ts";
 import { imagingConsumers } from "./modules/imaging/consumers.ts";
 import { stockConsumers } from "./modules/stock/consumers.ts";
 import { labConsumers } from "./modules/lab/consumers.ts";
@@ -15,5 +16,6 @@ export function allConsumers(): Consumer[] {
     ...labConsumers,
     ...imagingConsumers,
     ...stockConsumers,
+    ...emergencyConsumers,
   ];
 }

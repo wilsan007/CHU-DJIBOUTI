@@ -230,3 +230,34 @@ export async function moveQueueEntry(
     return entry;
   });
 }
+
+/* ------------------------------------------------------------------ interface pour les urgences */
+
+/** Numéro d'ordre et état dans la file de ces passages. */
+export async function queueStates(
+  db: Db,
+  encounterIds: readonly string[],
+): Promise<Map<string, { ticket: string; status: QueueEntry["status"] }>> {
+  const res = await db.query<{
+    encounter_id: string;
+    ticket: string;
+    status: QueueEntry["status"];
+  }>(
+    "select encounter_id, ticket, status from appointments.queue_entries where encounter_id = any($1::uuid[])",
+    [encounterIds],
+  );
+  return new Map(res.rows.map((r) => [r.encounter_id, { ticket: r.ticket, status: r.status }]));
+}
+
+/** Le patient a quitté le service : il sort de la file, où qu'il en soit. */
+export async function leaveQueueIn(
+  tx: Tx,
+  encounterId: string,
+  to: "done" | "left",
+): Promise<void> {
+  await tx.query(
+    `update appointments.queue_entries set status = $2
+      where encounter_id = $1 and status in ('waiting', 'called', 'in_consultation')`,
+    [encounterId, to],
+  );
+}

@@ -8,12 +8,17 @@ import {
   addToWaitlist,
   bookAppointment,
   cancelAppointment,
+  leaveWaitlist,
   listAppointments,
+  listWaitlist,
   rescheduleAppointment,
 } from "./service.ts";
+import { localDate } from "../../common/time.ts";
 import {
   addAbsence,
+  getAvailability,
   listPractitioners,
+  removeAbsence,
   savePractitioner,
   setAvailability,
   slotsFor,
@@ -87,6 +92,24 @@ export async function registerAppointmentRoutes(app: FastifyInstance, db: Db): P
         parseWith(PractitionerSchema, request.body),
       ),
   );
+  app.get(
+    "/api/schedule/practitioners/:id/availability",
+    { preHandler: requirePermission("appointment:read") },
+    async (request) =>
+      getAvailability(db, (request.params as { id: string }).id, localDate(new Date())),
+  );
+  app.delete(
+    "/api/schedule/practitioners/:id/absences/:absence",
+    { preHandler: requirePermission("schedule:manage") },
+    async (request) => {
+      const p = parseWith(
+        z.object({ id: z.string().min(1), absence: z.coerce.number().int().positive() }),
+        request.params,
+      );
+      await removeAbsence(db, contextOf(request), p.id, p.absence);
+      return { ok: true };
+    },
+  );
   app.put(
     "/api/schedule/practitioners/:id/availability",
     { preHandler: requirePermission("schedule:manage") },
@@ -146,7 +169,11 @@ export async function registerAppointmentRoutes(app: FastifyInstance, db: Db): P
       const q = parseWith(
         z.object({
           practitionerId: z.string().optional(),
+          department: z.string().optional(),
+          /** Un seul jour, ou une période avec `from` et `to`. */
           date: day.optional(),
+          from: day.optional(),
+          to: day.optional(),
           patientId: z.string().uuid().optional(),
           status: z.string().optional(),
         }),
@@ -154,10 +181,12 @@ export async function registerAppointmentRoutes(app: FastifyInstance, db: Db): P
       );
       return {
         appointments: await listAppointments(db, {
-          ...(q.practitionerId ? { practitionerId: q.practitionerId } : {}),
-          ...(q.date ? { date: q.date } : {}),
-          ...(q.patientId ? { patientId: q.patientId } : {}),
-          ...(q.status ? { status: q.status } : {}),
+          practitionerId: q.practitionerId,
+          department: q.department,
+          patientId: q.patientId,
+          status: q.status,
+          from: q.date ?? q.from,
+          to: q.date ?? q.to,
         }),
       };
     },
@@ -199,6 +228,26 @@ export async function registerAppointmentRoutes(app: FastifyInstance, db: Db): P
         ...(w.practitionerId ? { practitionerId: w.practitionerId } : {}),
       });
       return reply.status(201).send(entry);
+    },
+  );
+  app.get(
+    "/api/waitlist",
+    { preHandler: requirePermission("appointment:read") },
+    async (request) => ({
+      waitlist: await listWaitlist(db, (request.query as { department?: string }).department),
+    }),
+  );
+  app.post(
+    "/api/waitlist/:id/cancel",
+    { preHandler: requirePermission("appointment:book") },
+    async (request) => {
+      await leaveWaitlist(
+        db,
+        contextOf(request),
+        (request.params as { id: string }).id,
+        parseWith(CancelSchema, request.body).reason,
+      );
+      return { ok: true };
     },
   );
   app.post(

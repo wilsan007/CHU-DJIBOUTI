@@ -299,12 +299,16 @@ const people = [
   ["Fatouma", "Ahmed", "female", "2001-11-30"],
   ["Idriss", "Moussa", "male", "1972-05-14"],
 ];
-for (const [givenName, familyName, sex, birthDate] of people)
+for (const [givenName, familyName, sex, birthDate] of people) {
+  // Rejouable : un patient d'exemple déjà présent n'est pas recréé.
+  const q = encodeURIComponent(`${givenName} ${familyName}`);
+  const { results } = (await call("dev-reception", `/api/patients?q=${q}`)).data;
+  if (results.some((p) => p.familyName === familyName && p.birthDate === birthDate)) continue;
   await call("dev-reception", "/api/patients", {
     method: "POST",
     body: { givenName, familyName, sex, birthDate, confirmNotDuplicate: true },
-    allow: [409],
-  }).catch(() => {});
+  });
+}
 
 // Une grossesse suivie jusqu'à la naissance, et le carnet du bébé. Personnes et mesures FICTIVES, sans valeur médicale.
 const day = (offset) =>
@@ -368,6 +372,32 @@ if (mother && known.length === 0) {
     lotExpiresOn: day(200),
   });
 }
+// Agendas : les deux médecins de démonstration consultent du dimanche au jeudi ; un agenda déjà réglé n'est pas touché.
+const agendas = (await call("dev-admin", "/api/schedule/practitioners")).data.practitioners;
+for (const [user, displayName, departmentCode] of [
+  ["dev-doctor", "Dr Exemple 1", "CONS"],
+  ["dev-doctor2", "Dr Exemple 2", "CONS"],
+]) {
+  const { id } = (await call(user, "/api/me")).data;
+  if (agendas.some((p) => p.id === id)) continue;
+  const url = `/api/schedule/practitioners/${id}`;
+  await call("dev-admin", url, {
+    method: "PUT",
+    body: { displayName, departmentCode, active: true },
+  });
+  await call("dev-admin", `${url}/availability`, {
+    method: "PUT",
+    body: {
+      rules: [7, 1, 2, 3, 4].map((weekday) => ({
+        weekday,
+        start: "08:00",
+        end: "12:00",
+        slotMinutes: 30,
+      })),
+    },
+  });
+}
+
 console.log(
-  "Données d'exemple chargées : services, catalogues, analyses, stock, lits, 4 patients fictifs et un nouveau-né.",
+  "Données d'exemple chargées : services, catalogues, analyses, stock, lits, agendas, 4 patients fictifs et un nouveau-né.",
 );

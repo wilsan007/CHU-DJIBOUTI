@@ -63,7 +63,7 @@ const isSlotConflict = (error: unknown): boolean =>
 const slotTaken = () =>
   new DomainError("slot_taken", "Ce créneau vient d'être pris. Choisissez-en un autre.", 409);
 
-/** Réserve un créneau dans la transaction `tx`. */
+/** Réserve un créneau dans la transaction `tx` (sans traduire un créneau pris : voir `bookAppointmentIn`). */
 async function bookInTx(
   tx: Tx,
   ctx: RequestContext,
@@ -133,6 +133,44 @@ export async function bookAppointment(
     if (isSlotConflict(error)) throw slotTaken();
     throw error;
   }
+}
+
+/** Réservation dans la transaction de l'appelant (rendez-vous donné à la sortie des urgences). */
+export async function bookAppointmentIn(
+  tx: Tx,
+  ctx: RequestContext,
+  input: { patientId: string; practitionerId: string; startsAt: Date; reason?: string | null },
+): Promise<Appointment> {
+  try {
+    return await bookInTx(tx, ctx, input, new Date());
+  } catch (error) {
+    if (isSlotConflict(error)) throw slotTaken();
+    throw error;
+  }
+}
+
+export async function getAppointment(db: Db | Tx, id: string): Promise<Appointment> {
+  const res = await db.query<Row>(
+    `select ${COLUMNS} from appointments.appointments where id = $1`,
+    [id],
+  );
+  const row = res.rows[0];
+  if (!row) throw notFound("Rendez-vous");
+  return toAppointment(row);
+}
+
+/** Annule le rendez-vous s'il est encore à venir ; déjà honoré ou annulé, il n'est pas touché. */
+export async function cancelIfBookedIn(
+  tx: Tx,
+  ctx: RequestContext,
+  id: string,
+  reason: string,
+): Promise<void> {
+  const res = await tx.query(
+    "select 1 from appointments.appointments where id = $1 and status = 'booked'",
+    [id],
+  );
+  if (res.rowCount) await cancelInTx(tx, ctx, id, reason);
 }
 
 async function cancelInTx(
@@ -235,7 +273,15 @@ export async function rescheduleAppointment(
 
 export async function listAppointments(
   db: Db,
-  filter: { practitionerId?: string; date?: string; patientId?: string; status?: string },
+  filter: {
+    practitionerId?: string | undefined;
+    department?: string | undefined;
+    /** Jours locaux, inclus. */
+    from?: string | undefined;
+    to?: string | undefined;
+    patientId?: string | undefined;
+    status?: string | undefined;
+  },
 ): Promise<Appointment[]> {
   const ids = filter.patientId ? await relatedPatientIds(db, filter.patientId) : null;
   const res = await db.query<Row>(
@@ -246,10 +292,18 @@ export async function listAppointments(
         where ($1::text is null or practitioner_id = $1)
           and ($2::uuid[] is null or patient_id = any($2))
           and ($3::text is null or status = $3)
-          and ($4::date is null or ${localDays("starts_at", "$4")})
+          and ($4::date is null or ${localDays("starts_at", "$4", "coalesce($5::date, $4)")})
+          and ($6::text is null or department_code = $6)
         order by starts_at desc limit 500) recent
       order by starts_at`,
-    [filter.practitionerId ?? null, ids, filter.status ?? null, filter.date ?? null],
+    [
+      filter.practitionerId ?? null,
+      ids,
+      filter.status ?? null,
+      filter.from ?? null,
+      filter.to ?? null,
+      filter.department ?? null,
+    ],
   );
   const list = res.rows.map(toAppointment);
   const people = await patientSummaries(
@@ -357,6 +411,51 @@ export async function addToWaitlist(
       patientId: patient.id,
     });
     return entry;
+  });
+}
+
+/** Patients en attente d'un créneau, du plus ancien au plus récent, avec l'offre en cours. */
+export async function listWaitlist(db: Db, department?: string, now: Date = new Date()) {
+  const res = await db.query<WaitRow>(
+    `select ${WAIT_COLUMNS} from appointments.waitlist
+      where status in ('waiting', 'offered') and ($1::text is null or department_code = $1)
+      order by created_at limit 200`,
+    [department ?? null],
+  );
+  const people = await patientSummaries(
+    db,
+    res.rows.map((r) => r.patient_id),
+  );
+  return res.rows.map((r) => ({
+    ...toWait(r),
+    /** Le créneau proposé est passé : l'offre n'est plus acceptable. */
+    expired: r.offered_slot !== null && r.offered_slot <= now,
+    patient: people.get(r.patient_id) ?? null,
+  }));
+}
+
+export async function leaveWaitlist(
+  db: Db,
+  ctx: RequestContext,
+  id: string,
+  reason: string,
+): Promise<void> {
+  await withTransaction(db, async (tx) => {
+    const res = await tx.query<{ patient_id: string }>(
+      `update appointments.waitlist set status = 'cancelled'
+        where id = $1 and status in ('waiting', 'offered') returning patient_id`,
+      [id],
+    );
+    const row = res.rows[0];
+    if (!row)
+      throw new DomainError("not_waiting", "Ce patient n'est plus dans la liste d'attente.", 409);
+    await writeAudit(tx, ctx, {
+      action: "waitlist.cancel",
+      entityType: "waitlist",
+      entityId: id,
+      patientId: row.patient_id,
+      detail: { reason },
+    });
   });
 }
 

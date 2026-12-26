@@ -72,6 +72,16 @@ const SCREENS: Screen[] = [
       import("./screens/Hospitalization.tsx").then((m) => ({ default: m.Hospitalization })),
   },
   {
+    id: "emergency",
+    permission: "emergency:read",
+    load: () => import("./screens/Emergency.tsx").then((m) => ({ default: m.Emergency })),
+  },
+  {
+    id: "appointments",
+    permission: "appointment:book",
+    load: () => import("./screens/Appointments.tsx").then((m) => ({ default: m.Appointments })),
+  },
+  {
     id: "maternity",
     permission: "maternity:read",
     load: () => import("./screens/Maternity.tsx").then((m) => ({ default: m.Maternity })),
@@ -110,6 +120,11 @@ const SCREENS: Screen[] = [
     load: () => import("./screens/Direction.tsx").then((m) => ({ default: m.Direction })),
   },
   {
+    id: "schedules",
+    permission: "schedule:manage",
+    load: () => import("./screens/Schedules.tsx").then((m) => ({ default: m.Schedules })),
+  },
+  {
     id: "catalog",
     permission: "catalog:manage",
     load: () => import("./screens/Catalog.tsx").then((m) => ({ default: m.Catalog })),
@@ -120,6 +135,10 @@ const SCREENS: Screen[] = [
     load: () => import("./screens/Admin.tsx").then((m) => ({ default: m.Admin })),
   },
 ];
+/** Écran d'appel de la salle d'attente, ouvert dans sa propre fenêtre : `/?affichage=URG`. */
+const QueueDisplay = lazy(() =>
+  import("./screens/QueueDisplay.tsx").then((m) => ({ default: m.QueueDisplay })),
+);
 const VIEWS = new Map(SCREENS.map((s) => [s.id, lazy(s.load)]));
 
 /** Petites préférences d'affichage : sans stockage, la valeur par défaut s'applique. */
@@ -141,6 +160,19 @@ const local = (): Storage => localStorage;
 const session = (): Storage => sessionStorage;
 
 export function App(): ReactNode {
+  const department = new URLSearchParams(window.location.search).get("affichage");
+  if (!department) return <Portal />;
+  return (
+    <Guard>
+      <Suspense fallback={<Skeleton rows={6} />}>
+        <QueueDisplay department={department} />
+      </Suspense>
+      <SessionDialog />
+    </Guard>
+  );
+}
+
+function Portal(): ReactNode {
   const lang = useLang();
   const [me, setMe] = useState<Me | null>(null);
   const [error, setError] = useState<unknown>(null);

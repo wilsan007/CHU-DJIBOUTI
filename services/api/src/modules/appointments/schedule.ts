@@ -3,6 +3,7 @@ import { isoWeekday, localDate, localToUtc, minutesOfDay } from "../../common/ti
 import { withTransaction, type Db, type Tx } from "../../db.ts";
 import { DomainError, notFound } from "../../errors.ts";
 import { requireDepartment } from "../catalog/service.ts";
+import { onApprovedLeave } from "../staff/service.ts";
 
 export interface Practitioner {
   id: string;
@@ -166,6 +167,68 @@ export async function addAbsence(
   });
 }
 
+/** Semaine type et absences à venir d'un praticien. */
+export async function getAvailability(db: Db, practitionerId: string, today: string) {
+  const rules = await db.query<{
+    weekday: number;
+    start_time: string;
+    end_time: string;
+    slot_minutes: number;
+  }>(
+    `select weekday, start_time::text, end_time::text, slot_minutes from appointments.availability
+      where practitioner_id = $1 order by weekday, start_time`,
+    [practitionerId],
+  );
+  const absences = await db.query<{
+    id: string;
+    from_date: string;
+    to_date: string;
+    reason: string | null;
+  }>(
+    `select id, from_date::text, to_date::text, reason from appointments.absences
+      where practitioner_id = $1 and to_date >= $2::date order by from_date`,
+    [practitionerId, today],
+  );
+  return {
+    rules: rules.rows.map((r): AvailabilityRule => ({
+      weekday: r.weekday,
+      start: hhmm(r.start_time),
+      end: hhmm(r.end_time),
+      slotMinutes: r.slot_minutes,
+    })),
+    absences: absences.rows.map((a) => ({
+      id: Number(a.id),
+      from: a.from_date,
+      to: a.to_date,
+      reason: a.reason,
+    })),
+  };
+}
+
+/** Absence saisie par erreur : les créneaux redeviennent libres. */
+export async function removeAbsence(
+  db: Db,
+  ctx: RequestContext,
+  practitionerId: string,
+  absenceId: number,
+): Promise<void> {
+  await withTransaction(db, async (tx) => {
+    const res = await tx.query<{ from_date: string; to_date: string }>(
+      `delete from appointments.absences where id = $1 and practitioner_id = $2
+       returning from_date::text, to_date::text`,
+      [absenceId, practitionerId],
+    );
+    const row = res.rows[0];
+    if (!row) throw notFound("Absence");
+    await writeAudit(tx, ctx, {
+      action: "schedule.absence-remove",
+      entityType: "practitioner",
+      entityId: practitionerId,
+      detail: { from: row.from_date, to: row.to_date },
+    });
+  });
+}
+
 /**
  * Créneaux d'un jour local : libres, pris ou en absence. `ignoreAppointment` : rendez-vous en cours de report, dont la place
  * se libère dans la même transaction.
@@ -185,6 +248,8 @@ export async function slotsFor(
     "select 1 from appointments.absences where practitioner_id = $1 and $2::date between from_date and to_date",
     [practitionerId, date],
   );
+  // Congé approuvé par les ressources humaines : même effet qu'une absence saisie dans l'agenda.
+  const away = Boolean(absent.rowCount) || (await onApprovedLeave(tx, practitionerId, date));
   const booked = await tx.query<{ starts_at: Date; ends_at: Date }>(
     `select starts_at, ends_at from appointments.appointments
       where practitioner_id = $1 and status in ('booked', 'arrived')
@@ -212,7 +277,7 @@ export async function slotsFor(
       slots.push({
         startsAt: start.toISOString(),
         endsAt: end.toISOString(),
-        status: absent.rowCount ? "absent" : taken(start, end) ? "booked" : "free",
+        status: away ? "absent" : taken(start, end) ? "booked" : "free",
       });
     }
   }

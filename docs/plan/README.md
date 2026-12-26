@@ -32,10 +32,10 @@ Statuts : à faire, en cours, en relecture, fait, bloqué. « Taille » : S (un 
 | P0-04                                      | Écritures sans doublon (correctif)                    | P0-03        | 0024       | M      | fait                                   |
 | P0-05                                      | Codes SMS et migrations protégés (correctif)          | P0-04        |            | S      | fait                                   |
 | P0-06                                      | Dossier patient après la consultation                 | P0-01        |            | M      | à faire                                |
-| [P1-01](03-P1-ecrans.md)                   | Patient non identifié, âge estimé                     | P0-00        |            | S      | à faire                                |
-| P1-03                                      | Agendas des praticiens                                | P0-00        |            | M      | à faire                                |
-| P1-02                                      | Rendez-vous et liste d'attente                        | P1-03        |            | M      | à faire                                |
-| P1-04                                      | File d'attente et écran d'appel                       | P0-01        |            | S      | à faire                                |
+| [P1-01](03-P1-ecrans.md)                   | Patient non identifié, âge estimé                     | P0-00        |            | S      | fait                                   |
+| P1-03                                      | Agendas des praticiens                                | P0-00        |            | M      | fait                                   |
+| P1-02                                      | Rendez-vous et liste d'attente                        | P1-03        |            | M      | fait                                   |
+| P1-04                                      | File d'attente et écran d'appel                       | P0-01        |            | S      | fait                                   |
 | P1-05                                      | Doublons, import, préférences                         | P0-00        |            | M      | à faire                                |
 | P1-06                                      | Compléments de la consultation                        | P0-06        |            | M      | à faire                                |
 | P1-07                                      | Compléments des catalogues                            | P0-00        | 0026       | M      | à faire                                |
@@ -48,7 +48,7 @@ Statuts : à faire, en cours, en relecture, fait, bloqué. « Taille » : S (un 
 | P2-04                                      | Administration des médicaments                        | P2-03        | 0028       | L      | à faire                                |
 | P2-05                                      | Changement de lit, annulation                         | P0-03        | 0029       | M      | à faire                                |
 | P2-06                                      | Évolution et compte rendu de sortie                   | P2-03        | 0030       | L      | à faire                                |
-| P2-07                                      | Urgences : tri et suivi                               | P0-03, P1-01 | 0031       | L      | à faire (mise en service : D-03)       |
+| P2-07                                      | Urgences : tri et suivi                               | P0-03, P1-01 | 0031       | L      | fait (mise en service : D-03)          |
 | P2-08                                      | Tarif de nuit par service                             | P2-05        |            | M      | bloqué (Q24)                           |
 | P2-09                                      | Seuils des constantes par âge                         | P1-07        | 0032       | M      | à faire (valeurs : Q12)                |
 | [P3-01](05-P3-facturation.md)              | Créances des organismes                               | P1-09        | 0033       | L      | à faire                                |

@@ -157,7 +157,12 @@ export interface CreateStayInput {
  * à la caisse d'abord, avec ou sans remise : l'entrée au lit n'est possible qu'ensuite (règle de la caisse).
  */
 export async function createStay(db: Db, ctx: RequestContext, input: CreateStayInput) {
-  return withTransaction(db, async (tx) => {
+  return withTransaction(db, (tx) => createStayIn(tx, ctx, input));
+}
+
+/** Même chose dans la transaction de l'appelant (décision prise aux urgences). */
+export async function createStayIn(tx: Tx, ctx: RequestContext, input: CreateStayInput) {
+  {
     const night = input.items.filter((i) => i.actCode === NIGHT_ACT);
     if (night.length !== 1 || night[0]?.quantity !== 1)
       throw new DomainError(
@@ -213,6 +218,34 @@ export async function createStay(db: Db, ctx: RequestContext, input: CreateStayI
       detail: { number, orderNumber: order.number },
     });
     return { ...toStay(stay), order };
+  }
+}
+
+/** Séjour demandé par erreur : annulé tant que le patient n'est pas au lit et qu'aucun service n'a commencé. */
+export async function cancelStayIn(
+  tx: Tx,
+  ctx: RequestContext,
+  stayId: string,
+  reason: string,
+): Promise<void> {
+  const stay = await lockStay(tx, stayId);
+  if (stay.status === "cancelled") return;
+  const started = (await ticketsOf(tx, stay.initial_order_id)).some(
+    (t) => t.status === "in_progress" || t.status === "completed",
+  );
+  if (stay.status !== "awaiting_payment" || started)
+    throw new DomainError(
+      "stay_started",
+      "Le séjour a déjà commencé : il se termine par une sortie, pas par une annulation.",
+      409,
+    );
+  await tx.query("update hosp.stays set status = 'cancelled' where id = $1", [stayId]);
+  await writeAudit(tx, ctx, {
+    action: "stay.cancel",
+    entityType: "stay",
+    entityId: stayId,
+    patientId: stay.patient_id,
+    detail: { number: stay.number, reason },
   });
 }
 
