@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { api, can } from "../api.ts";
+import { showTime } from "../care.tsx";
 import { DepartmentPicker, useDepartment } from "../department.tsx";
 import { label, t } from "../i18n.ts";
 import { Icon } from "../icons.tsx";
@@ -7,6 +8,7 @@ import { SpecialtyHistory } from "../SpecialtyForms.tsx";
 import {
   Allergies,
   Btn,
+  Callout,
   Empty,
   ErrorBox,
   Notice,
@@ -18,6 +20,7 @@ import {
   fdj,
   useDraft,
   useLive,
+  useLiveFor,
 } from "../ui.tsx";
 import { ConsultationPanel } from "./Consultation.tsx";
 import { DicomStudies, openImage, type Study } from "./Imaging.tsx";
@@ -178,7 +181,7 @@ export function Doctor(): ReactNode {
 }
 
 /** Messages du laboratoire au prescripteur : valeurs critiques (avec accusé de réception) et rejets d'échantillon. */
-function Notifications(): ReactNode {
+export function Notifications(): ReactNode {
   const [failure, setError] = useState<unknown>(null);
   const live = useLive(
     useCallback(
@@ -343,22 +346,30 @@ export function AddAllergy({
   );
 }
 
-/** Le médecin ne voit que les résultats validés par le biologiste. */
+interface VisibleResults {
+  results: LabResult[];
+  /** Résultats existants que cette personne ne peut pas lire. */
+  hidden: number;
+  access: { basis: string; until: string | null };
+}
+
+/** Résultats validés par le biologiste, pour le prescripteur et l'équipe en charge ; les autres peuvent ouvrir un accès d'urgence. */
 export function Results({ patientId }: { patientId: string }): ReactNode {
-  const live = useLive(
-    useCallback(
-      async () =>
-        (await api<{ results: LabResult[] }>(`/api/lab/patients/${patientId}/results`)).results,
-      [patientId],
-    ),
+  const live = useLiveFor(
+    useCallback(() => api<VisibleResults>(`/api/lab/patients/${patientId}/results`), [patientId]),
     5000,
   );
-  const results = live.data ?? [];
-  if (results.length === 0) return <ErrorBox error={live.error} />;
+  const { results = [], hidden = 0, access } = live.data ?? {};
+  if (results.length === 0 && hidden === 0) return <ErrorBox error={live.error} />;
   return (
     <div className="block" data-results>
       <h3>{t("doctor.results")}</h3>
       <ErrorBox error={live.error} />
+      {access?.until && (
+        <Callout tone="warn">
+          {t("doctor.results.emergencyUntil", { until: showTime(access.until) })}
+        </Callout>
+      )}
       <ul className="plain results">
         {results.map((r) => (
           <li key={r.id} className="item">
@@ -381,6 +392,73 @@ export function Results({ patientId }: { patientId: string }): ReactNode {
           </li>
         ))}
       </ul>
+      {hidden > 0 && (
+        <EmergencyAccess
+          key={patientId}
+          patientId={patientId}
+          hidden={hidden}
+          onOpened={live.reload}
+        />
+      )}
+    </div>
+  );
+}
+
+/** Jamais de blocage sec : le soignant écrit son motif, l'accès s'ouvre aussitôt et reste tracé à son nom. */
+function EmergencyAccess({
+  patientId,
+  hidden,
+  onOpened,
+}: {
+  patientId: string;
+  hidden: number;
+  onOpened: () => Promise<void>;
+}): ReactNode {
+  const [asking, setAsking] = useState(false);
+  const [reason, setReason] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<unknown>(null);
+  const open = async (): Promise<void> => {
+    setError(null);
+    setBusy(true);
+    try {
+      await api(`/api/lab/patients/${patientId}/emergency-access`, {
+        method: "POST",
+        body: { reason: reason.trim() },
+      });
+      await onOpened();
+    } catch (e) {
+      setError(e);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="stack" data-hidden-results>
+      <Callout>{t("doctor.results.hidden", { n: hidden })}</Callout>
+      {asking ? (
+        <>
+          <label>
+            {t("doctor.results.emergencyWhy")}
+            <textarea value={reason} maxLength={500} onChange={(e) => setReason(e.target.value)} />
+          </label>
+          <Btn
+            why={
+              reason.trim().length < 10
+                ? t("why.reason", { n: 10 })
+                : busy
+                  ? t("common.loading")
+                  : null
+            }
+            onClick={() => void open()}
+          >
+            {t("doctor.results.emergencyOpen")}
+          </Btn>
+        </>
+      ) : (
+        <button onClick={() => setAsking(true)}>{t("doctor.results.emergency")}</button>
+      )}
+      <ErrorBox error={error} />
     </div>
   );
 }

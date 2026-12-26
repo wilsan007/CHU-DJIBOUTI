@@ -13,7 +13,7 @@
 4. **Résultat** : saisie manuelle ou, si l'automate est relié, arrivée automatique sur le **bon échantillon** (jamais un autre).
 5. **« Validation technique »** quand tous les résultats sont saisis.
 
-**Biologiste** (une autre personne que le technicien) 6. **« Validation biologique »** : seul un résultat **validé** devient visible du médecin et du patient. 7. **Valeurs critiques** : le médecin est alerté et doit accuser réception ; sans accusé, escalade au responsable désigné.
+**Biologiste** (une autre personne que le technicien) 6. **« Validation biologique »** : seul un résultat **validé** devient visible du prescripteur, de l'équipe en charge et du patient (fiche 3). 7. **Valeurs critiques** : le prescripteur (médecin ou infirmier) est alerté et doit accuser réception ; sans accusé, escalade au responsable désigné.
 Réglez les **plages de référence** (par sexe et âge) : le système ne signale « normal / bas / haut / critique » qu'avec elles.
 
 **À retenir** : _deux personnes distinctes_ valident. Une analyse « non configurée » se signale au biologiste (catalogue à compléter).
@@ -31,8 +31,8 @@ Réglez les **plages de référence** (par sexe et âge) : le système ne signal
 ٥. **«المصادقة التقنية»** عند إدخال كل النتائج.
 
 **الطبيب الحيوي** (شخص غير التقني)
-٦. **«المصادقة الحيوية»**: النتيجة **المصادَق عليها** وحدها تصبح مرئية للطبيب وللمريض.
-٧. **القيم الحرجة**: يُنبَّه الطبيب وعليه الإشعار بالاستلام؛ بلا إشعار يُصعَّد الأمر إلى المسؤول المعيَّن. اضبط **المجالات المرجعية**
+٦. **«المصادقة الحيوية»**: النتيجة **المصادَق عليها** وحدها تصبح مرئية لمن طلبها وللفريق المتكفل وللمريض (البطاقة ٣).
+٧. **القيم الحرجة**: يُنبَّه من طلب التحليل (طبيب أو ممرض) وعليه الإشعار بالاستلام؛ بلا إشعار يُصعَّد الأمر إلى المسؤول المعيَّن. اضبط **المجالات المرجعية**
 (حسب الجنس والعمر): لا يشير النظام إلى «طبيعي / منخفض / مرتفع / حرج» إلا بها.
 
 **للتذكير**: _شخصان مختلفان_ يصادقان. التحليل «غير المهيّأ» يُبلَّغ به الطبيب الحيوي (الدليل يحتاج إكمالًا).

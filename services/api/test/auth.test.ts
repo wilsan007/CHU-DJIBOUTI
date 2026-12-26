@@ -154,6 +154,17 @@ test("matrice des droits : séparation des tâches", () => {
       assert.equal(has(role, p), ["doctor", "nurse"].includes(role), `${role} ${p}`);
     for (const p of ["emergency:read", "emergency:write"] as const)
       assert.equal(has(role, p), ["doctor", "nurse"].includes(role), `${role} ${p}`);
+    // Résultats d'analyses : laboratoire et soignants ; l'accès d'urgence motivé ne concerne que les soignants.
+    assert.equal(
+      has(role, "lab:read"),
+      ["doctor", "nurse", "lab", "biologist"].includes(role),
+      `${role} lab:read`,
+    );
+    assert.equal(
+      has(role, "lab:emergency-access"),
+      ["doctor", "nurse"].includes(role),
+      `${role} lab:emergency-access`,
+    );
     assert.equal(has(role, "emergency:decide"), role === "doctor", `${role} emergency:decide`);
     assert.equal(has(role, "catalog:manage"), role === "admin", `${role} catalog:manage`);
     assert.equal(has(role, "schedule:manage"), role === "admin", `${role} schedule:manage`);

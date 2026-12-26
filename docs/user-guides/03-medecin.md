@@ -25,6 +25,12 @@ suite, la caisse régularise ensuite. Tout est tracé à votre nom.
 **Valeur critique** (ex. glycémie 30 mmol/L) : un message rouge apparaît ; cliquez **« Accusé de réception »**. Sans accusé dans
 le délai fixé, le système prévient le responsable désigné.
 
+**Résultats d'analyses : qui les lit ?** Vous lisez ceux que **vous avez demandés**, et tous ceux d'un patient **dont vous avez la
+charge** : patient que vous avez appelé, consultation en cours, patient des urgences que vous suivez, patient hospitalisé dans votre
+service. Pour un autre patient, l'écran indique seulement que des résultats existent. En cas de besoin : **« Demander un accès
+d'urgence »**, écrivez le **motif**, **« Ouvrir l'accès d'urgence »**. L'accès s'ouvre aussitôt, dure **12 heures** et reste
+enregistré à votre nom.
+
 **Hospitaliser** : écran « Hospitalisation » → « Nouveau séjour » (voir fiche infirmier).
 
 **Maternité, enfant et vaccins** : écrans « Maternité » et « Carnet de l'enfant » (fiche 13).
@@ -50,6 +56,10 @@ le délai fixé, le système prévient le responsable désigné.
 
 **قيمة حرجة** (مثل سكر 30 ملمول/لتر): تظهر رسالة حمراء؛ اضغط **«إشعار بالاستلام»**. بلا إشعار في المدة المحددة ينبّه النظام
 المسؤول المعيَّن.
+
+**من يطّلع على نتائج التحاليل؟** تقرأ النتائج التي **طلبتها أنت**، وكل نتائج المريض **الذي تتكفل به**: مريض ناديته، استشارة جارية،
+مريض في الطوارئ تتابعه، أو مريض منوَّم في مصلحتك. لغيره من المرضى تخبرك الشاشة بوجود نتائج فقط. عند الحاجة: **«طلب اطلاع طارئ»**،
+اكتب **السبب**، ثم **«فتح الاطلاع الطارئ»**. يُفتح فورًا لمدة **12 ساعة** ويُسجَّل باسمك.
 
 **الإيواء**: شاشة «الاستشفاء» ← «إقامة جديدة» (انظر بطاقة الممرض).
 

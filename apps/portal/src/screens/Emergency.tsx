@@ -36,7 +36,7 @@ import {
   useLiveFor,
 } from "../ui.tsx";
 import { ConsultationPanel, VITALS } from "./Consultation.tsx";
-import { AddAllergy, ImagingReports, OrderForm, Results } from "./Doctor.tsx";
+import { AddAllergy, ImagingReports, Notifications, OrderForm, Results } from "./Doctor.tsx";
 import { NewPatient, UnknownFields, unknownBody, type UnknownPerson } from "./Reception.tsx";
 
 interface Level {
@@ -179,6 +179,7 @@ export function Emergency(): ReactNode {
       <div className="stack">
         <ErrorBox error={live.error} />
         <Notice>{notice}</Notice>
+        {can("lab:read") && <Notifications />}
         {tab === "register" ? (
           <Register levels={board?.levels ?? []} onOpen={open} />
         ) : (

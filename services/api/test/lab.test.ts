@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
+import { ROLES, type Role } from "../src/auth/permissions.ts";
 import { cardPayload } from "../src/modules/identity/card.ts";
 import { escalateOverdue, specimenPayload } from "../src/modules/lab/service.ts";
 import { createTestApp, type TestApp } from "./support/app.ts";
@@ -44,11 +45,15 @@ after(async () => {
 });
 
 /** Parcours complet jusqu'à la demande du laboratoire : demande du médecin, paiement à la caisse, ticket. */
-async function labRequest(items: { actCode: string; quantity: number }[], doctor = DR) {
+async function labRequest(
+  items: { actCode: string; quantity: number }[],
+  doctor = DR,
+  role: Role = "doctor",
+) {
   const patient = await newPatient(call, "Labo");
   const admission = await admitPatient(call, patient.id);
   const order = await call(
-    "doctor",
+    role,
     "POST",
     "/api/service-orders",
     { patientId: patient.id, encounterId: admission.encounter.id, items },
@@ -81,6 +86,7 @@ async function labRequest(items: { actCode: string; quantity: number }[], doctor
   );
   return {
     patient,
+    admission,
     orderId: order.body.id as string,
     request: list.body.requests[0] as {
       id: string;
@@ -91,8 +97,12 @@ async function labRequest(items: { actCode: string; quantity: number }[], doctor
   };
 }
 
-async function collected(items = [{ actCode: "LAB-GLY", quantity: 1 }]) {
-  const r = await labRequest(items);
+async function collected(
+  items = [{ actCode: "LAB-GLY", quantity: 1 }],
+  prescriber = DR,
+  role: Role = "doctor",
+) {
+  const r = await labRequest(items, prescriber, role);
   const sp = await call(
     "lab",
     "POST",
@@ -103,8 +113,12 @@ async function collected(items = [{ actCode: "LAB-GLY", quantity: 1 }]) {
   assert.equal(sp.status, 201, sp.raw);
   return { ...r, specimen: sp.body as { id: string; number: string; payload: string } };
 }
-async function received(items?: { actCode: string; quantity: number }[]) {
-  const c = await collected(items);
+async function received(
+  items?: { actCode: string; quantity: number }[],
+  prescriber = DR,
+  role: Role = "doctor",
+) {
+  const c = await collected(items, prescriber, role);
   const rc = await call(
     "lab",
     "POST",
@@ -843,4 +857,240 @@ test("un ticket d'analyses ne se termine pas à la main tant qu'un résultat val
     [ticket.rows[0]?.ticket_id],
   );
   assert.equal(after.rows[0]?.status, "in_progress", "le ticket reste à faire");
+});
+
+/* ------------------------------------------------------------------ qui lit les résultats (D-18) */
+
+const OTHER = "dr-autre";
+
+/** Glycémie validée par le biologiste, prescrite par `prescriber`. */
+async function validatedResult(value = 5, prescriber = DR, role: Role = "doctor") {
+  await setGlyRanges();
+  const c = await received(undefined, prescriber, role);
+  const step = async (who: Role, path: string, body: unknown, sub: string) => {
+    const res = await call(who, "POST", `/api/lab/specimens/${c.specimen.id}/${path}`, body, sub);
+    assert.ok(res.status < 300, res.raw);
+  };
+  await step("lab", "results", { testCode: "GLY", value }, TECH);
+  await step("lab", "validate-technical", {}, TECH);
+  await step("biologist", "validate-biological", {}, BIO);
+  return c;
+}
+const read = async (patientId: string, sub: string, role: Role = "doctor") => {
+  const res = await call(role, "GET", `/api/lab/patients/${patientId}/results`, undefined, sub);
+  assert.equal(res.status, 200, res.raw);
+  return res.body as {
+    results: { value: number }[];
+    hidden: number;
+    access: { basis: string; until: string | null };
+  };
+};
+const summary = (r: Awaited<ReturnType<typeof read>>) => [
+  r.access.basis,
+  r.results.length,
+  r.hidden,
+];
+
+test("D-18 : le prescripteur lit ses analyses ; un autre médecin sait qu'elles existent, sans aucune valeur", async () => {
+  const c = await validatedResult(5.7);
+  assert.deepEqual(summary(await read(c.patient.id, DR)), ["prescriber", 1, 0]);
+  const other = await read(c.patient.id, OTHER);
+  assert.deepEqual(summary(other), ["prescriber", 0, 1]);
+  assert.equal(JSON.stringify(other).includes("5.7"), false, "aucune valeur ne sort");
+  assert.deepEqual(summary(await read(c.patient.id, "inf-autre", "nurse")), ["prescriber", 0, 1]);
+  assert.deepEqual(summary(await read(c.patient.id, TECH, "lab")), ["laboratory", 1, 0]);
+
+  const report = (sub: string) =>
+    call("doctor", "GET", `/api/lab/requests/${c.request.id}/report`, undefined, sub);
+  assert.equal((await report(DR)).status, 200);
+  const refused = await report(OTHER);
+  assert.equal(refused.status, 403);
+  assert.equal(refused.body.error.code, "lab_access_denied");
+
+  for (const role of ["cashier", "reception", "pharmacy", "imaging", "direction", "admin"] as const)
+    assert.equal(
+      (await call(role, "GET", `/api/lab/patients/${c.patient.id}/results`)).status,
+      403,
+      role,
+    );
+});
+
+test("D-18 : accès d'urgence motivé, personnel, limité dans le temps, tracé et ineffaçable", async () => {
+  const c = await validatedResult();
+  const url = `/api/lab/patients/${c.patient.id}/emergency-access`;
+  const reason = "Malaise en salle d'attente, médecin traitant absent";
+  assert.equal((await call("doctor", "POST", url, {}, OTHER)).status, 400);
+  assert.equal((await call("doctor", "POST", url, { reason: "   urgent    " }, OTHER)).status, 400);
+  for (const role of ROLES)
+    if (role !== "doctor" && role !== "nurse")
+      assert.equal((await call(role, "POST", url, { reason })).status, 403, role);
+  assert.equal(
+    (
+      await call(
+        "doctor",
+        "POST",
+        "/api/lab/patients/00000000-0000-4000-8000-000000000000/emergency-access",
+        { reason },
+        OTHER,
+      )
+    ).status,
+    404,
+  );
+  assert.deepEqual(summary(await read(c.patient.id, OTHER)), ["prescriber", 0, 1]);
+
+  const opened = await call("doctor", "POST", url, { reason }, OTHER);
+  assert.equal(opened.status, 201, opened.raw);
+  const after = await read(c.patient.id, OTHER);
+  assert.deepEqual(summary(after), ["emergency_access", 1, 0]);
+  assert.equal(after.access.until, opened.body.until);
+  assert.equal(
+    (await call("doctor", "GET", `/api/lab/requests/${c.request.id}/report`, undefined, OTHER))
+      .status,
+    200,
+  );
+  assert.deepEqual(summary(await read(c.patient.id, "dr-tiers")), ["prescriber", 0, 1]);
+
+  const audit = await db.owner.query<{ actor_id: string; detail: unknown }>(
+    "select actor_id, detail from audit.log where action = 'lab.emergency-access' and patient_id = $1",
+    [c.patient.id],
+  );
+  assert.equal(audit.rows.length, 1);
+  assert.equal(audit.rows[0]?.actor_id, OTHER);
+  assert.equal(JSON.stringify(audit.rows[0]?.detail).includes("Malaise"), false);
+  const kept = await db.owner.query<{ reason: string }>(
+    "select reason from lab.emergency_accesses where patient_id = $1",
+    [c.patient.id],
+  );
+  assert.equal(kept.rows[0]?.reason, reason);
+  await assert.rejects(
+    db.app.query("update lab.emergency_accesses set reason = 'autre motif écrit'"),
+    /permission denied/,
+  );
+  await assert.rejects(db.app.query("delete from lab.emergency_accesses"), /permission denied/);
+
+  await db.owner.query(
+    "update lab.emergency_accesses set granted_at = now() - interval '13 hours', expires_at = now() - interval '1 hour' where patient_id = $1",
+    [c.patient.id],
+  );
+  assert.deepEqual(summary(await read(c.patient.id, OTHER)), ["prescriber", 0, 1], "accès expiré");
+});
+
+test("D-18 : l'équipe en charge lit tout, le temps de la prise en charge", async () => {
+  const c = await validatedResult();
+  const id = c.patient.id;
+  const inCharge = async (sub: string, role: Role = "doctor") =>
+    (await read(id, sub, role)).access.basis === "care_team";
+  assert.equal(await inCharge(OTHER), false);
+
+  // Patient appelé dans la file.
+  const entry = await db.owner.query<{ id: string }>(
+    "select id from appointments.queue_entries where patient_id = $1",
+    [id],
+  );
+  const called = await call(
+    "doctor",
+    "POST",
+    `/api/queue/${entry.rows[0]?.id}/call`,
+    undefined,
+    OTHER,
+  );
+  assert.equal(called.status, 200, called.raw);
+  assert.equal(await inCharge(OTHER), true, "patient appelé");
+  await db.owner.query(
+    "update appointments.queue_entries set queue_date = queue_date - 1 where id = $1",
+    [entry.rows[0]?.id],
+  );
+  assert.equal(await inCharge(OTHER), true, "la garde passe minuit");
+  await db.owner.query("update appointments.queue_entries set status = 'done' where id = $1", [
+    entry.rows[0]?.id,
+  ]);
+  assert.equal(await inCharge(OTHER), false, "patient reparti");
+
+  // Consultation en cours, puis clôturée.
+  await db.owner.query(
+    "insert into clinical.consultations (patient_id, encounter_id, practitioner_id) values ($1, $2, 'dr-consult')",
+    [id, c.admission.encounter.id],
+  );
+  assert.equal(await inCharge("dr-consult"), true, "consultation en cours");
+  await db.owner.query(
+    "update clinical.consultations set status = 'closed', closed_at = now(), closed_by = 'dr-consult' where practitioner_id = 'dr-consult'",
+  );
+  assert.equal(await inCharge("dr-consult"), false, "consultation clôturée");
+
+  // Hospitalisé : le demandeur, celui qui a admis, et le personnel du service (affecté ou de garde).
+  const agent = async (user: string, department: string, status = "active") =>
+    (
+      await db.owner.query<{ id: string }>(
+        `insert into staff.members (matricule, given_name, family_name, category, job_title, department_code, status, hired_on, user_id, created_by)
+         values ($1, 'Agent', 'Essai', 'nurse', 'Infirmier', $2, $3, '2020-01-01', $1, 'test') returning id`,
+        [user, department, status],
+      )
+    ).rows[0]?.id;
+  await agent("inf-hosp", "HOSP");
+  await agent("inf-conge", "HOSP", "on_leave");
+  await agent("inf-mat", "MAT");
+  const onCall = await agent("inf-garde", "MAT");
+  await db.owner.query(
+    `insert into staff.shifts (member_id, department_code, kind, starts_at, ends_at, created_by)
+     values ($1, 'HOSP', 'night', now() - interval '1 hour', now() + interval '8 hours', 'test')`,
+    [onCall],
+  );
+  assert.equal(await inCharge("inf-hosp", "nurse"), false, "pas encore hospitalisé");
+  const stay = await db.owner.query<{ id: string }>(
+    `insert into hosp.stays (number, patient_id, encounter_id, status, initial_order_id, initial_order_number, requested_by, bed_code, admitted_at, admitted_by)
+     values ('H-ACCES', $1, $2, 'admitted', gen_random_uuid(), 'O-ACCES', 'dr-hosp', 'MED-01', now(), 'inf-admission') returning id`,
+    [id, c.admission.encounter.id],
+  );
+  assert.equal(await inCharge("dr-hosp"), true, "demandeur du séjour");
+  assert.equal(await inCharge("inf-admission", "nurse"), true, "a admis le patient");
+  assert.equal(await inCharge("inf-hosp", "nurse"), true, "service du séjour");
+  assert.equal(await inCharge("inf-garde", "nurse"), true, "de garde dans le service");
+  assert.equal(await inCharge("inf-conge", "nurse"), false, "en congé");
+  assert.equal(await inCharge("inf-mat", "nurse"), false, "autre service");
+  await db.owner.query("update hosp.stays set status = 'discharged' where id = $1", [
+    stay.rows[0]?.id,
+  ]);
+  assert.equal(await inCharge("inf-hosp", "nurse"), false, "patient sorti");
+
+  // Aux urgences : ceux qui l'ont trié ou surveillé, et le personnel des urgences.
+  await agent("inf-urg", "URG");
+  const level = (
+    await db.owner.query<{ code: string }>("select code from emergency.triage_levels limit 1")
+  ).rows[0]?.code;
+  await db.owner.query(
+    "insert into emergency.visits (encounter_id, patient_id, arrived_at) values ($1, $2, now())",
+    [c.admission.encounter.id, id],
+  );
+  assert.equal(await inCharge("inf-urg", "nurse"), true, "service des urgences");
+  assert.equal(await inCharge("inf-tri", "nurse"), false);
+  await db.owner.query(
+    "insert into emergency.triages (encounter_id, level_code, complaint, recorded_by) values ($1, $2, 'douleur', 'inf-tri')",
+    [c.admission.encounter.id, level],
+  );
+  assert.equal(await inCharge("inf-tri", "nurse"), true, "a trié le patient");
+  await db.owner.query("update emergency.visits set closed_at = now() where encounter_id = $1", [
+    c.admission.encounter.id,
+  ]);
+  assert.equal(await inCharge("inf-tri", "nurse"), false, "parti des urgences");
+});
+
+test("l'infirmier qui a demandé l'analyse voit l'alerte critique, l'accuse et lit le résultat validé", async () => {
+  const c = await validatedResult(30, "inf-labo", "nurse");
+  const list = await call(
+    "nurse",
+    "GET",
+    "/api/lab/notifications?open=true",
+    undefined,
+    "inf-labo",
+  );
+  assert.equal(list.status, 200, list.raw);
+  assert.deepEqual(
+    list.body.notifications.map((n: { kind: string }) => n.kind),
+    ["critical"],
+  );
+  const ack = `/api/lab/notifications/${list.body.notifications[0].id}/acknowledge`;
+  const stranger = await call("nurse", "POST", ack, {}, "inf-autre");
+  assert.equal(stranger.body.error.code, "not_recipient");
+  assert.equal((await call("nurse", "POST", ack, {}, "inf-labo")).status, 200);
+  assert.deepEqual(summary(await read(c.patient.id, "inf-labo", "nurse")), ["prescriber", 1, 0]);
 });

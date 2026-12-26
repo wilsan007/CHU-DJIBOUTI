@@ -261,3 +261,18 @@ export async function leaveQueueIn(
     [encounterId, to],
   );
 }
+
+/** Interface pour les autres modules : cette personne a-t-elle appelé ce patient depuis moins de 24 heures, sans qu'il soit reparti ? */
+export async function hasCalledPatient(
+  tx: Tx | Db,
+  userId: string,
+  patientIds: readonly string[],
+): Promise<boolean> {
+  const res = await tx.query(
+    `select 1 from appointments.queue_entries
+      where called_by = $1 and patient_id = any($2::uuid[]) and called_at > now() - interval '24 hours'
+        and status in ('called', 'in_consultation') limit 1`,
+    [userId, patientIds],
+  );
+  return res.rows.length > 0;
+}

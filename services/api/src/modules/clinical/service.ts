@@ -961,3 +961,17 @@ export async function encounterConsultations(tx: Tx | Db, encounterIds: readonly
     ]),
   );
 }
+
+/** Interface pour les autres modules : ce praticien a-t-il une consultation en cours avec ce patient ? */
+export async function hasOpenConsultation(
+  tx: Tx | Db,
+  userId: string,
+  patientIds: readonly string[],
+): Promise<boolean> {
+  const res = await tx.query(
+    `select 1 from clinical.consultations
+      where practitioner_id = $1 and patient_id = any($2::uuid[]) and status = 'draft' limit 1`,
+    [userId, patientIds],
+  );
+  return res.rows.length > 0;
+}

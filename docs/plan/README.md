@@ -133,7 +133,7 @@ Les questions `Q` sont dans [`docs/questions.md`](../questions.md). Les suivante
 | D-15 | Informations visibles par la cuisine                               | Direction des soins           | P5-06                             |
 | D-16 | Achat du serveur local, durée du cache, rôle de la base en ligne   | Direction et DSI              | P6-02 à P6-06                     |
 | D-17 | Indicateurs et accès DHIS2                                         | Ministère de la Santé         | P7-04                             |
-| D-18 | Accès aux dossiers : ouvert et tracé, ou restreint                 | Direction médicale            | une partie de P8-04               |
+| D-18 | Accès aux dossiers : ouvert ou restreint (analyses : fait)         | Direction médicale            | une partie de P8-04               |
 | D-19 | Services qui acceptent les rendez-vous en ligne (P9-05)            | Direction médicale            | ouverture d'autres services       |
 | D-20 | Qui peut lire les examens de psychiatrie (P9)                      | Direction médicale            | accès au formulaire PSY           |
 | D-21 | Médecin référent qui valide les formulaires de chaque service (P9) | Chefs de service              | validation des 44 formulaires     |
