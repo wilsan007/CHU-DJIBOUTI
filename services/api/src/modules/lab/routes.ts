@@ -13,7 +13,6 @@ import {
   listSpecimens,
   listTests,
   myNotifications,
-  patientResults,
   printLabel,
   printReport,
   qcSeries,
@@ -26,7 +25,9 @@ import {
   setRanges,
   technicalValidation,
   updateSettings,
+  visibleResults,
 } from "./service.ts";
+import { openEmergencyAccess } from "./access.ts";
 
 const Collect = z.object({ patientScan: z.string().min(1), specimenType: z.string().min(1) });
 const Scan = z.object({ scan: z.string().min(1) });
@@ -56,6 +57,7 @@ const Ranges = z.object({
   validatedBy: z.string().trim().min(1),
   validatedOn: z.iso.date(),
 });
+const EmergencyAccess = z.object({ reason: z.string().trim().min(10).max(500) });
 const Message = z.object({ message: z.string().min(1).max(20000) });
 const Mappings = z.object({
   mappings: z
@@ -188,13 +190,26 @@ export async function registerLabRoutes(app: FastifyInstance, db: Db): Promise<v
       ),
   );
 
-  // Le médecin voit les résultats validés ; le laboratoire voit aussi ceux en cours.
+  // Médecin et infirmier voient les résultats validés dont ils ont la charge ; le laboratoire voit aussi ceux en cours.
   app.get(
     "/api/lab/patients/:id/results",
     { preHandler: requirePermission("lab:read") },
-    async (request) => ({
-      results: await patientResults(db, contextOf(request), p(request, "id")),
-    }),
+    async (request) => visibleResults(db, contextOf(request), p(request, "id")),
+  );
+  app.post(
+    "/api/lab/patients/:id/emergency-access",
+    { preHandler: requirePermission("lab:emergency-access") },
+    async (request, reply) =>
+      reply
+        .status(201)
+        .send(
+          await openEmergencyAccess(
+            db,
+            contextOf(request),
+            p(request, "id"),
+            parseWith(EmergencyAccess, request.body).reason,
+          ),
+        ),
   );
   app.get(
     "/api/lab/requests/:id/report",

@@ -56,6 +56,7 @@ export const PERMISSIONS = [
   "prescription:write",
   "prescription:read",
   "lab:read",
+  "lab:emergency-access",
   "imaging:read",
   "imaging:write",
   "lab:write",
@@ -126,7 +127,9 @@ const BASE_ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
     "order:emergency",
     "order:read",
     "stock:consume",
+    // Limité au prescripteur et à l'équipe en charge (lab/access.ts) ; au-delà, accès d'urgence motivé.
     "lab:read",
+    "lab:emergency-access",
     "imaging:read",
     "stay:read",
     "stay:manage",
@@ -147,6 +150,9 @@ const BASE_ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
     "emergency:read",
     // Un blessé peut arriver quand le guichet est fermé : l'infirmier l'enregistre aux urgences, et là seulement.
     "emergency:write",
+    // L'infirmier demande des analyses : il lit et accuse leurs alertes, sous la même limite que le médecin.
+    "lab:read",
+    "lab:emergency-access",
     "order:place",
     "ticket:work",
     "stock:consume",

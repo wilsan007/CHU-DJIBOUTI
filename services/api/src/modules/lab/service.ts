@@ -11,6 +11,7 @@ import { patientSummaries, relatedPatientIds } from "../identity/interface.ts";
 import { completeTicketIn, startTicketIn, ticketContext } from "../orders/service.ts";
 import { esc } from "../../common/html.ts";
 import { qrSvg } from "../../common/qr.ts";
+import { labAccess } from "./access.ts";
 import { renderReport } from "./report.ts";
 
 export type Flag = "normal" | "low" | "high" | "critical_low" | "critical_high" | "none";
@@ -1131,7 +1132,7 @@ export async function biologicalValidation(db: Db, ctx: RequestContext, specimen
 
 /* ------------------------------------------------------------------ lecture des résultats */
 
-export async function patientResults(db: Db, ctx: RequestContext, patientId: string) {
+async function readResults(db: Db, ctx: RequestContext, patientId: string) {
   const family = await relatedPatientIds(db, patientId);
   const all = seesUnvalidated(ctx);
   const res = await db.query<{
@@ -1158,12 +1159,6 @@ export async function patientResults(db: Db, ctx: RequestContext, patientId: str
       where q.patient_id = any($1::uuid[]) and ($2 or r.status = 'validated') order by r.entered_at desc, r.id`,
     [family, all],
   );
-  await writeAudit(db as unknown as Tx, ctx, {
-    action: "lab.read",
-    entityType: "patient",
-    entityId: patientId,
-    patientId,
-  });
   return res.rows.map((r) => ({
     id: Number(r.id),
     requestNumber: r.request_number,
@@ -1180,6 +1175,40 @@ export async function patientResults(db: Db, ctx: RequestContext, patientId: str
     status: r.status,
     validatedAt: r.bio_at?.toISOString() ?? null,
   }));
+}
+
+/**
+ * Tous les résultats du patient, SANS contrôle du lien de soin : pour le portail (le patient lit son propre dossier).
+ * Pour un agent, passer par `visibleResults`.
+ */
+export async function patientResults(db: Db, ctx: RequestContext, patientId: string) {
+  const results = await readResults(db, ctx, patientId);
+  await writeAudit(db, ctx, {
+    action: "lab.read",
+    entityType: "patient",
+    entityId: patientId,
+    patientId,
+  });
+  return results;
+}
+
+/**
+ * Résultats que cet agent a le droit de lire. Ceux qu'il ne voit pas sont comptés, jamais passés sous silence : il sait
+ * qu'ils existent et peut ouvrir un accès d'urgence.
+ */
+export async function visibleResults(db: Db, ctx: RequestContext, patientId: string) {
+  const access = await labAccess(db, ctx, patientId);
+  const all = await readResults(db, ctx, patientId);
+  const results = all.filter((r) => access.requestIds?.has(r.requestId) ?? true);
+  const hidden = all.length - results.length;
+  await writeAudit(db, ctx, {
+    action: "lab.read",
+    entityType: "patient",
+    entityId: patientId,
+    patientId,
+    detail: { basis: access.basis, hidden },
+  });
+  return { results, hidden, access: { basis: access.basis, until: access.until } };
 }
 
 /* ------------------------------------------------------------------ valeurs critiques (F7-7) */
@@ -1326,8 +1355,15 @@ export async function printReport(db: Db, ctx: RequestContext, requestId: string
     await db.query<ReqRow>(`select ${REQ_COLS} from lab.requests where id = $1`, [requestId])
   ).rows[0];
   if (!r) throw notFound("Demande");
+  const access = await labAccess(db, ctx, r.patient_id);
+  if (access.requestIds && !access.requestIds.has(requestId))
+    throw new DomainError(
+      "lab_access_denied",
+      "Ces analyses ont été demandées par un autre prescripteur. Ouvrez un accès d'urgence, avec son motif, pour les lire.",
+      403,
+    );
   const results = (
-    await patientResults(db, { ...ctx, user: { ...ctx.user, roles: [] } }, r.patient_id)
+    await readResults(db, { ...ctx, user: { ...ctx.user, roles: [] } }, r.patient_id)
   ).filter((x) => x.requestId === requestId);
   if (results.length === 0)
     throw new DomainError(

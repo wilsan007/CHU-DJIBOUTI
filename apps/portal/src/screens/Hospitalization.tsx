@@ -18,6 +18,7 @@ import {
   fdj,
   useLive,
 } from "../ui.tsx";
+import { Notifications } from "./Doctor.tsx";
 
 const NIGHT_ACT = "HOSP-1J";
 
@@ -82,6 +83,7 @@ export function Hospitalization({ me }: { me: Me }): ReactNode {
     <section>
       <PageHead title={t("hosp.title")} />
       <Notice>{sent}</Notice>
+      {can("lab:read") && <Notifications />}
       <Tabs
         name={t("hosp.title")}
         tabs={tabs}

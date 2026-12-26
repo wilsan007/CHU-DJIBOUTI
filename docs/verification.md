@@ -103,6 +103,18 @@ Chaque ligne a un test automatique, sauf indication contraire.
 - **Non rejoué** : `patient-portal` (demande une passerelle SMS factice), `pacs`, `https-auth`, `import-patients`. **Non vérifié** : usage réel aux
   urgences, traduction arabe relue, écran d'appel sur un grand écran de salle. L'échelle de tri et ses délais restent à fournir (D-03).
 
+### Accès aux résultats d'analyses, D-18 (26 décembre 2026)
+
+- `pnpm run check` : **327 tests sur 327**, dont `lab.test.ts` (prescripteur, équipe en charge et fin de prise en charge, accès d'urgence, refus par rôle).
+- `acces-analyses.mjs` : résultat masqué, accès d'urgence motivé, arabe sur téléphone, alerte critique de l'infirmier.
+- Rejoués sur une pile isolée : `smoke`, `lab-pharmacy`, `consultation`, `stock`, `staff`, `hosp-imaging`, `direction-admin`, `lab-bridge`,
+  `interface`, `responsive`, `audit-ui`, `click-all`, `specialites`, `maternite-enfant`, `urgences-rendez-vous`.
+- `urgences-rendez-vous` échoue sur une base neuve : il importe le service `BLOC` par une adresse qui n'existe pas. Il passe une fois ce service créé.
+- **Non rejoués** : `parcours-complet`, `patient-portal`, `caisse-qr`, `pacs`, `https-auth`, `import-patients`. **Non vérifié** : traduction arabe relue,
+  usage réel par une équipe de garde.
+- Après fusion de `main` (ordonnances, allergies, voie d'administration) : **335 tests sur 335** et les 16 scénarios de `run-all.sh` rejoués
+  (`audit-ui` et `click-all` pour le médecin et l'infirmier seulement).
+
 ### Pièces jointes et compte rendu de consultation, P1-06 en partie (26 décembre 2026)
 
 - Tests de l'API : `clinical.test.ts` (titre, double envoi simultané, retrait motivé, droits, compte rendu archivé inchangé, HTML neutralisé).
