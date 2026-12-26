@@ -299,12 +299,16 @@ const people = [
   ["Fatouma", "Ahmed", "female", "2001-11-30"],
   ["Idriss", "Moussa", "male", "1972-05-14"],
 ];
-for (const [givenName, familyName, sex, birthDate] of people)
+for (const [givenName, familyName, sex, birthDate] of people) {
+  // Rejouable : un patient d'exemple déjà présent n'est pas recréé.
+  const q = encodeURIComponent(`${givenName} ${familyName}`);
+  const { results } = (await call("dev-reception", `/api/patients?q=${q}`)).data;
+  if (results.some((p) => p.familyName === familyName && p.birthDate === birthDate)) continue;
   await call("dev-reception", "/api/patients", {
     method: "POST",
     body: { givenName, familyName, sex, birthDate, confirmNotDuplicate: true },
-    allow: [409],
-  }).catch(() => {});
+  });
+}
 
 // Une grossesse suivie jusqu'à la naissance, et le carnet du bébé. Personnes et mesures FICTIVES, sans valeur médicale.
 const day = (offset) =>
