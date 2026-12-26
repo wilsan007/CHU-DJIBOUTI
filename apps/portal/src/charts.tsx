@@ -198,3 +198,153 @@ export function Trend({
     </figure>
   );
 }
+
+export interface ControlPoint {
+  id: number;
+  /** Écart à la cible, en écarts types. */
+  z: number;
+  status: "ok" | "warning" | "reject";
+  date: string;
+  /** Lecture en toutes lettres : date, valeur, état. */
+  text: string;
+}
+
+const CONTROL_H = 220;
+/** Au-delà, le point est dessiné au bord : une valeur aberrante n'écrase pas toutes les autres. */
+const LIMIT = 4.5;
+
+/**
+ * Carte de contrôle (Levey-Jennings) : la cible au centre, des lignes à 1, 2 et 3 écarts types. L'état se lit à la forme du
+ * point autant qu'à sa couleur : rond conforme, losange en alerte, croix rejeté.
+ */
+export function ControlChart({
+  title,
+  points,
+}: {
+  title: string;
+  points: ControlPoint[];
+}): ReactNode {
+  const rtl = useLang() === "ar";
+  const box = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState(360);
+  const [active, setActive] = useState<number | null>(null);
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const observer = new ResizeObserver(() => setWidth(Math.max(220, el.clientWidth)));
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+  const n = points.length;
+  const shown = Math.min(active ?? n - 1, n - 1);
+  const band = (width - AXIS - END) / Math.max(n, 1);
+  const x = (i: number): number => {
+    const v = AXIS + band * (i + 0.5);
+    return rtl ? width - v : v;
+  };
+  const y = (z: number): number =>
+    TOP + ((LIMIT - Math.max(-LIMIT, Math.min(LIMIT, z))) / (2 * LIMIT)) * (CONTROL_H - TOP);
+  const onKey = (e: KeyboardEvent): void => {
+    const forward = rtl ? "ArrowLeft" : "ArrowRight";
+    const back = rtl ? "ArrowRight" : "ArrowLeft";
+    if (e.key === forward) setActive(Math.min(n - 1, shown + 1));
+    else if (e.key === back) setActive(Math.max(0, shown - 1));
+    else if (e.key === "Home") setActive(0);
+    else if (e.key === "End") setActive(n - 1);
+    else return;
+    e.preventDefault();
+  };
+  const r = Math.max(3, Math.min(5, band / 3));
+  const mark = (p: ControlPoint, i: number): ReactNode => {
+    const [cx, cy] = [x(i), y(p.z)];
+    if (p.status === "ok") return <circle className="dot" cx={cx} cy={cy} r={r} />;
+    const d = r + 2;
+    return p.status === "warning" ? (
+      <path
+        className="qc-warning"
+        d={`M${cx} ${cy - d}L${cx + d} ${cy}L${cx} ${cy + d}L${cx - d} ${cy}z`}
+      />
+    ) : (
+      <path
+        className="qc-reject"
+        d={`M${cx - d} ${cy - d}L${cx + d} ${cy + d}M${cx + d} ${cy - d}L${cx - d} ${cy + d}`}
+      />
+    );
+  };
+  return (
+    <figure className="trend" data-control-chart>
+      <figcaption>
+        <h3>{title}</h3>
+        <p className="trend-value" aria-live={active === null ? "off" : "polite"}>
+          {points[shown]?.text}
+        </p>
+      </figcaption>
+      <div
+        ref={box}
+        className="trend-plot"
+        tabIndex={0}
+        role="group"
+        aria-label={t("chart.control", { title, value: points[shown]?.text ?? "" })}
+        onKeyDown={onKey}
+        onBlur={() => setActive(null)}
+        onPointerMove={(e) => {
+          const b = e.currentTarget.getBoundingClientRect();
+          const px = rtl ? b.right - e.clientX : e.clientX - b.left;
+          setActive(Math.max(0, Math.min(n - 1, Math.floor((px - AXIS) / band))));
+        }}
+        onPointerLeave={() => setActive(null)}
+      >
+        <svg width={width} height={CONTROL_H + BASE} aria-hidden="true" focusable="false">
+          {active !== null && (
+            <rect
+              className="hover-band"
+              x={x(shown) - band / 2}
+              y={0}
+              width={band}
+              height={CONTROL_H}
+            />
+          )}
+          {[-3, -2, -1, 0, 1, 2, 3].map((z) => (
+            <g key={z}>
+              <line
+                className={z === 0 ? "axis" : `qc-line sd${Math.abs(z)}`}
+                x1={rtl ? 0 : AXIS}
+                x2={rtl ? width - AXIS : width}
+                y1={y(z)}
+                y2={y(z)}
+              />
+              <text
+                x={rtl ? width - AXIS + 8 : AXIS - 8}
+                y={y(z) + 4}
+                textAnchor={rtl ? "start" : "end"}
+              >
+                {z === 0 ? "0" : `${z > 0 ? "+" : "−"}${Math.abs(z)}`}
+              </text>
+            </g>
+          ))}
+          {n > 1 && (
+            <path
+              className="stroke thin"
+              d={`M${points.map((p, i) => `${x(i).toFixed(1)} ${y(p.z).toFixed(1)}`).join("L")}`}
+            />
+          )}
+          {points.map((p, i) => (
+            <g key={p.id}>{mark(p, i)}</g>
+          ))}
+          {points.map((p, i) =>
+            (i === 0 && n > 1) || i === n - 1 ? (
+              <text
+                key={p.id}
+                x={x(i)}
+                y={CONTROL_H + 18}
+                textAnchor={n === 1 ? "middle" : (i === 0) === !rtl ? "start" : "end"}
+              >
+                {p.date}
+              </text>
+            ) : null,
+          )}
+        </svg>
+      </div>
+    </figure>
+  );
+}

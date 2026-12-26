@@ -1,6 +1,6 @@
 import { writeAudit, type RequestContext } from "../../audit/audit.ts";
 import type { AuthUser } from "../../auth/jwt.ts";
-import { ROLES, type Role } from "../../auth/permissions.ts";
+import { can, ROLES, type Permission, type Role } from "../../auth/permissions.ts";
 import { withTransaction, type Db, type Tx } from "../../db.ts";
 import { DomainError, notFound } from "../../errors.ts";
 import type { UserDirectory } from "./directory.ts";
@@ -66,6 +66,19 @@ export async function listUsers(db: Db, status?: string) {
 }
 
 /** Désactive ou réactive. Le registre local est la référence ; l'annuaire est synchronisé ensuite (et son échec est signalé). */
+/** Comptes actifs dont le rôle donne ce droit, pour désigner un destinataire (escalade du laboratoire). */
+export async function activeUsersWith(
+  db: Db | Tx,
+  permission: Permission,
+): Promise<{ id: string; username: string }[]> {
+  const res = await db.query<{ id: string; username: string; roles: Role[] }>(
+    "select id, username, roles from admin.users where status = 'active' order by username",
+  );
+  return res.rows
+    .filter((u) => can(u.roles, permission))
+    .map(({ id, username }) => ({ id, username }));
+}
+
 export async function setStatus(
   db: Db,
   ctx: RequestContext,

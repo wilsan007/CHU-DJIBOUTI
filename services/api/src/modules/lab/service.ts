@@ -889,12 +889,36 @@ export function parseAnalyzerMessage(message: string) {
   return { analyzer: header.split("|")[1] ?? "", specimenScan: order.split("|")[1] ?? "", results };
 }
 
+/** Un message refusé en entier est aussi noté au journal : sinon personne ne saurait, au laboratoire, qu'il est arrivé. */
 export async function ingestAnalyzer(
   db: Db,
   ctx: RequestContext,
   analyzer: string,
   message: string,
 ) {
+  try {
+    return await ingest(db, ctx, analyzer, message);
+  } catch (e) {
+    if (e instanceof DomainError)
+      await logMessage(db, ctx, analyzer, null, 0, [{ code: "", reason: e.message }]);
+    throw e;
+  }
+}
+
+const logMessage = (
+  db: Db | Tx,
+  ctx: RequestContext,
+  analyzer: string,
+  specimen: string | null,
+  accepted: number,
+  rejected: { code: string; reason: string }[],
+) =>
+  db.query(
+    `insert into lab.analyzer_messages (analyzer, specimen_number, accepted, rejected, received_by) values ($1, $2, $3, $4, $5)`,
+    [analyzer, specimen, accepted, JSON.stringify(rejected), ctx.user.id],
+  );
+
+async function ingest(db: Db, ctx: RequestContext, analyzer: string, message: string) {
   const parsed = parseAnalyzerMessage(message);
   if (parsed.analyzer !== analyzer)
     throw new DomainError(
@@ -960,35 +984,8 @@ export async function ingestAnalyzer(
       entityId: specimenId,
       detail: { analyzer, accepted: accepted.length, rejected: rejected.length },
     });
+    await logMessage(tx, ctx, analyzer, number, accepted.length, rejected);
     return { specimen: number, accepted, rejected };
-  });
-}
-
-export async function setAnalyzerMappings(
-  db: Db,
-  ctx: RequestContext,
-  analyzer: string,
-  mappings: { analyzerCode: string; testCode: string }[],
-) {
-  return withTransaction(db, async (tx) => {
-    for (const m of mappings) {
-      const t = await tx.query("select 1 from lab.tests where code = $1", [m.testCode]);
-      if (!t.rowCount)
-        throw new DomainError("unknown_test", `Analyse inconnue : ${m.testCode}`, 400);
-    }
-    await tx.query("delete from lab.analyzer_mappings where analyzer = $1", [analyzer]);
-    for (const m of mappings)
-      await tx.query(
-        "insert into lab.analyzer_mappings (analyzer, analyzer_code, test_code) values ($1, $2, $3)",
-        [analyzer, m.analyzerCode, m.testCode],
-      );
-    await writeAudit(tx, ctx, {
-      action: "lab.analyzer.mappings",
-      entityType: "analyzer",
-      entityId: analyzer,
-      detail: { count: mappings.length },
-    });
-    return { analyzer, mappings: mappings.length };
   });
 }
 
@@ -1152,9 +1149,11 @@ async function readResults(db: Db, ctx: RequestContext, patientId: string) {
     status: string;
     entered_at: Date;
     bio_at: Date | null;
+    bio_by_name: string | null;
+    collected_at: Date;
   }>(
     `select r.id, q.number as request_number, q.id as request_id, r.test_code, t.label_fr, t.label_ar, t.loinc, r.value_numeric, r.value_text, r.unit,
-            r.flag, r.ref_low, r.ref_high, r.status, r.entered_at, r.bio_at
+            r.flag, r.ref_low, r.ref_high, r.status, r.entered_at, r.bio_at, r.bio_by_name, s.collected_at
        from lab.results r join lab.specimens s on s.id = r.specimen_id join lab.requests q on q.id = s.request_id join lab.tests t on t.code = r.test_code
       where q.patient_id = any($1::uuid[]) and ($2 or r.status = 'validated') order by r.entered_at desc, r.id`,
     [family, all],
@@ -1174,6 +1173,8 @@ async function readResults(db: Db, ctx: RequestContext, patientId: string) {
     refHigh: num(r.ref_high),
     status: r.status,
     validatedAt: r.bio_at?.toISOString() ?? null,
+    validatedBy: r.bio_by_name,
+    collectedAt: r.collected_at.toISOString(),
   }));
 }
 
@@ -1213,37 +1214,11 @@ export async function visibleResults(db: Db, ctx: RequestContext, patientId: str
 
 /* ------------------------------------------------------------------ valeurs critiques (F7-7) */
 
-async function setting(tx: Tx | Db, key: string): Promise<string> {
+export async function setting(tx: Tx | Db, key: string): Promise<string> {
   return (
     (await tx.query<{ value: string }>("select value from lab.settings where key = $1", [key]))
       .rows[0]?.value ?? ""
   );
-}
-
-export async function updateSettings(
-  db: Db,
-  ctx: RequestContext,
-  input: { criticalAckMinutes?: number | undefined; escalationUser?: string | undefined },
-) {
-  return withTransaction(db, async (tx) => {
-    const put = (key: string, value: string) =>
-      tx.query(
-        "insert into lab.settings (key, value, updated_by) values ($1, $2, $3) on conflict (key) do update set value = $2, updated_by = $3, updated_at = now()",
-        [key, value, ctx.user.id],
-      );
-    if (input.criticalAckMinutes !== undefined)
-      await put("critical_ack_minutes", String(input.criticalAckMinutes));
-    if (input.escalationUser !== undefined) await put("escalation_user", input.escalationUser);
-    await writeAudit(tx, ctx, {
-      action: "lab.settings",
-      entityType: "lab_settings",
-      detail: input,
-    });
-    return {
-      criticalAckMinutes: Number(await setting(tx, "critical_ack_minutes")),
-      escalationUser: await setting(tx, "escalation_user"),
-    };
-  });
 }
 
 export async function myNotifications(db: Db, ctx: RequestContext, onlyOpen: boolean) {
@@ -1348,7 +1323,7 @@ export async function escalateOverdue(db: Db, now = new Date()): Promise<number>
   });
 }
 
-/* ------------------------------------------------------------------ compte rendu et qualité (F7-8) */
+/* ------------------------------------------------------------------ compte rendu (F7-8) */
 
 export async function printReport(db: Db, ctx: RequestContext, requestId: string) {
   const r = (
@@ -1387,121 +1362,4 @@ export async function printReport(db: Db, ctx: RequestContext, requestId: string
       results,
     }),
   };
-}
-
-export async function setQcTarget(
-  db: Db,
-  ctx: RequestContext,
-  input: { testCode: string; level: string; mean: number; sd: number; setOn: string },
-) {
-  return withTransaction(db, async (tx) => {
-    const t = await tx.query("select 1 from lab.tests where code = $1", [input.testCode]);
-    if (!t.rowCount) throw notFound("Analyse");
-    await tx.query(
-      `insert into lab.qc_targets (test_code, level, mean, sd, set_by, set_on) values ($1, $2, $3, $4, $5, $6)
-       on conflict (test_code, level) do update set mean = $3, sd = $4, set_by = $5, set_on = $6`,
-      [input.testCode, input.level, input.mean, input.sd, ctx.user.id, input.setOn],
-    );
-    await writeAudit(tx, ctx, {
-      action: "lab.qc.target",
-      entityType: "lab_test",
-      entityId: input.testCode,
-      detail: input,
-    });
-    return input;
-  });
-}
-
-/** Contrôle qualité : écart à la cible en nombre d'écarts-types ; au-delà de 2 alerte, au-delà de 3 rejet. */
-export async function recordQc(
-  db: Db,
-  ctx: RequestContext,
-  input: { testCode: string; level: string; value: number },
-) {
-  return withTransaction(db, async (tx) => {
-    const t = await tx.query<{ mean: string; sd: string }>(
-      "select mean, sd from lab.qc_targets where test_code = $1 and level = $2",
-      [input.testCode, input.level],
-    );
-    const target = t.rows[0];
-    if (!target)
-      throw new DomainError(
-        "no_qc_target",
-        "Aucune cible de contrôle définie par le biologiste pour cette analyse et ce niveau.",
-        409,
-      );
-    const z = (input.value - Number(target.mean)) / Number(target.sd);
-    const status = Math.abs(z) > 3 ? "reject" : Math.abs(z) > 2 ? "warning" : "ok";
-    await tx.query(
-      "insert into lab.qc_runs (test_code, level, value, z_score, status, run_by) values ($1, $2, $3, $4, $5, $6)",
-      [input.testCode, input.level, input.value, z, status, ctx.user.id],
-    );
-    await writeAudit(tx, ctx, {
-      action: "lab.qc.run",
-      entityType: "lab_test",
-      entityId: input.testCode,
-      detail: { level: input.level, value: input.value, z, status },
-    });
-    return {
-      testCode: input.testCode,
-      level: input.level,
-      value: input.value,
-      zScore: Math.round(z * 100) / 100,
-      status,
-    };
-  });
-}
-
-export async function qcSeries(db: Db, testCode: string, level: string) {
-  const target = (
-    await db.query<{ mean: string; sd: string }>(
-      "select mean, sd from lab.qc_targets where test_code = $1 and level = $2",
-      [testCode, level],
-    )
-  ).rows[0];
-  if (!target) throw notFound("Cible de contrôle");
-  const runs = await db.query<{ value: string; z_score: string; status: string; run_at: Date }>(
-    // Les 200 derniers points, dans l'ordre du temps : la carte de contrôle doit montrer aujourd'hui, pas l'origine.
-    `select * from (select id, value, z_score, status, run_at from lab.qc_runs
-        where test_code = $1 and level = $2 order by run_at desc, id desc limit 200) last order by run_at, id`,
-    [testCode, level],
-  );
-  const mean = Number(target.mean);
-  const sd = Number(target.sd);
-  return {
-    testCode,
-    level,
-    mean,
-    sd,
-    limits: {
-      warningLow: mean - 2 * sd,
-      warningHigh: mean + 2 * sd,
-      rejectLow: mean - 3 * sd,
-      rejectHigh: mean + 3 * sd,
-    },
-    points: runs.rows.map((r) => ({
-      at: r.run_at.toISOString(),
-      value: Number(r.value),
-      zScore: Number(r.z_score),
-      status: r.status,
-    })),
-  };
-}
-
-/** Analyses dont le contrôle du jour n'a pas été fait (ou a été rejeté). */
-export async function qcStatusToday(db: Db) {
-  const res = await db.query<{ test_code: string; level: string; last_status: string | null }>(
-    `select q.test_code, q.level,
-            (select r.status from lab.qc_runs r where r.test_code = q.test_code and r.level = q.level
-                and (r.run_at at time zone 'UTC' + interval '3 hours')::date = (now() at time zone 'UTC' + interval '3 hours')::date
-              order by r.run_at desc, r.id desc limit 1) as last_status
-       from lab.qc_targets q order by q.test_code, q.level`,
-  );
-  return res.rows.map((r) => ({
-    testCode: r.test_code,
-    level: r.level,
-    doneToday: r.last_status !== null,
-    lastStatus: r.last_status,
-    ok: r.last_status === "ok" || r.last_status === "warning",
-  }));
 }

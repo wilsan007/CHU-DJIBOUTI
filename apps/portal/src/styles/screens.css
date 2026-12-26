@@ -864,3 +864,29 @@ input.short {
 .table tfoot th {
   background: none;
 }
+
+/* Carte de contrôle du laboratoire */
+.trend .qc-line {
+  stroke: var(--line-strong);
+  stroke-dasharray: 2 4;
+}
+.trend .qc-line.sd2 {
+  stroke: var(--warn-line);
+  stroke-dasharray: 6 4;
+}
+.trend .qc-line.sd3 {
+  stroke: var(--crit-fill);
+  stroke-dasharray: none;
+}
+.trend .stroke.thin {
+  stroke-width: 1;
+}
+.trend .qc-warning {
+  fill: var(--warn-line);
+  stroke: var(--card);
+}
+.trend .qc-reject {
+  fill: none;
+  stroke: var(--crit-fill);
+  stroke-width: 3;
+}

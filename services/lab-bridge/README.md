@@ -17,7 +17,7 @@ Après correction (analyse reliée, échantillon reçu) : `pnpm --filter @chu/la
 
 ## Mise en service
 
-1. Dans l'API : relier les codes de l'automate aux analyses (`PUT /api/lab/analyzers/<nom>/mappings`, droit `lab:configure`).
+1. Dans l'API : relier les codes de l'automate aux analyses (écran Laboratoire → Automates, droit `lab:configure`).
 2. Variables du pont : `BRIDGE_ANALYZER` (nom, identique à celui de l'URL), `BRIDGE_PROTOCOL` (`astm` ou `hl7`),
    `BRIDGE_PORT`, `BRIDGE_API_URL`, `BRIDGE_TOKEN_URL`, `BRIDGE_CLIENT_ID` (`chu-lab-bridge`), `BRIDGE_CLIENT_SECRET`
    (secret du compte de service, `CHU_LAB_BRIDGE_SECRET`), `BRIDGE_SPOOL_DIR`.
