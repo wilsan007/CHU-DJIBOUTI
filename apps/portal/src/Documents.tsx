@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { api, apiFile, can } from "./api.ts";
 import { PatientSearch, VoidDialog, showTime } from "./care.tsx";
 import { t } from "./i18n.ts";
+import { PatientPrescriptions } from "./Prescriptions.tsx";
 import { Icon } from "./icons.tsx";
 import { Btn, Empty, ErrorBox, Modal, Notice, Skeleton, useLiveFor } from "./ui.tsx";
 
@@ -224,7 +225,14 @@ function FileList({
         ))}
       </ul>
       {shown && <Picture file={shown} onClose={() => setShown(null)} />}
-      <VoidDialog path={voiding} onClose={() => setVoiding(null)} onDone={onChanged} />
+      <VoidDialog
+        path={voiding}
+        title={t("doc.void.title")}
+        help={t("doc.void.help")}
+        action={t("doc.void")}
+        onClose={() => setVoiding(null)}
+        onDone={onChanged}
+      />
     </>
   );
 }
@@ -381,6 +389,7 @@ export function FindDocuments(): ReactNode {
       {picked && (
         <Modal title={t("doc.patient")} className="wide" onClose={() => setPicked(null)}>
           <DocumentList patientId={picked} named />
+          <PatientPrescriptions patientId={picked} />
           <div className="actions end">
             <button onClick={() => setPicked(null)} data-autofocus>
               {t("common.close")}
