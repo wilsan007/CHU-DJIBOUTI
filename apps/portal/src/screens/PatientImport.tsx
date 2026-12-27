@@ -20,7 +20,7 @@ interface Report {
 }
 
 /** Un tableur ancien enregistre en Windows-1252 : lu comme de l'UTF-8, « Zeïneb » serait abîmé. */
-async function readText(file: File): Promise<string> {
+export async function readText(file: File): Promise<string> {
   const bytes = await file.arrayBuffer();
   try {
     return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
@@ -29,7 +29,7 @@ async function readText(file: File): Promise<string> {
   }
 }
 
-function download(name: string, rows: (string | number)[][]): void {
+export function download(name: string, rows: (string | number)[][]): void {
   // Une cellule qui commence par = + - @ serait lue comme une formule par un tableur.
   const cell = (v: string | number): string => {
     const s = String(v);

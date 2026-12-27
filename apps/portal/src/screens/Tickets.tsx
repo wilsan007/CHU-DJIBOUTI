@@ -4,6 +4,7 @@ import { DepartmentPicker, useDepartment } from "../department.tsx";
 import { label, t } from "../i18n.ts";
 import { SpecialtyForms } from "../SpecialtyForms.tsx";
 import { Btn, Empty, ErrorBox, Notice, PageHead, Skeleton, useLive } from "../ui.tsx";
+import { EquipmentAlert } from "./EquipmentFaults.tsx";
 
 interface Ticket {
   id: string;
@@ -69,6 +70,7 @@ export function Tickets({ me }: { me: Me }): ReactNode {
             onChange={department.choose}
           />
         )}
+        <EquipmentAlert department={code} />
         {!live.data && !live.error && <Skeleton />}
         {live.data?.length === 0 && <Empty icon="tickets">{t("tickets.empty")}</Empty>}
         <ul className="list">

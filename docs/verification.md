@@ -124,6 +124,16 @@ Chaque ligne a un test automatique, sauf indication contraire.
 - Aperçu du compte rendu et des images essayé avec la politique de sécurité (CSP) de la production.
 - **Non vérifié** : impression sur papier, photo prise avec un vrai téléphone, traduction arabe relue.
 
+### Matériel biomédical, P5-04 (27 décembre 2026)
+
+- Tests de l'API : `biomedical.test.ts` (droits des 13 rôles, dix signalements simultanés pour une seule intervention, maintenance lancée une seule fois,
+  remise en service refusée si une autre panne reste ouverte, import renvoyé sans doublon, journal, écritures figées, direction sans nom).
+- `biomedical.mjs` : inventaire, import d'un fichier de tableur ancien, panne signalée, alerte au laboratoire et à l'imagerie, réparation, maintenance,
+  réforme, résumé de la direction, arabe sur téléphone, axe.
+- **Mise en service** : créer le rôle `biomedical` dans le Keycloak déjà installé et l'ajouter aux rôles que le client `chu-web` reçoit
+  (le fichier `realm-chu.json` ne sert qu'à une première installation), puis donner ce rôle aux agents dans « Comptes ».
+- **À fournir par le CHU** : l'inventaire réel et les périodicités des fabricants. **Non vérifié** : arabe relu.
+
 ### Dettes des sorties impayées, P3-02 (27 décembre 2026)
 
 - Tests de l'API : `debts.test.ts` (sortie impayée puis payée, urgence, séjour en urgence, ancienneté aux bornes, remise, avoir, fusion de dossiers,

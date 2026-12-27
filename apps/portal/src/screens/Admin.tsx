@@ -24,6 +24,7 @@ const ROLES = [
   "pharmacy",
   "storekeeper",
   "hr",
+  "biomedical",
   "direction",
   "admin",
 ] as const;
