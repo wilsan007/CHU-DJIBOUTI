@@ -74,6 +74,7 @@ export const PERMISSIONS = [
   "stay:exit-unpaid",
   "biomedical:report",
   "biomedical:manage",
+  "ambulance:manage",
   "stock:read",
   "stock:manage",
   "stock:consume",
@@ -102,6 +103,8 @@ const BASE_ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
     "appointment:book",
     "queue:read",
     "queue:manage",
+    // L'appel arrive au standard ou aux urgences : la réception, l'infirmier et le médecin suivent les ambulances.
+    "ambulance:manage",
   ],
   // La caisse encaisse, valide les paiements, remet le bon de prestations et corrige par avoir.
   cashier: [
@@ -145,6 +148,7 @@ const BASE_ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
     "appointment:book",
     "queue:read",
     "queue:manage",
+    "ambulance:manage",
   ],
   nurse: [
     "patient:read",
@@ -168,6 +172,7 @@ const BASE_ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
     "stay:admit",
     "queue:read",
     "queue:manage",
+    "ambulance:manage",
   ],
   lab: [
     "patient:read",

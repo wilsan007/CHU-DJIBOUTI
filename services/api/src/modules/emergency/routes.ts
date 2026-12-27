@@ -3,13 +3,16 @@ import { z } from "zod";
 import { calendarDate, VoidSchema } from "../../common/schemas.ts";
 import type { Db } from "../../db.ts";
 import { contextOf, parseWith, requireAnyPermission, requirePermission } from "../../http.ts";
+import { expectedArrivals } from "../ambulance/interface.ts";
 import {
+  AmbulanceRequestSchema,
   ArrivalSchema,
   BoxMoveSchema,
   BoxSchema,
   CodeSchema,
   DecisionSchema,
   LevelSchema,
+  MissionLinkSchema,
   ObservationSchema,
   TriageSchema,
 } from "./schemas.ts";
@@ -41,6 +44,24 @@ export async function registerEmergencyRoutes(app: FastifyInstance, db: Db): Pro
           db,
           contextOf(request),
           parseWith(ArrivalSchema, request.body),
+        ),
+      ),
+  );
+  app.get("/api/emergency/expected", read, async () => ({ missions: await expectedArrivals(db) }));
+  app.post("/api/emergency/visits/:id/ambulance", write, async (request) => {
+    const { missionId } = parseWith(MissionLinkSchema, request.body);
+    await service.linkAmbulance(db, contextOf(request), id(request), missionId);
+    return { missionId };
+  });
+  app.post("/api/emergency/visits/:id/transfer-ambulance", write, async (request, reply) =>
+    reply
+      .status(201)
+      .send(
+        await service.requestAmbulance(
+          db,
+          contextOf(request),
+          id(request),
+          parseWith(AmbulanceRequestSchema, request.body),
         ),
       ),
   );

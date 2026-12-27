@@ -5,6 +5,13 @@ import { insertRecord, toJson } from "../../common/rows.ts";
 import { localDays } from "../../common/time.ts";
 import { withTransaction, type Db, type Tx } from "../../db.ts";
 import { DomainError, notFound } from "../../errors.ts";
+import {
+  broughtBy,
+  createMissionIn,
+  linkArrivalIn,
+  transferMission,
+  withdrawTransferIn,
+} from "../ambulance/interface.ts";
 import { enqueueArrival, leaveQueueIn, queueStates } from "../appointments/queue.ts";
 import { bookAppointmentIn, cancelIfBookedIn, getAppointment } from "../appointments/service.ts";
 import { admitIn, getEncounter } from "../billing/service.ts";
@@ -14,7 +21,13 @@ import { cancelStayIn, createStayIn, NIGHT_ACT, stayRef } from "../hospitalizati
 import { patientSummaries, relatedPatientIds, survivingPatient } from "../identity/interface.ts";
 import { createProvisionalIn } from "../identity/service.ts";
 import { checkVitals } from "../nursing/service.ts";
-import type { ArrivalInput, DecisionInput, ObservationInput, TriageInput } from "./schemas.ts";
+import type {
+  AmbulanceRequest,
+  ArrivalInput,
+  DecisionInput,
+  ObservationInput,
+  TriageInput,
+} from "./schemas.ts";
 import { listBoxes, listLevels } from "./settings.ts";
 
 export const DEPARTMENT = "URG";
@@ -97,6 +110,7 @@ export async function registerArrival(db: Db, ctx: RequestContext, input: Arriva
       arrivedAt: now,
       arrivalMode: input.arrivalMode,
     });
+    if (input.missionId) await linkMissionIn(tx, ctx, input.missionId, encounter.id, patientId);
     const entry = await enqueueArrival(
       tx,
       { patientId, departmentCode: DEPARTMENT, encounterId: encounter.id },
@@ -110,6 +124,68 @@ export async function registerArrival(db: Db, ctx: RequestContext, input: Arriva
       detail: { unknown: input.patientId === undefined },
     });
     return { encounterId: encounter.id, patientId, ticket: entry?.ticket ?? null };
+  });
+}
+
+/** Relie le passage à sa mission ; le mode d'arrivée n'est rempli que s'il n'a pas été choisi. */
+async function linkMissionIn(
+  tx: Tx,
+  ctx: RequestContext,
+  missionId: string,
+  encounterId: string,
+  patientId: string,
+): Promise<void> {
+  const mode = await linkArrivalIn(tx, ctx, missionId, { encounterId, patientId });
+  await tx.query(
+    "update emergency.visits set arrival_mode = coalesce(arrival_mode, $2) where encounter_id = $1",
+    [encounterId, mode],
+  );
+}
+
+/** Le patient a déjà été inscrit (par la réception) : son passage est relié à l'ambulance qui l'a amené. */
+export async function linkAmbulance(
+  db: Db,
+  ctx: RequestContext,
+  encounterId: string,
+  missionId: string,
+): Promise<void> {
+  await withTransaction(db, async (tx) => {
+    const visit = await lockVisit(tx, encounterId);
+    await linkMissionIn(tx, ctx, missionId, encounterId, visit.patient_id);
+  });
+}
+
+/** Transfert décidé par un médecin : l'ambulance est demandée avec le patient et la destination de la décision. */
+export async function requestAmbulance(
+  db: Db,
+  ctx: RequestContext,
+  encounterId: string,
+  input: AmbulanceRequest,
+) {
+  return withTransaction(db, async (tx) => {
+    const visit = await lockVisit(tx, encounterId, false);
+    const decision = await tx.query<{ destination: string }>(
+      "select destination from emergency.decisions where encounter_id = $1 and outcome = 'transfer' and voided_at is null",
+      [encounterId],
+    );
+    if (!decision.rows[0])
+      throw new DomainError("no_transfer", "Aucun transfert n'est décidé pour ce patient.", 409);
+    const patient = await survivingPatient(tx, visit.patient_id);
+    return createMissionIn(
+      tx,
+      ctx,
+      {
+        kind: "outgoing",
+        urgent: input.urgent,
+        place: "Urgences du CHU",
+        toEmergency: false,
+        destination: decision.rows[0].destination,
+        reason: input.note,
+        patientId: patient.id,
+        people: 1,
+      },
+      encounterId,
+    );
   });
 }
 
@@ -295,6 +371,8 @@ export async function visitDetail(db: Db, ctx: RequestContext, encounterId: stri
     arrivalMode: visit.arrival_mode,
     boxCode: visit.box_code,
     closedAt: visit.closed_at?.toISOString() ?? null,
+    broughtBy: await broughtBy(db, encounterId),
+    transferMission: await transferMission(db, encounterId),
     consultation: consultations.get(encounterId) ?? null,
     triages: triages.rows.map((r) => toJson(r)),
     observations: observations.rows.map((r) => ({
@@ -581,6 +659,7 @@ export async function voidDecision(
       throw new DomainError("encounter_closed", "Cette admission est clôturée.", 409);
     if (row.stay_id) await cancelStayIn(tx, ctx, row.stay_id, reason);
     if (row.appointment_id) await cancelIfBookedIn(tx, ctx, row.appointment_id, reason);
+    await withdrawTransferIn(tx, ctx, visit.encounter_id, reason);
     await tx.query("update emergency.visits set closed_at = null where encounter_id = $1", [
       visit.encounter_id,
     ]);

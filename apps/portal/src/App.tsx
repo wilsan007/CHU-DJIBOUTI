@@ -77,6 +77,11 @@ const SCREENS: Screen[] = [
     load: () => import("./screens/Emergency.tsx").then((m) => ({ default: m.Emergency })),
   },
   {
+    id: "ambulance",
+    permission: "ambulance:manage",
+    load: () => import("./screens/Ambulance.tsx").then((m) => ({ default: m.Ambulance })),
+  },
+  {
     id: "appointments",
     permission: "appointment:book",
     load: () => import("./screens/Appointments.tsx").then((m) => ({ default: m.Appointments })),

@@ -18,6 +18,8 @@ export const ArrivalSchema = z
     payerCode: z.string().trim().min(1).max(40),
     actCode: z.string().trim().min(1).max(40),
     arrivalMode: arrivalMode.optional(),
+    /** Ambulance qui amène cette personne : la mission est reliée au passage dans la même transaction. */
+    missionId: z.string().uuid().optional(),
   })
   .strict()
   .refine((a) => (a.patientId === undefined) !== (a.unknown === undefined), {
@@ -34,6 +36,12 @@ export const TriageSchema = z
   })
   .strict();
 export type TriageInput = z.infer<typeof TriageSchema>;
+
+export const MissionLinkSchema = z.object({ missionId: z.string().uuid() }).strict();
+export const AmbulanceRequestSchema = z
+  .object({ urgent: z.boolean(), note: freeText(500) })
+  .strict();
+export type AmbulanceRequest = z.infer<typeof AmbulanceRequestSchema>;
 
 export const BoxMoveSchema = z.object({ boxCode: z.string().min(1).max(20).nullable() }).strict();
 
