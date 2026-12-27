@@ -38,6 +38,7 @@ const HUES: Partial<Record<IconName, number>> = {
   schedules: 210,
   catalog: 198,
   admin: 232,
+  security: 262,
 };
 export const tint = (id: IconName): CSSProperties => ({ "--h": HUES[id] ?? 198 }) as CSSProperties;
 

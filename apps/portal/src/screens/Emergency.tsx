@@ -541,18 +541,25 @@ function Arrival({
   const [act, setAct] = useState("");
   const [error, setError] = useState<unknown>(null);
   useEffect(() => {
+    let stale = false;
     Promise.all([
       api<Payer[]>("/api/catalog/payers"),
       api<Act[]>("/api/catalog/acts?department=URG&category=consultation"),
     ])
       .then(([p, a]) => {
+        if (stale) return;
         setPayers(p);
         // Sans couverture connue, le patient paie lui-même : jamais une assurance choisie à sa place.
         setPayer((p.find((x) => x.patientShare === 1) ?? p[0])?.code ?? "");
         setActs(a);
         setAct(a[0]?.code ?? "");
       })
-      .catch(setError);
+      .catch((e: unknown) => {
+        if (!stale) setError(e);
+      });
+    return () => {
+      stale = true;
+    };
   }, []);
   const pick = async (id: string): Promise<void> => {
     try {

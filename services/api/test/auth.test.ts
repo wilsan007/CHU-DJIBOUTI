@@ -129,8 +129,15 @@ test("matrice des droits : séparation des tâches", () => {
     "dashboard:read",
     // Déclarer un événement ne donne rien à lire.
     "incident:report",
+    // Relecture des accès d'urgence (motif et numéro de dossier, sans nom ni résultat) et des alertes de lecture.
+    "security:accesses",
+    "security:alerts",
     "stay:exit-unpaid",
   ]);
+  for (const role of ROLES) {
+    assert.equal(has(role, "security:accesses"), role === "direction");
+    assert.equal(has(role, "security:alerts"), role === "direction" || role === "admin");
+  }
   // Remises : la caisse jusqu'au plafond, la direction au-delà ; jamais le médecin ni le service.
   for (const role of ROLES) {
     assert.equal(has(role, "billing:discount"), role === "cashier", `${role} billing:discount`);

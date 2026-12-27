@@ -11,6 +11,8 @@ import { portalConfigFromEnv } from "./modules/portal/service.ts";
 import { every } from "./common/periodic.ts";
 import { purgeIdempotencyKeys } from "./idempotency.ts";
 import { refuseTarget } from "./migration-target.ts";
+import { detectUnusualReading } from "./modules/security/alerts.ts";
+import { isProduction, productionProblems } from "./production.ts";
 import { providerFromEnv } from "./common/sms.ts";
 import { sendDueReminders, type NotificationProvider } from "./modules/appointments/reminders.ts";
 
@@ -19,6 +21,11 @@ const config = loadConfig();
 const refusal = refuseTarget(config.DATABASE_URL, process.env);
 if (refusal) {
   console.error(refusal);
+  process.exit(1);
+}
+const problems = productionProblems(process.env);
+if (problems.length > 0) {
+  console.error(`Démarrage refusé en production :\n${problems.map((p) => `  - ${p}`).join("\n")}`);
   process.exit(1);
 }
 const db = createPool(config.DATABASE_URL, config.DB_POOL_MAX, {
@@ -43,6 +50,7 @@ const app = await buildApp({
     issuer: config.AUTH_ISSUER,
     audience: config.AUTH_AUDIENCE,
     keys: remoteKeys(config.AUTH_JWKS_URL),
+    refuseTestAccounts: isProduction(process.env),
   }),
   logger: config.LOG_LEVEL !== "silent",
   // Gestion des comptes par Keycloak : facultative (sans elle, seule la désactivation locale est possible).
@@ -85,6 +93,18 @@ const jobs = [
     Number(process.env.ESCALATION_INTERVAL_MS ?? 60_000),
     () => escalateOverdue(db),
     (error) => app.log.error({ err: error }, "échec de l'escalade des valeurs critiques"),
+  ),
+  // Nombre inhabituel de dossiers ouverts par une même personne. Réglage vide (.env.example copié) : valeur par défaut.
+  every(
+    Number(process.env.SECURITY_SCAN_INTERVAL_MS || 300_000),
+    () =>
+      detectUnusualReading(db, (alert) =>
+        app.log.warn(
+          alert,
+          "ALERTE : lecture inhabituelle de dossiers, à regarder dans l'écran Sécurité",
+        ),
+      ),
+    (error) => app.log.error({ err: error }, "échec de la surveillance des lectures"),
   ),
 ];
 // Serveur d'images DICOM (Orthanc), s'il est configuré : listes de travail pour les appareils, études rattachées aux examens.

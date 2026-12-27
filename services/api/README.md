@@ -38,12 +38,14 @@ pnpm --filter @chu/api start
 
 Réglages facultatifs (valeurs par défaut adaptées à une base distante derrière un pooler en mode transaction) :
 
-| Variable                | Défaut | Rôle                                               |
-| ----------------------- | ------ | -------------------------------------------------- |
-| `DB_POOL_MAX`           | 10     | connexions simultanées à la base                   |
-| `DB_CONNECT_TIMEOUT_MS` | 10000  | attente maximale d'une connexion, puis réponse 503 |
-| `DB_QUERY_TIMEOUT_MS`   | 45000  | durée maximale d'une requête, puis réponse 503     |
-| `SHUTDOWN_TIMEOUT_MS`   | 9000   | délai laissé aux requêtes en cours à l'arrêt       |
+| Variable                    | Défaut | Rôle                                                |
+| --------------------------- | ------ | --------------------------------------------------- |
+| `DB_POOL_MAX`               | 10     | connexions simultanées à la base                    |
+| `DB_CONNECT_TIMEOUT_MS`     | 10000  | attente maximale d'une connexion, puis réponse 503  |
+| `DB_QUERY_TIMEOUT_MS`       | 45000  | durée maximale d'une requête, puis réponse 503      |
+| `SHUTDOWN_TIMEOUT_MS`       | 9000   | délai laissé aux requêtes en cours à l'arrêt        |
+| `SECURITY_SCAN_INTERVAL_MS` | 300000 | recherche des lectures inhabituelles de dossiers    |
+| `CHU_ENV`                   | (vide) | `prod` : refuse les réglages et les comptes d'essai |
 
 Les index de `0023_query_indexes.sql` ne changent que la vitesse : l'API fonctionne avant et après cette migration.
 

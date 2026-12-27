@@ -29,6 +29,7 @@
 - **Changer le rôle** (médecin, caissier, laboratoire…) ou **créer un compte** (identifiant, e-mail, rôle, mot de passe temporaire
   de 12 caractères au moins à changer à la première connexion).
 - Un compte n'apparaît dans la liste qu'après sa première connexion.
+- **Réinitialiser le téléphone** d'une personne qui l'a perdu, et écran « Sécurité » : [fiche 20](20-securite.md).
 - **Catalogues → onglet « Formulaires »** : validez un formulaire d'examen spécialisé avec le **nom du médecin référent** et la
   date, ou retirez-le. Une modification de contenu crée une nouvelle version à valider (fiche 12).
 - **Catalogues → onglet « Services »** : cochez **« Rendez-vous en ligne »** pour les services où les patients peuvent réserver
@@ -81,6 +82,7 @@
 - **تغيير الدور** (طبيب، أمين صندوق، مختبر…) أو **إنشاء حساب** (معرّف، بريد إلكتروني، دور، كلمة مرور مؤقتة من 12 حرفًا على الأقل
   تُغيَّر عند أول دخول).
 - لا يظهر الحساب في القائمة إلا بعد أول دخول له.
+- **إعادة ضبط هاتف** من أضاع هاتفه، وشاشة «الأمان»: [البطاقة 20](20-securite.md).
 - **الفهارس ← تبويب «النماذج»**: اعتمد استمارة فحص تخصصي باسم **الطبيب المرجعي** والتاريخ، أو اسحبها. كل تعديل في المحتوى ينشئ
   إصدارًا جديدًا يحتاج إلى اعتماد (البطاقة ١٢).
 - **الفهارس ← تبويب «المصالح»**: فعّل **«مواعيد عبر الإنترنت»** للمصالح التي يستطيع المرضى الحجز فيها بأنفسهم.

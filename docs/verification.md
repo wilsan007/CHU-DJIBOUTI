@@ -271,6 +271,21 @@ Chaque ligne a un test automatique, sauf indication contraire.
 - Scénario en échec, scénario oublié et archive Keycloak abîmée : signalés, code de sortie 1. Scripts relus aussi sous Linux (syntaxe, contrôles).
 - Playwright est maintenant déclaré dans le projet : avant, les scénarios ne marchaient que sur un poste où il était installé à part.
 
+### Sécurité, P8-04 (27 décembre 2026)
+
+- **Double authentification** sur un vrai Keycloak 26.8.1, dans un vrai navigateur (`double-authentification.mjs`) : téléphone exigé à la première connexion, code faux
+  refusé, code demandé à chaque connexion, médecin non concerné, téléphone perdu réinitialisé depuis « Comptes ». L'essai a trouvé un défaut, corrigé et
+  désormais contrôlé : le code était demandé deux fois.
+- **Répétition d'une installation** : domaine de production importé dans un Keycloak vide, `appliquer`, puis `controler` à travers Nginx en HTTPS. Quinze points en ordre ;
+  le seizième (ports internes fermés) a bien signalé un port ouvert sur le poste d'essai par un autre programme.
+- **Nginx** : dix-sept adresses internes ou déguisées (`/auth/admin;x/`, `/auth/resources/..%2fadmin/`…) répondent 404. `selftest.sh` s'arrête maintenant sur chaque contrôle faux :
+  avant, plusieurs échecs passaient sans message.
+- **Écran « Sécurité »** (`securite.mjs`) : limite, recherche en pause, alerte, accès d'urgence, arabe et téléphone, accessibilité automatique.
+- **Défaut trouvé à la réception** : sur un réseau lent, une réponse tardive du catalogue remplaçait l'acte ou l'organisme déjà choisi, donc le montant facturé
+  (reproduit 22 fois sur 32 avec des réponses retardées en version de développement ; 0 sur 32 après correction). Même protection au devis et aux urgences ; cas ajouté à `smoke.mjs`.
+- **Scénario `responsive` corrigé** : il prenait le dernier écran de la barre pour « Comptes » ; « Sécurité » a pris cette place. Il le cherche maintenant par son nom.
+- **Non vérifié** : tâche « Dépendances » et Dependabot sur GitHub (actifs après fusion), vrai téléphone, limites sur l'activité réelle du CHU (Q40), audit extérieur, relecture de l'arabe.
+
 ## Toujours non vérifié
 
 - **Tâche `navigateur` de GitHub Actions** : les six groupes passent sur GitHub (27 décembre 2026, 6 à 10 minutes chacun). L'envoi des journaux et captures après un échec n'y a pas encore servi.

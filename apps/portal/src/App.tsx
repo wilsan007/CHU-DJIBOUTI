@@ -167,6 +167,11 @@ const SCREENS: Screen[] = [
     permission: "admin:manage",
     load: () => import("./screens/Admin.tsx").then((m) => ({ default: m.Admin })),
   },
+  {
+    id: "security",
+    permission: "security:alerts",
+    load: () => import("./screens/Security.tsx").then((m) => ({ default: m.Security })),
+  },
 ];
 /** Écran d'appel de la salle d'attente, ouvert dans sa propre fenêtre : `/?affichage=URG`. */
 const QueueDisplay = lazy(() =>

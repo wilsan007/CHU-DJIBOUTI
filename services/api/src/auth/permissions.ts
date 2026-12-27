@@ -88,6 +88,8 @@ export const PERMISSIONS = [
   "asset:manage",
   "dashboard:read",
   "audit:read",
+  "security:alerts",
+  "security:accesses",
   "staff:directory",
   "staff:roster-read",
   "staff:manage",
@@ -228,12 +230,15 @@ const BASE_ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
   // La cellule qualité lit les déclarations et les infections (nom et lit du patient concerné), jamais un dossier de soins.
   quality: ["catalog:read", "quality:manage"],
   // La direction ne voit que des chiffres agrégés, jamais un dossier. Sur les créances : des montants et des numéros de facture.
+  // Elle relit les accès d'urgence aux analyses : le motif et le numéro de dossier, sans nom ni résultat (Q40).
   direction: [
     "dashboard:read",
     "billing:report",
     "billing:claims",
     "billing:discount-any",
     "stay:exit-unpaid",
+    "security:alerts",
+    "security:accesses",
   ],
   admin: [
     "patient:read",
@@ -251,6 +256,7 @@ const BASE_ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
     "appointment:read",
     "schedule:manage",
     "audit:read",
+    "security:alerts",
     "stock:recipes",
     "asset:manage",
     "admin:manage",

@@ -110,3 +110,59 @@ export async function openEmergencyAccess(
     return { until };
   });
 }
+
+/* ------------------------------------------------------------------ relecture des accès d'urgence (module security) */
+
+export interface EmergencyAccess {
+  id: string;
+  patientId: string;
+  userId: string;
+  userName: string | null;
+  reason: string;
+  grantedAt: string;
+  expiresAt: string;
+}
+interface AccessRow {
+  id: string;
+  patient_id: string;
+  user_id: string;
+  user_name: string | null;
+  reason: string;
+  granted_at: Date;
+  expires_at: Date;
+}
+const toAccess = (r: AccessRow): EmergencyAccess => ({
+  id: String(r.id),
+  patientId: r.patient_id,
+  userId: r.user_id,
+  userName: r.user_name,
+  reason: r.reason,
+  grantedAt: r.granted_at.toISOString(),
+  expiresAt: r.expires_at.toISOString(),
+});
+
+export async function listEmergencyAccesses(
+  db: Db | Tx,
+  filter: { only: string[] } | { except: string[] },
+  limit: number,
+): Promise<{ total: number; accesses: EmergencyAccess[] }> {
+  const only = "only" in filter;
+  const where = only ? "id = any($1::bigint[])" : "not (id = any($1::bigint[]))";
+  const ids = only ? filter.only : filter.except;
+  const res = await db.query<AccessRow>(
+    `select * from lab.emergency_accesses where ${where} order by granted_at desc, id desc limit $2`,
+    [ids, limit],
+  );
+  const total = await db.query<{ n: number }>(
+    `select count(*)::int as n from lab.emergency_accesses where ${where}`,
+    [ids],
+  );
+  return { total: total.rows[0]?.n ?? 0, accesses: res.rows.map(toAccess) };
+}
+
+export async function getEmergencyAccess(db: Db | Tx, id: string): Promise<EmergencyAccess | null> {
+  const row = (
+    await db.query<AccessRow>("select * from lab.emergency_accesses where id = $1", [id])
+  ).rows[0];
+  return row ? toAccess(row) : null;
+}

@@ -53,6 +53,8 @@ vérifier `https://chu-djibouti-edge.fly.dev/health`.
 ## Points d'attention
 
 - Les comptes `dev-*` du domaine importé partagent `CHU_DEV_USER_PASSWORD` : acceptable pour une démonstration, **pas pour la production**.
+- Double authentification et réglages de connexion : `node tools/security/src/cli.ts appliquer --garder-comptes-de-test` (voir `docs/runbooks/securite.md`).
+  Ici, la console de Keycloak reste joignable par l'adresse publique, pour les essais ; la configuration Nginx du CHU, elle, la cache.
 - SMS : sans `SMS_GATEWAY_URL`, les codes du portail patient s'écrivent dans les journaux (`fly logs`) : ne pas ouvrir l'espace patient au public.
 - Sauvegardes : activer celles de la base Fly **et** appliquer `infra/backup/README.md` (copie hors de Fly, clé privée hors de Fly).
 - Imagerie DICOM, pont d'automates : hors de ce déploiement (matériel sur site).

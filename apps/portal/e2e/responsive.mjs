@@ -312,7 +312,10 @@ async function staff(user, lang) {
   await page.keyboard.press("Escape");
   if (user === "dev-admin") {
     // Confirmation : ouverte, contrôlée, annulée. Rien n'est désactivé.
-    await nav.nth(many - 1).click();
+    await nav
+      .filter({ hasText: lang === "ar" ? "الحسابات" : "Comptes" })
+      .first()
+      .click();
     const line = page.locator("main li, main [data-user]").filter({ hasText: "dev-nurse" }).first();
     await line.locator("input").first().fill("Essai d'affichage");
     await line.locator("button").first().click();

@@ -128,6 +128,32 @@ export function Admin(): ReactNode {
                       >
                         {t("admin.disable")}
                       </Btn>
+                      <Btn
+                        why={
+                          (reasons[u.id] ?? "").trim().length < 3 ? t("why.reason", { n: 3 }) : null
+                        }
+                        onClick={() =>
+                          void run(async () => {
+                            if (
+                              !(await confirmAction(
+                                t("confirm.resetSecond", { username: u.username }),
+                                t("admin.resetSecond"),
+                              ))
+                            )
+                              return undefined;
+                            const { removed } = await api<{ removed: number }>(
+                              `/api/admin/users/${u.id}/reset-second-factor`,
+                              { method: "POST", body: { reason: reasons[u.id]?.trim() } },
+                            );
+                            return t(
+                              removed > 0 ? "admin.resetSecond.done" : "admin.resetSecond.nothing",
+                              { username: u.username },
+                            );
+                          })
+                        }
+                      >
+                        {t("admin.resetSecond")}
+                      </Btn>
                     </>
                   ) : (
                     <button

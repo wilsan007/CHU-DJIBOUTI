@@ -93,6 +93,29 @@ try {
   await reception.fill("label:text-is('Date de naissance') input", "1990-05-12");
   await reception.click("button:has-text('Enregistrer')");
   await reception.waitForSelector("h2:has-text('Amina')");
+  // Réseau lent : la réponse d'un service quitté entre-temps ne remplace pas la liste du service choisi ensuite.
+  const service = reception.locator("select:has(option[value='URG'])");
+  await service.waitFor();
+  let late;
+  const answered = new Promise((done) => (late = done));
+  await reception.route("**/api/catalog/acts?department=URG*", async (route) => {
+    await new Promise((r) => setTimeout(r, 1200));
+    await route.continue();
+    late();
+  });
+  await service.selectOption("URG");
+  const admit = reception.locator("button:has-text('Admettre à la consultation')");
+  assert.equal(await admit.isDisabled(), true, "pas d'admission avec l'acte du service précédent");
+  await service.selectOption("CONS");
+  await reception.locator("select:has(option[value='CONS-GEN'])").selectOption("CONS-GEN");
+  const slow = reception.waitForResponse((r) => r.url().includes("department=URG"));
+  await Promise.all([answered, slow]);
+  await reception.waitForTimeout(200);
+  assert.equal(
+    await reception.locator("select:has(option[value='CONS-GEN'])").inputValue(),
+    "CONS-GEN",
+    "une réponse tardive ne change pas l'acte choisi",
+  );
   // Acte et payeur du test, quels que soient les autres catalogues déjà chargés.
   await reception.selectOption("select:has(option[value='DIRECT'])", "DIRECT");
   await reception.selectOption("select:has(option[value='CONS-GEN'])", "CONS-GEN");

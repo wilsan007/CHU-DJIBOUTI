@@ -12,6 +12,8 @@ export KC_HTTP_MANAGEMENT_PORT="${KC_HTTP_MANAGEMENT_PORT:-9160}"
 export PORTAL_URL="http://localhost:$WEB_PORT" KEYCLOAK_URL="http://localhost:$KC_PORT" CHU_STACK_DIR="$STACK_DIR" CHU_PG_CONTAINER="$PG_CONTAINER"
 # Passerelle SMS d'essai tenue par les scénarios ; résultats visibles tout de suite dans l'espace patient.
 export SMS_GATEWAY_URL="http://127.0.0.1:4599/sms" SMS_GATEWAY_AUTHORIZATION="Bearer passerelle-essai" PORTAL_RESULT_DELAY_HOURS=0
+# La surveillance des lectures passe toutes les 2 secondes au lieu de 5 minutes.
+export SECURITY_SCAN_INTERVAL_MS=2000
 # Jamais une autre base que celle de la pile, même si le poste en a une dans son environnement.
 unset DATABASE_URL DATABASE_ADMIN_URL DATABASE_MIGRATOR_URL PUBLIC_URL
 if [ "${1:-}" = --arreter ]; then tools/dev-stack/stack.sh stop; exit 0; fi

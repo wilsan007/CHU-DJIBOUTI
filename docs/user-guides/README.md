@@ -24,6 +24,7 @@ en recto-verso.
 | [16-biens-et-pannes.md](16-biens-et-pannes.md)                   | tous les agents, magasinier                                  |
 | [17-ambulances.md](17-ambulances.md)                             | réception, infirmiers, médecins, direction                   |
 | [18-qualite-et-hygiene.md](18-qualite-et-hygiene.md)             | tout agent (déclarer), cellule qualité, soignants, direction |
+| [20-securite.md](20-securite.md)                                 | tous les agents, administrateur, direction                   |
 
 **À relire avant diffusion** : la version arabe doit être relue par un agent du CHU du métier concerné (vocabulaire du
 service) ; les captures d'écran seront ajoutées à partir de l'environnement de formation.

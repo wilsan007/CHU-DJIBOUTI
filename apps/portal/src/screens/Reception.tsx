@@ -740,25 +740,42 @@ function Admission({
       stale = true;
     };
   }, [patient.id]);
+  // Une réponse tardive (ancien service, premier affichage) ne remplace jamais ce qui a été choisi depuis : le montant en dépend.
   useEffect(() => {
-    void Promise.all([
+    let stale = false;
+    Promise.all([
       api<Department[]>("/api/catalog/departments"),
       api<Payer[]>("/api/catalog/payers"),
     ])
       .then(([d, p]) => {
+        if (stale) return;
         setDepartments(d);
         setPayers(p);
         setPayer(p[0]?.code ?? "");
       })
-      .catch(setError);
+      .catch((e: unknown) => {
+        if (!stale) setError(e);
+      });
+    return () => {
+      stale = true;
+    };
   }, []);
   useEffect(() => {
+    let stale = false;
+    setActs([]);
+    setAct("");
     api<Act[]>(`/api/catalog/acts?department=${dept}&category=consultation`)
       .then((a) => {
+        if (stale) return;
         setActs(a);
         setAct(a[0]?.code ?? "");
       })
-      .catch(setError);
+      .catch((e: unknown) => {
+        if (!stale) setError(e);
+      });
+    return () => {
+      stale = true;
+    };
   }, [dept]);
 
   const admit = async (): Promise<void> => {
