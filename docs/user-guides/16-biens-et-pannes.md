@@ -5,7 +5,7 @@
 **Écran : « Biens et pannes »** (tout agent, sauf la direction qui voit les nombres sur son tableau de bord)
 
 Ici : ce qui **dure** (mobilier, informatique, véhicules). Les **appareils médicaux** sont dans « Biomédical » ; leur panne se signale dans
-« Mon espace » (fiche 15). Ce qui se **consomme** est dans « Stocks » ; les **lits** sont dans
+« Mon espace » (fiche 15). Les **ambulances** sont dans l'écran « Ambulances » ; les autres véhicules restent ici. Ce qui se **consomme** est dans « Stocks » ; les **lits** sont dans
 « Catalogues → Lits ».
 
 **Tout agent**
@@ -30,7 +30,7 @@ Ici : ce qui **dure** (mobilier, informatique, véhicules). Les **appareils méd
 
 **الشاشة: «الممتلكات والأعطال»** (كل موظف، باستثناء الإدارة التي ترى الأرقام في لوحة القيادة)
 
-هنا ما **يدوم** (أثاث، معلوماتية، مركبات). **الأجهزة الطبية** في «الأجهزة الطبية»، ويُبلَّغ عن عطلها في «فضائي» (البطاقة ١٥). ما **يُستهلك** في «المخزون»، و**الأسرّة** في «الفهارس ← الأسرّة».
+هنا ما **يدوم** (أثاث، معلوماتية، مركبات). **الأجهزة الطبية** في «الأجهزة الطبية»، ويُبلَّغ عن عطلها في «فضائي» (البطاقة ١٥). **سيارات الإسعاف** في شاشة «سيارات الإسعاف»، وتبقى المركبات الأخرى هنا. ما **يُستهلك** في «المخزون»، و**الأسرّة** في «الفهارس ← الأسرّة».
 
 **كل موظف**
 

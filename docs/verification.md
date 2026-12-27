@@ -230,7 +230,9 @@ Chaque ligne a un test automatique, sauf indication contraire.
 - Module `assets` (`0042_assets.sql`), écran « Biens et pannes » : mobilier, informatique, véhicules ; panne signalée par tout agent, traitée par le magasin ;
   mise au rebut qui diminue le nombre ; import CSV.
 - `main` (PR 13 à 18) intégrée dans le nouveau design. Les **appareils médicaux** restent au module `biomedical` : la famille « appareil » est refusée dans `assets`.
-- `pnpm run test` : **415 tests sur 415**. Navigateur : `biens`, `biomedical`, `catalogues`, `creances`, `dettes`, `patients-doublons`, `import-patients` et 18 autres scénarios.
+- Les **ambulances** vont au module Ambulances (P5-07) : `assets` refuse un véhicule nommé « ambulance » (saisie, modification, import) et garde les autres.
+  Repéré par le nom : une ambulance saisie sous un autre nom n'est pas reconnue.
+- `pnpm run test` : **416 tests sur 416**. Navigateur : `biens`, `biomedical`, `catalogues`, `creances`, `dettes`, `patients-doublons`, `import-patients` et 18 autres scénarios.
   `audit-ui` (4 modes) et `responsive` sans défaut pour magasin, biomédical et direction.
 - Scénarios ajustés au nouveau design : contraste mesuré après l'animation, lits dépliés par service, ouverture d'un écran par le menu.
 - Depuis la réunion : `pacs` avec un vrai Orthanc 1.13.1, `https-auth` derrière la configuration Nginx de production (certificat de test, TLS 1.1 refusé,

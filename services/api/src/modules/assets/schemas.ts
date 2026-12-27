@@ -3,6 +3,10 @@ import { freeText, pastDate, whole } from "../../common/schemas.ts";
 
 /** Pas d'appareil médical ici : il a sa maintenance et ses interventions dans le module biomédical. */
 export const CATEGORIES = ["furniture", "it", "vehicle", "other"] as const;
+/** Une ambulance a sa fiche, son état et ses missions dans le module Ambulances : jamais deux inventaires pour elle. */
+export const isAmbulance = (a: { label: string; category: string }): boolean =>
+  a.category === "vehicle" && /ambulance|[إا]سعاف/i.test(a.label);
+export const AMBULANCE_ELSEWHERE = "une ambulance s'ajoute dans l'écran « Ambulances »";
 export const STATES = ["down", "faulty", "ok"] as const;
 
 export const AssetCode = z

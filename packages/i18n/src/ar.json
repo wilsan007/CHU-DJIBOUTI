@@ -2351,6 +2351,7 @@
   "why.waiting": "اكتب في الرسالة ما هو منتظر.",
   "why.state": "اختر الحالة الجديدة.",
   "why.nothingToExport": "لا يوجد جهاز للتصدير.",
+  "assets.ambulance": "سيارة إسعاف؟ مكانها شاشة «سيارات الإسعاف».",
   "assets.medical": "جهاز طبي؟",
   "assets.medical.report": "الإبلاغ عنه في «فضائي»"
 }

@@ -32,6 +32,13 @@ try {
   await form.locator("[data-field='serialNumber']").fill(`SN-${suffix}`);
   await form.locator("button:has-text('Ajouter le bien')").click();
   await keeper.locator(`text=Bien ${device} ajouté.`).waitFor();
+  // Une ambulance n'entre pas ici : l'écran dit où elle va.
+  await form.locator("[data-field='label']").fill(`Ambulance ${suffix}`);
+  await form.locator("[data-field='category']").selectOption("vehicle");
+  await form.locator("[data-field='quantity']").fill("1");
+  await form.locator("button:has-text('Ajouter le bien')").click();
+  await form.locator("[role=alert]:has-text('« Ambulances »')").waitFor();
+  await shot(keeper, "biens-ambulance");
   await keeper.click("[data-tab='list']");
   const imagingFold = keeper.locator("[data-fold='IMG']");
   assert.equal(await imagingFold.locator("[data-asset]").count(), 0, "replié : aucun bien affiché");

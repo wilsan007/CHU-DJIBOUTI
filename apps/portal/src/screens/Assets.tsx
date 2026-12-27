@@ -117,6 +117,7 @@ export function Assets({ me }: { me: Me }): ReactNode {
         >
           {t(biomedical ? "nav.biomedical" : "assets.medical.report")}
         </button>
+        <span data-ambulance-elsewhere>{t("assets.ambulance")}</span>
       </p>
       <ErrorBox error={live.error} />
       {!live.data && !live.error && <Skeleton rows={6} />}

@@ -279,7 +279,7 @@ const assets = [
   ["DEMO-ARMOIRE", "Armoire à pharmacie", "furniture", "HOSP", 1, "Salle de soins", 2],
   ["DEMO-CHAISE", "Chaise de salle d'attente", "furniture", "CONS", 0, "Attente", 40],
   ["DEMO-PC", "Ordinateur de bureau", "it", "CONS", 0, "Bureau 1", 2],
-  ["DEMO-AMBU", "Ambulance", "vehicle", null, null, null, 1],
+  ["DEMO-VOITURE", "Voiture de service", "vehicle", null, null, null, 1],
 ];
 for (const [code, label, category, department, floor, room, quantity] of assets)
   await call("dev-storekeeper", "/api/assets", {

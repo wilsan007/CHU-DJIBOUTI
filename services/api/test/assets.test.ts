@@ -103,6 +103,31 @@ test("saisies refusées", async () => {
   assert.equal((await close("00000000-0000-4000-8000-000000000000", "repaired")).status, 404);
 });
 
+test("ambulance : refusée à l'ajout, à la modification et à l'import ; les autres véhicules restent", async () => {
+  const vehicle = (label: string) => ({ label, category: "vehicle" });
+  for (const label of ["Ambulance 2", "AMBULANCE", "سيارة إسعاف"]) {
+    const res = await keep("POST", "/api/assets", vehicle(label));
+    assert.equal(res.status, 409, res.raw);
+    assert.equal(res.body.error.code, "asset_ambulance");
+  }
+  await add("VOIT-1", vehicle("Voiture de service"));
+  const renamed = await keep("PUT", item("VOIT-1"), vehicle("Ambulance"));
+  assert.equal(renamed.body.error.code, "asset_ambulance");
+  // Le mot seul ne suffit pas : ce mobilier n'est pas une ambulance.
+  await add("SUP-1", { label: "Armoire du garage des ambulances", category: "furniture" });
+
+  const csv = [
+    "code,nom,famille,service,etage,chambre,nombre,marque,numero_serie,achat,remarque",
+    "AMB-9,Ambulance 9,vehicule,,,,1,,,,",
+    "VOIT-9,Camionnette,véhicule,,,,1,,,,",
+  ].join("\n");
+  const res = await call("storekeeper", "POST", "/api/assets/import", csv, "magasinier-biens");
+  assert.equal(res.status, 200, res.raw);
+  assert.equal(res.body.imported, 1);
+  assert.equal(res.body.rejected[0].code, "AMB-9");
+  assert.match(res.body.rejected[0].errors[0], /écran « Ambulances »/);
+});
+
 test("panne : signalée, prise en charge, réparée ; transitions interdites", async () => {
   await add("PC-1");
   const made = await report("PC-1");
@@ -187,7 +212,7 @@ test("import : lignes justes enregistrées, lignes fausses expliquées, rien n'e
     "/api/assets/import",
     `${head}
 TAB-1,Table,mobilier,${department},1,101,3,,,2024-05-02,
-,Ambulance,véhicule,,,,,,,,
+,Camionnette,véhicule,,,,,,,,
 ,Imprimante,informatique,,,,,,,,
 TAB-1,Doublon,mobilier,,,,,,,,
 PC-1,Déjà là,mobilier,,,,,,,,

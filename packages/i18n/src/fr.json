@@ -2351,6 +2351,7 @@
   "why.waiting": "Écrivez dans le message ce qui est attendu.",
   "why.state": "Choisissez le nouvel état.",
   "why.nothingToExport": "Aucun appareil à exporter.",
+  "assets.ambulance": "Une ambulance ? Elle est dans l'écran « Ambulances ».",
   "assets.medical": "Un appareil médical ?",
   "assets.medical.report": "Le signaler dans « Mon espace »"
 }

@@ -4,7 +4,14 @@ import { nextNumber } from "../../common/numbering.ts";
 import { withTransaction, type Db, type Tx } from "../../db.ts";
 import { DomainError, notFound } from "../../errors.ts";
 import { listDepartments, requireDepartment } from "../catalog/service.ts";
-import { AssetCode, AssetFields, type AssetInput, type CATEGORIES } from "./schemas.ts";
+import {
+  AMBULANCE_ELSEWHERE,
+  AssetCode,
+  AssetFields,
+  isAmbulance,
+  type AssetInput,
+  type CATEGORIES,
+} from "./schemas.ts";
 
 /** Biens durables ordinaires (les appareils médicaux sont dans le module biomédical) : où ils sont, combien, et ce qui est en panne. */
 
@@ -266,6 +273,11 @@ async function assertCovers(tx: Tx, code: string, quantity: number): Promise<voi
     );
 }
 
+function refuseAmbulance(a: AssetInput): void {
+  if (isAmbulance(a))
+    throw new DomainError("asset_ambulance", `Pas ici : ${AMBULANCE_ELSEWHERE}.`, 409);
+}
+
 const values = (a: AssetInput) => [
   a.label,
   a.category,
@@ -303,6 +315,7 @@ export async function createAsset(
   ctx: RequestContext,
   input: AssetInput & { code?: string | undefined },
 ) {
+  refuseAmbulance(input);
   return withTransaction(db, async (tx) => {
     if (input.departmentCode) await requireDepartment(tx, input.departmentCode);
     const code = input.code ?? (await nextNumber(tx, "assets", "item", "BIEN"));
@@ -319,6 +332,7 @@ export async function createAsset(
 
 /** Correction ou déplacement. Moins de biens qu'avant : c'est une sortie, qui demande un motif. */
 export async function updateAsset(db: Db, ctx: RequestContext, code: string, input: AssetInput) {
+  refuseAmbulance(input);
   return withTransaction(db, async (tx) => {
     const old = await lock(tx, code);
     if (input.departmentCode && input.departmentCode !== old.department_code)
@@ -560,6 +574,7 @@ export async function importAssets(db: Db, ctx: RequestContext, csv: string) {
       if (!input.success)
         for (const key of new Set(input.error.issues.map((i) => String(i.path[0]))))
           errors.push(FIELD_NAMES[key] ?? `${key} invalide`);
+      if (input.success && isAmbulance(input.data)) errors.push(AMBULANCE_ELSEWHERE);
       if (errors.length > 0 || !input.success) {
         rejected.push({ line: index + 2, code: code ?? "", errors });
         continue;
