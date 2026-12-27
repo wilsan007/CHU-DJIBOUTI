@@ -124,6 +124,15 @@ Chaque ligne a un test automatique, sauf indication contraire.
 - Aperçu du compte rendu et des images essayé avec la politique de sécurité (CSP) de la production.
 - **Non vérifié** : impression sur papier, photo prise avec un vrai téléphone, traduction arabe relue.
 
+### Compléments des catalogues, P1-07 (27 décembre 2026)
+
+- Tests de l'API : `catalog-settings.test.ts` (lit occupé, ordre des seuils, effet sur la mesure suivante, retraits et alertes, droits, journal).
+- `catalogues.mjs` : les cinq onglets, les refus expliqués, les valeurs relues après enregistrement, arabe sur téléphone, axe.
+- Défauts corrigés : une dose de 0,125 devenait 0,13 sans avertir, sur l'ordonnance comme sur la posologie (elle est maintenant refusée) ;
+  certaines paires de classes d'interaction étaient refusées par la base à cause de l'ordre alphabétique ; après un enregistrement, un
+  formulaire de réglage pouvait remontrer les anciennes valeurs.
+- **Non vérifié** : toute valeur médicale (Q12, Q13 : seuils, interactions et posologies restent à fournir), traduction arabe relue.
+
 ### Stocks : commandes, inventaire et rappel de lot, P1-10 (26 décembre 2026)
 
 - Tests de l'API : `stock-orders.test.ts` (réception partielle, solde, inventaire refusé si le stock a bougé, rappel, retrait, dépôts, droits).

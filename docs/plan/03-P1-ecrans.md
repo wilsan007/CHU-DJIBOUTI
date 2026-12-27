@@ -136,6 +136,9 @@ recopier.
 
 ## P1-07 : compléments des catalogues
 
+**Fait.** Écrans dans `CatalogSettings.tsx`. En plus du tableau : retrait d'une interaction (`DELETE /api/catalog/interactions/:id`) et d'une
+posologie (`DELETE /api/catalog/drugs/:code/standard-dosages/:id`), modèle retiré ou remis (`active`, `?all=true`). Migration 0062.
+
 Dans `Catalog.tsx`, droit `catalog:manage` (les lits demandent `admin:manage`).
 
 | Onglet                  | Lecture                                         | Écriture                                              |
@@ -153,7 +156,7 @@ Audit `hosp.bed.update` avec les valeurs avant et après.
 `requireAnyPermission("clinical:read", "catalog:manage")` : un modèle ne contient aucune donnée de patient.
 
 **`PUT /api/catalog/vital-limits/:kind`** `{ hardMin, hardMax, warnMin, warnMax, validatedBy, validatedOn }`. Refus 400 si l'ordre
-`hardMin <= warnMin < warnMax <= hardMax` n'est pas respecté. Migration `0026_vital_limits_write.sql` : `grant update on
+`hardMin <= warnMin < warnMax <= hardMax` n'est pas respecté. Migration `0062_vital_limits_write.sql` : `grant update on
 catalog.vital_limits to chu_app;` et la colonne `validated_on date` si elle n'existe pas. Le type `kind` ne se crée pas à l'écran.
 
 **Tests** : lit occupé non désactivable ; ordre des seuils ; 403 hors administration ; un seuil non validé s'affiche comme tel.

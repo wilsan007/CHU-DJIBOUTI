@@ -162,6 +162,14 @@ test("F5-3 : allergie et interaction grave bloquent sans justification écrite, 
   assert.equal(audit.rowCount, 1);
 });
 
+test("ordonnance : une dose à trois décimales est refusée, jamais arrondie en silence", async () => {
+  const { patient, consultation } = await startConsultation(call, DR1, "Dose");
+  const refused = await prescribe(consultation, patient.id, [line("MET-500", 0.125, 1, 10)]);
+  assert.equal(refused.status, 400, refused.raw);
+  const ok = await prescribe(consultation, patient.id, [line("MET-500", 0.25, 1, 10)]);
+  assert.equal(ok.status, 201, ok.raw);
+});
+
 test("F5-3 : les interactions ne se règlent que par l'administration", async () => {
   const denied = await call("doctor", "PUT", "/api/catalog/interactions", {
     classA: "a",
