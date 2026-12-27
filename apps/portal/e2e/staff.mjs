@@ -28,8 +28,8 @@ try {
   await hr.locator("nav[aria-label='principal'] button:has-text('Personnel')").waitFor();
   assert.equal(
     await hr.locator("nav[aria-label='principal'] button").count(),
-    2,
-    "RH : personnel et mon espace, aucun dossier de patient",
+    3,
+    "RH : personnel, biens et mon espace, aucun dossier de patient",
   );
 
   /* ------------------------------------------------ fiche d'agent */

@@ -1,6 +1,6 @@
 import { useCallback, useState, type ReactNode } from "react";
 import { api } from "../api.ts";
-import { BedTree, floorName, type Place } from "../beds.tsx";
+import { BedTree, FLOORS, floorName, type Place } from "../beds.tsx";
 import { RecordForm, inputs, type FieldSpec, type Values } from "../care.tsx";
 import { t } from "../i18n.ts";
 import { Btn, ErrorBox, Notice, Skeleton, useLive } from "../ui.tsx";
@@ -11,8 +11,6 @@ interface Bed extends Place {
   active: boolean;
   taken: boolean;
 }
-
-const FLOORS = Array.from({ length: 24 }, (_, i) => String(i - 3));
 
 /** Plan des lits du CHU : service, étage, chambre. L'administrateur voit qu'un lit est occupé, jamais par qui. */
 export function BedSettings(): ReactNode {

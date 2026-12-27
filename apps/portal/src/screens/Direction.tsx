@@ -1,5 +1,6 @@
 import { useCallback, useState, type ReactNode } from "react";
 import { api, can } from "../api.ts";
+import { AssetFigures, departmentLabel, type AssetSummary } from "../assets.tsx";
 import { Trend, type Point } from "../charts.tsx";
 import { BedTree, Spot, Units, type Place } from "../beds.tsx";
 import { label, t } from "../i18n.ts";
@@ -42,6 +43,8 @@ interface Dashboard {
     admittedToday: number;
     dischargedToday: number;
   };
+  /** Absent des API antérieures. */
+  assets?: AssetSummary;
   /** Absent des API antérieures. */
   emergency?: {
     boxes: { code: string; labelFr: string; labelAr: string; occupied: boolean }[];
@@ -271,6 +274,8 @@ export function Direction(): ReactNode {
 
           <Vigilance d={d} />
 
+          {d.assets && <AssetsByDepartment s={d.assets} />}
+
           <Trends days={trends.data} error={trends.error} />
 
           <div className="dash-cols">
@@ -424,6 +429,29 @@ function BedsByWard({ d }: { d: Dashboard }): ReactNode {
     </div>
   );
 }
+/** Biens durables par service : des nombres, les services touchés par une panne d'abord. */
+function AssetsByDepartment({ s }: { s: AssetSummary }): ReactNode {
+  if (s.total === 0) return null;
+  return (
+    <div className="card" data-direction-assets>
+      <h2>{t("direction.assets")}</h2>
+      <div className="tiles">
+        <Tile id="assetsTotal" label={t("direction.assets.total")} value={s.total} />
+        <Tile id="assetFaults" label={t("direction.assets.openFaults")} value={s.openFaults} />
+      </div>
+      <ul className="asset-departments">
+        {[...s.departments]
+          .sort((a, b) => b.down - a.down || b.faulty - a.faulty || b.total - a.total)
+          .map((d) => (
+            <li key={d.code ?? "-"}>
+              <span>{departmentLabel(d)}</span>
+              <AssetFigures n={d} />
+            </li>
+          ))}
+      </ul>
+    </div>
+  );
+}
 /** Des lits au détail : la carte est plus bas quand la fenêtre est petite. */
 const showBeds = (): void => {
   const card = document.getElementById("beds-by-ward");
@@ -440,6 +468,7 @@ function Vigilance({ d }: { d: Dashboard }): ReactNode {
       ["openShortfalls", "direction.stock.openShortfalls", d.stock.openShortfalls],
       ["belowThreshold", "direction.stock.belowThreshold", d.stock.belowThreshold],
       ["expiringLots", "direction.stock.expiringLots", d.stock.expiringLots],
+      ["assetsDown", "direction.assets.down", d.assets?.down ?? 0],
     ] as const
   )
     .slice()

@@ -1211,3 +1211,106 @@ fieldset[data-arrival] > legend {
   padding-inline: 6px;
   font-weight: 650;
 }
+
+/* Biens et pannes. L'état d'un bien s'écrit en toutes lettres, sans rouge ni vert : ces couleurs restent médicales. */
+.asset-filters {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.asset-filters > .search {
+  grid-column: 1 / -1;
+}
+.asset-list {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+/* Liste étroite, à côté de la fiche : le nom du service, puis ses nombres dessous. */
+[data-asset-tree] .fold > h3 > button {
+  grid-template-columns: 16px minmax(0, 1fr);
+}
+[data-asset-tree] .fold .asset-figures {
+  grid-column: 2;
+}
+[data-asset-tree] .fold-body > :not(.fold) {
+  margin-inline: 8px;
+}
+.asset-figures {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  color: var(--muted);
+  font-size: var(--t-sm);
+  font-weight: 500;
+}
+.flag.down {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--card);
+}
+.fault {
+  display: grid;
+  gap: 6px;
+  padding-block: 14px;
+}
+.fault + .fault {
+  border-block-start: 1px solid var(--line);
+}
+.fault p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.fault-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+}
+.asset-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(11rem, 100%), 1fr));
+  gap: 10px 18px;
+  margin: 0;
+}
+.asset-facts dt {
+  color: var(--muted);
+  font-size: var(--t-sm);
+}
+.asset-facts dd {
+  margin: 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.stack > .asset-list {
+  margin-block-start: var(--s3);
+}
+[data-asset-file] h2 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  margin-block-end: 14px;
+}
+.asset-departments {
+  margin: 14px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.asset-departments > li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 16px;
+  padding-block: 10px;
+  border-block-start: 1px solid var(--line);
+}
+/* L'en-tête attendu n'a pas d'espace : il revient à la ligne au lieu d'élargir la page sur téléphone. */
+[data-import-assets] {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}

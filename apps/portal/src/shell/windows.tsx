@@ -31,6 +31,7 @@ const HUES: Partial<Record<IconName, number>> = {
   child: 275,
   tickets: 243,
   material: 186,
+  assets: 210,
   staff: 222,
   mySpace: 232,
   direction: 258,

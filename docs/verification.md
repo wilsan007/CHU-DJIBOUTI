@@ -189,6 +189,15 @@ Chaque ligne a un test automatique, sauf indication contraire.
   `specialites`, `acces-analyses`, `urgences-rendez-vous`, `lab-bridge`.
 - Pharmacie et magasin : `audit-ui` (4 modes), `responsive` (français, arabe) et `click-all` sans défaut.
 
+### Biens et pannes, P5-04 (27 décembre 2026)
+
+- Nouveau module `assets` (migration `0042_assets.sql`) et écran « Biens et pannes » : appareils, mobilier, informatique, véhicules ; panne signalée par
+  tout agent, traitée par le magasin ; mise au rebut qui diminue le nombre ; import CSV. Rappel des appareils hors service au laboratoire et à l'imagerie.
+- `pnpm run test` : **365 tests sur 365**. Navigateur : `biens` (nouveau) et 18 autres scénarios sans échec. `audit-ui` (magasin, laboratoire, imagerie,
+  infirmier, direction, ressources humaines, administrateur), `responsive` et `click-all` (magasin) sans défaut après correction.
+- **Défauts corrigés** : liste écrasée dans la colonne étroite, onglet « Ajouter » trop large sur téléphone, page d'accueil des ressources humaines remplacée.
+- **Non fait** : maintenance préventive (périodicités à fournir par le CHU). **Non vérifié** : vraie liste des biens du CHU, relecture de l'arabe.
+
 ## Toujours non vérifié
 
 - **Workflow GitHub Actions** : YAML valide et étapes rejouées à la main, mais jamais exécuté sur GitHub (pas de dépôt distant).

@@ -63,7 +63,7 @@ Statuts : à faire, en cours, en relecture, fait, bloqué. « Taille » : S (un 
 | [P5-01](07-P5-services-support.md)         | Décès et morgue                                       | P2-06        | 0039       | M      | à faire (mise en service : D-11)       |
 | P5-02                                      | Événements indésirables, hygiène                      | P0-04        | 0040       | M      | à faire (mise en service : D-12)       |
 | P5-03                                      | Séances : dialyse, chimiothérapie                     | P4-01        | 0041       | L      | à faire (mise en service : D-13, D-14) |
-| P5-04                                      | Biomédical                                            | P0-00        | 0042       | M      | à faire                                |
+| P5-04                                      | Biens et pannes (biomédical, mobilier)                | P0-00        | 0042       | M      | fait, sauf maintenance préventive      |
 | P5-05                                      | Stérilisation                                         | P4-01        | 0043       | M      | à faire                                |
 | P5-06                                      | Repas                                                 | P2-05        | 0044       | S      | à faire (D-15)                         |
 | P5-07                                      | Ambulances                                            | P2-07        | 0045       | M      | à faire                                |

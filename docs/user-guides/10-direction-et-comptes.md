@@ -10,6 +10,8 @@
 - **Lits par service** : chaque service montre ses lits occupés et libres. Cliquez sur un service pour voir ses **étages** et ses
   **chambres**. Les **box des urgences** sont sur leur propre ligne et ne sont pas comptés dans les lits d'hospitalisation. Les lits
   montrent toujours la situation du moment, même si vous choisissez un autre jour.
+- **Biens du CHU** : nombre de biens par service, combien sont **hors service** ou avec un défaut, pannes à traiter. Situation du
+  moment, sans le détail des biens (fiche 15).
 - **Statistiques par service** (bas de l'écran) : choisissez la période ; par service : consultations, actes terminés et
   délai moyen entre le paiement et la réalisation. Ce sont des **chiffres agrégés**, sans aucun nom de patient.
 - **Rapport de recettes** : par jour, service, caisse ou mode de paiement, avec les avoirs et le net ; « Télécharger (tableur) »
@@ -41,6 +43,8 @@
   الموظفون العاملون / المناوبون / في إجازة.
 - **الأسرّة حسب القسم**: يعرض كل قسم أسرّته المشغولة والشاغرة. اضغط على القسم لرؤية **طوابقه** و**غرفه**. **غرف فحص الطوارئ** في سطر
   مستقل ولا تُحسب ضمن أسرّة الإيواء. تعرض الأسرّة دائمًا الوضع الحالي حتى لو اخترت يومًا آخر.
+- **ممتلكات المستشفى**: عدد الممتلكات في كل قسم، وعدد ما هو **خارج الخدمة** أو به خلل، والأعطال للمعالجة. الوضع الحالي فقط، دون
+  تفاصيل الممتلكات (البطاقة ١٥).
 - **إحصائيات حسب المصلحة** (أسفل الشاشة): اختر الفترة؛ لكل مصلحة: الاستشارات، الإجراءات المنجزة، ومتوسط المدة بين الدفع والإنجاز.
   هذه **أرقام مجمعة** دون أي اسم مريض.
 - **تقرير الإيرادات**: حسب اليوم أو القسم أو الصندوق أو طريقة الدفع، مع الإشعارات الدائنة والصافي؛ «تنزيل (جدول بيانات)» يعطي الملف.

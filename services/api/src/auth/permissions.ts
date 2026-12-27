@@ -73,6 +73,9 @@ export const PERMISSIONS = [
   "stock:manage",
   "stock:consume",
   "stock:recipes",
+  "asset:read",
+  "asset:report",
+  "asset:manage",
   "dashboard:read",
   "audit:read",
   "staff:directory",
@@ -193,7 +196,14 @@ const BASE_ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
   // Le magasin gère consommables, réactifs et fournitures ; il n'a aucun accès aux dossiers de patients.
   // Les ressources humaines gèrent les agents, leurs licences, le planning et les congés ; aucun accès aux dossiers de patients.
   hr: ["catalog:read", "staff:manage", "staff:roster", "leave:approve"],
-  storekeeper: ["catalog:read", "stock:read", "stock:manage", "stock:consume", "stock:recipes"],
+  storekeeper: [
+    "catalog:read",
+    "stock:read",
+    "stock:manage",
+    "stock:consume",
+    "stock:recipes",
+    "asset:manage",
+  ],
   // La direction ne voit que des chiffres agrégés, jamais un dossier.
   direction: ["dashboard:read", "billing:report", "billing:discount-any", "stay:exit-unpaid"],
   admin: [
@@ -212,12 +222,14 @@ const BASE_ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
     "schedule:manage",
     "audit:read",
     "stock:recipes",
+    "asset:manage",
     "admin:manage",
   ],
 };
 
 /**
- * Tout agent voit l'annuaire minimal (nom, fonction, service) et le planning de garde ; la direction ne voit que des chiffres.
+ * Tout agent voit l'annuaire minimal (nom, fonction, service) et le planning de garde, consulte les biens du CHU et signale
+ * une panne ; la direction ne voit que des chiffres.
  * Les données personnelles des agents restent aux ressources humaines (`staff:manage`).
  */
 export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = Object.fromEntries(
@@ -225,7 +237,13 @@ export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = Object.from
     role,
     role === "direction"
       ? BASE_ROLE_PERMISSIONS[role]
-      : [...BASE_ROLE_PERMISSIONS[role], "staff:directory", "staff:roster-read"],
+      : [
+          ...BASE_ROLE_PERMISSIONS[role],
+          "staff:directory",
+          "staff:roster-read",
+          "asset:read",
+          "asset:report",
+        ],
   ]),
 ) as Record<Role, readonly Permission[]>;
 

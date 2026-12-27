@@ -30,6 +30,8 @@ const count = (rows: readonly Place[]): { total: number; occupied: number } => (
   occupied: rows.reduce((n, r) => n + r.occupied, 0),
 });
 
+/** Étages proposés à la saisie, du troisième sous-sol au vingtième étage. */
+export const FLOORS = Array.from({ length: 24 }, (_, i) => String(i - 3));
 export const floorName = (floor: number | null): string =>
   floor === null
     ? t("beds.floor.none")
@@ -88,7 +90,7 @@ function Figures({ taken, total }: { taken: number; total: number }): ReactNode 
 }
 
 /** Une ligne qui s'ouvre et se ferme. Le contenu n'est écrit dans la page qu'une fois ouvert. */
-function Fold({
+export function Fold({
   id,
   name,
   taken,
@@ -96,6 +98,7 @@ function Fold({
   open,
   onToggle,
   level,
+  figures,
   children,
 }: {
   id: string;
@@ -105,6 +108,8 @@ function Fold({
   open: boolean;
   onToggle: () => void;
   level: "ward" | "floor";
+  /** Nombres à la place des lits occupés (biens et pannes d'un service). */
+  figures?: ReactNode;
   children: ReactNode;
 }): ReactNode {
   const Heading = level === "ward" ? "h3" : "h4";
@@ -120,8 +125,12 @@ function Fold({
         <button type="button" aria-expanded={open} onClick={onToggle}>
           <span className="fold-mark" aria-hidden="true" />
           <span className="fold-name">{name}</span>
-          {level === "ward" && <Units taken={taken} total={total} />}
-          <Figures taken={taken} total={total} />
+          {figures ?? (
+            <>
+              {level === "ward" && <Units taken={taken} total={total} />}
+              <Figures taken={taken} total={total} />
+            </>
+          )}
         </button>
       </Heading>
       {open && <div className="fold-body">{children}</div>}

@@ -116,6 +116,12 @@ const SCREENS: Screen[] = [
     load: () => import("./screens/MySpace.tsx").then((m) => ({ default: m.MySpace })),
   },
   {
+    // Après « Mon espace » : tout agent l'a, il ne doit devenir la page d'accueil de personne.
+    id: "assets",
+    permission: "asset:read",
+    load: () => import("./screens/Assets.tsx").then((m) => ({ default: m.Assets })),
+  },
+  {
     id: "direction",
     permission: "dashboard:read",
     load: () => import("./screens/Direction.tsx").then((m) => ({ default: m.Direction })),

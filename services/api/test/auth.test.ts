@@ -223,6 +223,13 @@ test("magasin et ressources humaines : aucun accès aux dossiers de patients, ch
       `${role} stock:recipes`,
     );
     assert.equal(has(role, "staff:directory"), role !== "direction", `${role} staff:directory`);
+    for (const p of ["asset:read", "asset:report"] as const)
+      assert.equal(has(role, p), role !== "direction", `${role} ${p}`);
+    assert.equal(
+      has(role, "asset:manage"),
+      role === "storekeeper" || role === "admin",
+      `${role} asset:manage`,
+    );
   }
   // Les médicaments : pharmacie ; consommables et réactifs : magasin ; les services consomment sans gérer.
   assert.equal(has("pharmacy", "stock:manage") && has("storekeeper", "stock:manage"), true);

@@ -270,6 +270,47 @@ for (const depot of ["URG", "MAT", "BLOC"])
     );
 console.log("Stock : lots reçus (pharmacie, magasin, services)");
 
+// 6. Biens durables FICTIFS : aucune marque ni numéro de série réel. Rejouable : un code déjà présent est refusé, sans effet.
+const assetServices = new Set(
+  (await call("dev-storekeeper", "/api/assets/departments")).data.departments.map((d) => d.code),
+);
+const assets = [
+  ["DEMO-ECHO", "Échographe", "device", "IMG", 0, "Salle d'échographie", 1],
+  ["DEMO-RADIO", "Table de radiologie", "device", "IMG", 0, "Salle de radiologie", 1],
+  ["DEMO-CENTRI", "Centrifugeuse", "device", "LAB", 0, "Paillasse 1", 1],
+  ["DEMO-SCOPE", "Moniteur multiparamétrique", "device", "URG", 0, "Déchocage", 3],
+  ["DEMO-ARMOIRE", "Armoire à pharmacie", "furniture", "HOSP", 1, "Salle de soins", 2],
+  ["DEMO-CHAISE", "Chaise de salle d'attente", "furniture", "CONS", 0, "Attente", 40],
+  ["DEMO-PC", "Ordinateur de bureau", "it", "CONS", 0, "Bureau 1", 2],
+  ["DEMO-AMBU", "Ambulance", "vehicle", null, null, null, 1],
+];
+for (const [code, label, category, department, floor, room, quantity] of assets)
+  await call("dev-storekeeper", "/api/assets", {
+    method: "POST",
+    body: {
+      code,
+      label,
+      category,
+      departmentCode: assetServices.has(department) ? department : null,
+      floor,
+      room,
+      quantity,
+    },
+    allow: [409],
+  });
+for (const [code, description, blocking, quantity] of [
+  ["DEMO-ECHO", "La sonde ne donne plus d'image (exemple)", true, 1],
+  ["DEMO-CHAISE", "Assises déchirées (exemple)", false, 3],
+]) {
+  const { faults } = (await call("dev-storekeeper", `/api/assets/items/${code}`)).data;
+  if (faults.length === 0)
+    await call("dev-nurse", `/api/assets/items/${code}/faults`, {
+      method: "POST",
+      body: { description, blocking, quantity },
+    });
+}
+console.log(`Biens fictifs : ${assets.length}`);
+
 // 6. Lits et patients fictifs
 // Plan d'exemple : service, étage, chambre et noms des lits de la chambre. Les cinq premiers lits existent déjà.
 const plan = [
