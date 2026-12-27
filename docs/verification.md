@@ -233,7 +233,9 @@ Chaque ligne a un test automatique, sauf indication contraire.
 - `pnpm run test` : **415 tests sur 415**. Navigateur : `biens`, `biomedical`, `catalogues`, `creances`, `dettes`, `patients-doublons`, `import-patients` et 18 autres scénarios.
   `audit-ui` (4 modes) et `responsive` sans défaut pour magasin, biomédical et direction.
 - Scénarios ajustés au nouveau design : contraste mesuré après l'animation, lits dépliés par service, ouverture d'un écran par le menu.
-- **Non vérifié** : vraie liste des biens du CHU, relecture de l'arabe, `pacs`, `https-auth`, `patient-portal` depuis la réunion.
+- Depuis la réunion : `pacs` avec un vrai Orthanc 1.13.1, `https-auth` derrière la configuration Nginx de production (certificat de test, TLS 1.1 refusé,
+  connexions répétées freinées) et `patient-portal`, sans échec ni correction.
+- **Non vérifié** : vraie liste des biens du CHU, relecture de l'arabe, appareils d'imagerie et certificat réels.
 
 ## Toujours non vérifié
 
