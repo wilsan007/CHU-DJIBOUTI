@@ -245,7 +245,7 @@ export async function updateDepartment(
   });
 }
 
-export async function listPayers(db: Db): Promise<Payer[]> {
+export async function listPayers(db: Db | Tx): Promise<Payer[]> {
   const res = await db.query<{
     code: string;
     name_fr: string;

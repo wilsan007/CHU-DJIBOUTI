@@ -37,6 +37,7 @@ export const PERMISSIONS = [
   "billing:discount",
   "billing:discount-any",
   "billing:report",
+  "billing:claims",
   "order:place",
   "order:emergency",
   "order:read",
@@ -108,6 +109,7 @@ const BASE_ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
     "billing:credit",
     "billing:discount",
     "billing:report",
+    "billing:claims",
     "order:read",
     "voucher:print",
   ],
@@ -196,8 +198,14 @@ const BASE_ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
   // Les ressources humaines gèrent les agents, leurs licences, le planning et les congés ; aucun accès aux dossiers de patients.
   hr: ["catalog:read", "staff:manage", "staff:roster", "leave:approve"],
   storekeeper: ["catalog:read", "stock:read", "stock:manage", "stock:consume", "stock:recipes"],
-  // La direction ne voit que des chiffres agrégés, jamais un dossier.
-  direction: ["dashboard:read", "billing:report", "billing:discount-any", "stay:exit-unpaid"],
+  // La direction ne voit que des chiffres agrégés, jamais un dossier. Sur les créances : des montants et des numéros de facture.
+  direction: [
+    "dashboard:read",
+    "billing:report",
+    "billing:claims",
+    "billing:discount-any",
+    "stay:exit-unpaid",
+  ],
   admin: [
     "patient:read",
     "patient:create",

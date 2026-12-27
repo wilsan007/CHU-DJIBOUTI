@@ -897,3 +897,26 @@ input.short {
   width: 6.5rem;
   min-width: 6.5rem;
 }
+
+/* Bordereau d'un organisme : montants clés côte à côte. */
+.claim-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(9rem, 100%), 1fr));
+  gap: 0.75rem;
+  margin: 0.75rem 0;
+}
+.claim-facts dt {
+  color: var(--muted);
+}
+.claim-facts dd {
+  margin: 0;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.claim-person {
+  display: block;
+}
+.claim-batch > * + * {
+  padding-top: 18px;
+  border-top: 1px solid var(--line);
+}

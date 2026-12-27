@@ -124,6 +124,14 @@ Chaque ligne a un test automatique, sauf indication contraire.
 - Aperçu du compte rendu et des images essayé avec la politique de sécurité (CSP) de la production.
 - **Non vérifié** : impression sur papier, photo prise avec un vrai téléphone, traduction arabe relue.
 
+### Créances des organismes, P3-01 (27 décembre 2026)
+
+- Tests de l'API : `claims.test.ts` (créations et versements simultanés, total égal à la somme des lignes, décisions, solde, écriture inverse, avoir avant et
+  après l'envoi, ancienneté aux bornes, direction sans nom, bordereau figé en base, refus par rôle).
+- `creances.mjs` : du bordereau au règlement, somme rendue, brouillon annulé, fichier et impression, direction en arabe sur téléphone, axe.
+- Défaut trouvé par `caisse.mjs` et corrigé avant livraison : le nouvel écran était devenu l'écran d'ouverture de la direction.
+- **Non vérifié** : format attendu par chaque organisme et délais de paiement (D-05), impression sur papier, traduction arabe relue.
+
 ### Compléments des catalogues, P1-07 (27 décembre 2026)
 
 - Tests de l'API : `catalog-settings.test.ts` (lit occupé, ordre des seuils, effet sur la mesure suivante, retraits et alertes, droits, journal).

@@ -120,6 +120,12 @@ const SCREENS: Screen[] = [
     load: () => import("./screens/Direction.tsx").then((m) => ({ default: m.Direction })),
   },
   {
+    // Après « Direction » : le premier écran permis est celui de l'ouverture de session.
+    id: "claims",
+    permission: "billing:claims",
+    load: () => import("./screens/Claims.tsx").then((m) => ({ default: m.Claims })),
+  },
+  {
     id: "patients",
     permission: "patient:merge",
     load: () => import("./screens/Patients.tsx").then((m) => ({ default: m.Patients })),

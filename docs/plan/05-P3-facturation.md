@@ -4,6 +4,12 @@ Argent : entiers en francs Djibouti, jamais de nombre à virgule. Tout mouvement
 
 ## P3-01 : créances des assurances et organismes
 
+**Fait** (mise en service : D-05). Code dans `billing/claims.ts`, `claims-routes.ts`, `claims-schemas.ts` et `Claims.tsx`. La migration porte le numéro
+**0063** ; elle fait foi, le SQL ci-dessous est la première esquisse. En plus du ticket : ligne retirée (`DELETE /claims/:id`) et brouillon annulé
+(`/cancel`), acceptation groupée (`/accept-pending`), bordereau imprimable (`/print`), date d'envoi saisie, écriture inverse d'un versement
+(`POST /payer-payments/:id/reverse`), somme rendue à l'organisme (montant négatif, limité au trop-perçu). Un bordereau n'est réglé que si
+chaque ligne a sa décision. Une ligne refusée se corrige sur place ; elle n'est pas réclamée une seconde fois.
+
 **Pourquoi.** `billing.invoices.payer_amount` calcule la part de l'organisme, mais rien ne permet de la réclamer ni de savoir si elle est payée.
 **Migration** : `0033_claims.sql`, dans le schéma `billing`.
 

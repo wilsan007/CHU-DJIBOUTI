@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 const PATHS = {
   reception: "M9 4h6v3H9zM9 5.5H6V20h12V5.5h-3M12 10.5v6M9 13.5h6",
   cashier: "M3 7h18v10H3zM12 14.2a2.2 2.2 0 1 0 0-4.4 2.2 2.2 0 0 0 0 4.4zM6 10v4M18 10v4",
+  claims: "M6 3h9l4 4v14H6zM15 3v4h4M9 12h7M9 16h4",
   doctor:
     "M6 4H4.5v5a4.5 4.5 0 0 0 9 0V4H12M9 13.5V16a4.5 4.5 0 0 0 9 0v-2.5M18 13.5a2 2 0 1 0 0-4 2 2 0 0 0 0 4z",
   lab: "M9 3h6M10 3v6.5L4.8 18a2 2 0 0 0 1.7 3h11a2 2 0 0 0 1.7-3L14 9.5V3M7.5 15h9",

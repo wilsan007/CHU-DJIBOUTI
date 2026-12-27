@@ -51,7 +51,7 @@ Statuts : à faire, en cours, en relecture, fait, bloqué. « Taille » : S (un 
 | P2-07                                      | Urgences : tri et suivi                               | P0-03, P1-01 | 0031       | L      | fait (mise en service : D-03)          |
 | P2-08                                      | Tarif de nuit par service                             | P2-05        |            | M      | bloqué (Q24)                           |
 | P2-09                                      | Seuils des constantes par âge                         | P1-07        | 0032       | M      | à faire (valeurs : Q12)                |
-| [P3-01](05-P3-facturation.md)              | Créances des organismes                               | P1-09        | 0033       | L      | à faire                                |
+| [P3-01](05-P3-facturation.md)              | Créances des organismes                               | P1-09        | 0063       | L      | fait (mise en service : D-05)          |
 | P3-02                                      | Dettes des sorties impayées                           | P0-03        |            | M      | à faire                                |
 | P3-03                                      | Prix des médicaments                                  |              |            | L      | bloqué (Q17)                           |
 | [P4-01](06-P4-plateau-specialise.md)       | Bloc opératoire et anesthésie                         | P0-02        | 0034       | L      | à faire (mise en service : D-06)       |

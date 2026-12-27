@@ -121,8 +121,9 @@ test("matrice des droits : séparation des tâches", () => {
     assert.equal(has(role, "patient:import"), role === "admin");
     assert.equal(has(role, "audit:read"), role === "admin");
   }
-  // La direction ne voit que des chiffres agrégés, aucun dossier ni aucune facture.
+  // La direction ne voit que des chiffres agrégés, aucun dossier. Créances : montants et numéros de facture, sans nom.
   assert.deepEqual([...ROLE_PERMISSIONS.direction].sort(), [
+    "billing:claims",
     "billing:discount-any",
     "billing:report",
     "dashboard:read",
@@ -131,6 +132,11 @@ test("matrice des droits : séparation des tâches", () => {
   // Remises : la caisse jusqu'au plafond, la direction au-delà ; jamais le médecin ni le service.
   for (const role of ROLES) {
     assert.equal(has(role, "billing:discount"), role === "cashier", `${role} billing:discount`);
+    assert.equal(
+      has(role, "billing:claims"),
+      role === "cashier" || role === "direction",
+      `${role} billing:claims`,
+    );
     assert.equal(has(role, "billing:discount-any"), role === "direction", `${role} discount-any`);
     assert.equal(has(role, "stay:discharge"), role === "doctor", `${role} stay:discharge`);
   }
