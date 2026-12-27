@@ -124,6 +124,14 @@ Chaque ligne a un test automatique, sauf indication contraire.
 - Aperçu du compte rendu et des images essayé avec la politique de sécurité (CSP) de la production.
 - **Non vérifié** : impression sur papier, photo prise avec un vrai téléphone, traduction arabe relue.
 
+### Dettes des sorties impayées, P3-02 (27 décembre 2026)
+
+- Tests de l'API : `debts.test.ts` (sortie impayée puis payée, urgence, séjour en urgence, ancienneté aux bornes, remise, avoir, fusion de dossiers,
+  direction sans nom, relevé et fichier tracés, refus par rôle).
+- `dettes.mjs` : sortie autorisée par la direction, signal à l'accueil sans montant, relevé, fichier, encaissement, arabe sur téléphone, axe.
+- Défaut trouvé et corrigé : la direction avait le droit d'autoriser une sortie impayée, mais aucun écran ne le lui permettait.
+- **À décider par le CHU** : qui autorise et comment relancer (Q25), paiement en plusieurs fois (Q8). **Non vérifié** : impression sur papier, arabe relu.
+
 ### Créances des organismes, P3-01 (27 décembre 2026)
 
 - Tests de l'API : `claims.test.ts` (créations et versements simultanés, total égal à la somme des lignes, décisions, solde, écriture inverse, avoir avant et

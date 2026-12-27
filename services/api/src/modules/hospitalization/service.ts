@@ -5,12 +5,13 @@ import { nextNumber } from "../../common/numbering.ts";
 import { withTransaction, type Db, type Tx } from "../../db.ts";
 import { DomainError, notFound } from "../../errors.ts";
 import { appendEvent } from "../../events/outbox.ts";
-import { getEncounter, getInvoice, issueInvoice } from "../billing/service.ts";
+import { getEncounter, getInvoice, issueInvoice, unpaidInvoices } from "../billing/service.ts";
 import { getActs, requirePayer } from "../catalog/service.ts";
 import { patientSummaries, requireActivePatient, survivingPatient } from "../identity/interface.ts";
 import { consumeForAct } from "../stock/service.ts";
 import {
   completeTicketIn,
+  emergencyReleases,
   getOrder,
   placeOrderIn,
   startTicketIn,
@@ -812,4 +813,77 @@ export async function currentStays(tx: Tx | Db, patientIds: readonly string[]) {
       departmentCode: (await getEncounter(tx, r.encounter_id)).departmentCode,
     });
   return stays;
+}
+
+/** Interface pour la facturation : séjours terminés auxquels se rattachent ces factures de sortie ou ces demandes. */
+export async function finishedStays(
+  tx: Tx | Db,
+  refs: { invoiceIds: readonly string[]; orderIds: readonly string[] },
+) {
+  const res = await tx.query<{
+    number: string;
+    exited_at: Date;
+    exit_unpaid_reason: string | null;
+    final_invoice_id: string | null;
+    orders: string[];
+  }>(
+    `select s.number, s.exited_at, s.exit_unpaid_reason, s.final_invoice_id, o.ids as orders
+       from hosp.stays s
+       cross join lateral (
+         select coalesce(array_agg(so.order_id::text), '{}') as ids
+           from hosp.stay_orders so where so.stay_id = s.id and so.order_id = any($2::uuid[])) o
+      where s.status = 'discharged' and (s.final_invoice_id = any($1::uuid[]) or cardinality(o.ids) > 0)`,
+    [refs.invoiceIds, refs.orderIds],
+  );
+  return res.rows.map((r) => ({
+    number: r.number,
+    exitedAt: r.exited_at,
+    unpaidReason: r.exit_unpaid_reason,
+    finalInvoiceId: r.final_invoice_id,
+    orderIds: r.orders,
+  }));
+}
+
+/**
+ * Sorties ordonnées par le médecin et retenues par une facture impayée : seule la direction peut les autoriser. Elle n'a pas
+ * le droit de lire les séjours : elle reçoit un numéro de séjour, un service et des montants, jamais un nom.
+ */
+export async function heldExits(db: Db) {
+  const res = await db.query<{
+    id: string;
+    number: string;
+    ward: string | null;
+    discharge_ordered_at: Date;
+    final_invoice_id: string | null;
+    orders: string[];
+  }>(
+    `select s.id, s.number, b.ward, s.discharge_ordered_at, s.final_invoice_id,
+            array(select so.order_id::text from hosp.stay_orders so where so.stay_id = s.id) as orders
+       from hosp.stays s left join hosp.beds b on b.code = s.bed_code
+      where s.status = 'discharge_pending' order by s.discharge_ordered_at`,
+  );
+  if (res.rows.length === 0) return [];
+  // Sans filtre par patient : après une fusion de dossiers, le séjour et une demande peuvent porter deux identifiants.
+  const unpaid = await unpaidInvoices(db);
+  const urgent = await emergencyReleases(
+    db,
+    unpaid.flatMap((i) => i.orderId ?? []),
+  );
+  return res.rows
+    .map((r) => {
+      const invoices = unpaid.filter(
+        (i) =>
+          i.id === r.final_invoice_id ||
+          (i.orderId !== null && urgent.has(i.orderId) && r.orders.includes(i.orderId)),
+      );
+      return {
+        id: r.id,
+        number: r.number,
+        ward: r.ward,
+        dischargeOrderedAt: r.discharge_ordered_at.toISOString(),
+        invoices: invoices.map((i) => ({ number: i.number, amountDue: i.amountDue })),
+        amountDue: invoices.reduce((n, i) => n + i.amountDue, 0),
+      };
+    })
+    .filter((s) => s.invoices.length > 0);
 }

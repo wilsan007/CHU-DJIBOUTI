@@ -5,6 +5,7 @@ import { label, t } from "../i18n.ts";
 import { Icon, Isobaths } from "../icons.tsx";
 import { Revenue } from "../Revenue.tsx";
 import { Callout, ErrorBox, PageHead, ScrollTable, Skeleton, fdj, useLive } from "../ui.tsx";
+import { DebtSummary, HeldExits } from "./DirectionDebts.tsx";
 
 interface Dashboard {
   date: string;
@@ -190,7 +191,7 @@ export function Direction(): ReactNode {
   );
   const d = live.data;
   return (
-    <section>
+    <section className="direction">
       <PageHead
         title={t("direction.title")}
         sub={
@@ -229,6 +230,7 @@ export function Direction(): ReactNode {
         </button>
         {date !== today && <button onClick={() => setDate(today)}>{t("direction.today")}</button>}
       </PageHead>
+      {can("stay:exit-unpaid") && <HeldExits />}
       <ErrorBox error={live.error} />
       {!d && !live.error && <Skeleton rows={6} />}
       {d && (
@@ -363,6 +365,7 @@ export function Direction(): ReactNode {
           </div>
         </div>
       )}
+      <DebtSummary />
       <DepartmentStats />
       {can("billing:report") && <Revenue />}
     </section>

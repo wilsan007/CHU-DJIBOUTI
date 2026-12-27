@@ -13,7 +13,9 @@
   donne le fichier. Dessous, **toutes les caisses** de la période : encaissé, espèces attendues, comptées, écart, fiche de clôture.
 - **Écran « Créances »** : ce que doit chaque organisme, l'ancienneté et les bordereaux, avec les **numéros de facture** et jamais un nom de patient.
   Le mode d'emploi est dans la [fiche 2](02-caisse.md).
-- Une **sortie impayée** ne peut être autorisée que par la direction, avec un **motif écrit** (écran Hospitalisation).
+- **Sorties à autoriser** (en haut, seulement s'il y en a) : le médecin a ordonné la sortie mais une facture reste impayée. Vérifiez le numéro de séjour
+  avec le service, écrivez le **motif**, puis **« Autoriser la sortie »** : le lit est libéré et la somme reste due. Seule la direction a ce droit.
+- **Sommes dues par les patients** : nombre, montant et ancienneté des dettes, sans aucun nom. La caisse les encaisse.
 
 **Administrateur · Écran « Comptes »**
 
@@ -59,7 +61,9 @@
 - **تقرير الإيرادات**: حسب اليوم أو القسم أو الصندوق أو طريقة الدفع، مع الإشعارات الدائنة والصافي؛ «تنزيل (جدول بيانات)» يعطي الملف.
   وتحته **كل صناديق** الفترة: المحصَّل، النقد المنتظر والمعدود، الفارق، بطاقة الإغلاق.
 - **شاشة «المستحقات»**: ما على كل جهة ضامنة وأقدميته والكشوف، مع **أرقام الفواتير** دون أي اسم مريض. طريقة الاستعمال في [البطاقة 2](02-caisse.md).
-- **الخروج غير المدفوع** لا تسمح به إلا الإدارة، **بسبب مكتوب** (شاشة الاستشفاء).
+- **حالات خروج تنتظر الإذن** (في الأعلى، عند وجودها فقط): أمر الطبيب بالخروج لكن فاتورة ما زالت غير مدفوعة. تحقّق من رقم الإقامة مع المصلحة، اكتب **السبب**، ثم
+  **«السماح بالخروج»**: يُحرَّر السرير ويبقى المبلغ مستحقًا. هذا الحق للإدارة وحدها.
+- **المبالغ المستحقة على المرضى**: عدد الديون ومبلغها وأقدميتها، دون أي اسم. يحصّلها الصندوق.
 
 **مسؤول الحسابات · شاشة «الحسابات»**
 
