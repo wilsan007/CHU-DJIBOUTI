@@ -813,6 +813,58 @@ test("urgence vitale : entrée au lit avant paiement ; sortie bloquée tant que 
   assert.equal(out.body.exitUnpaidReason, null);
 });
 
+test("lits : rangés par service, étage et chambre ; la direction en voit le nombre, jamais le patient", async () => {
+  const add = (body: object) => call("admin", "POST", "/api/beds", body);
+  const cardio = { ward: "Cardiologie", floor: 2, room: "204" };
+  const created = await add({ code: "CAR-1", label: "Lit 1", ...cardio });
+  assert.equal(created.status, 201, created.raw);
+  assert.deepEqual([created.body.floor, created.body.room], [2, "204"]);
+  assert.equal((await add({ code: "CAR-2", label: "Lit 2", ...cardio })).status, 201);
+  assert.equal((await add({ code: "CAR-3", label: "Lit 3", ward: "Cardiologie" })).status, 201);
+  assert.equal((await add({ code: "CAR-4", label: "Lit 4", ...cardio, floor: 99 })).status, 400);
+  assert.equal((await add({ code: "CAR-4", label: "Lit 4", ...cardio, room: " " })).status, 400);
+
+  const put = (code: string, body: object, role: "admin" | "nurse" = "admin") =>
+    call(role, "PUT", `/api/beds/${code}`, body);
+  const moved = await put("CAR-3", { floor: 0, room: "12" });
+  assert.deepEqual([moved.body.floor, moved.body.room, moved.body.label], [0, "12", "Lit 3"]);
+  assert.deepEqual((await put("CAR-3", { floor: null })).body.floor, null, "nul efface l'étage");
+  assert.equal((await put("CAR-3", { label: "Lit trois" })).body.room, "12", "absent : inchangé");
+  assert.equal((await put("CAR-3", { floor: 1 }, "nurse")).status, 403);
+  assert.equal((await put("ABSENT", { floor: 1 })).status, 404);
+
+  const { patient, stay } = await newStay();
+  await pay((await invoiceOf(stay.order.number)).id);
+  const entry = await call(
+    "nurse",
+    "POST",
+    `/api/stays/${stay.id}/admit`,
+    { bedCode: "CAR-1" },
+    NURSE,
+  );
+  assert.equal(entry.status, 200, entry.raw);
+  assert.equal((await put("CAR-1", { active: false })).body.error.code, "bed_occupied");
+
+  const seen = await call("direction", "GET", "/api/dashboard");
+  const { places, totalBeds, occupiedBeds } = seen.body.hospitalization;
+  const sum = (key: string): number =>
+    places.reduce((n: number, p: Record<string, number>) => n + (p[key] ?? 0), 0);
+  assert.deepEqual([sum("total"), sum("occupied")], [totalBeds, occupiedBeds], "mêmes totaux");
+  assert.deepEqual(
+    places.filter((p: { ward: string }) => p.ward === "Cardiologie"),
+    [
+      { ward: "Cardiologie", floor: 2, room: "204", total: 2, occupied: 1 },
+      { ward: "Cardiologie", floor: null, room: "12", total: 1, occupied: 0 },
+    ],
+  );
+  assert.ok(!seen.raw.includes(patient.id) && !seen.raw.includes(stay.id), "aucun dossier");
+
+  // Un lit libre désactivé sort du compte.
+  assert.equal((await put("CAR-2", { active: false })).status, 200);
+  const after = (await call("direction", "GET", "/api/dashboard")).body.hospitalization;
+  assert.equal(after.totalBeds, totalBeds - 1);
+});
+
 test("fusion refusée quand les deux dossiers ont un séjour en cours", async () => {
   for (const code of ["FUS-1", "FUS-2"])
     await call("admin", "POST", "/api/beds", { code, ward: "Test", label: "Lit de test" });

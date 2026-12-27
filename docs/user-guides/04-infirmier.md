@@ -9,7 +9,8 @@
 1. Le médecin ou vous créez le séjour : onglet **« Nouveau séjour »** → patient de la file d'attente → la **première nuit** est
    obligatoire (une seule) ; ajoutez éventuellement un **acte initial** (opération…) → **« Envoyer le forfait à la caisse »**.
 2. Le patient **paie le forfait à la caisse** (avec ou sans remise). **Avant ce paiement, le lit ne peut pas être attribué.**
-3. Onglet **« Séjours »** → le séjour → choisissez un **lit libre** → **« Admettre au lit »** (le plan est dans l'onglet « Lits »).
+3. Onglet **« Séjours »** → le séjour → choisissez un **lit libre** → **« Admettre au lit »** (le plan est dans l'onglet « Lits » :
+   ouvrez un service, ses étages et ses chambres apparaissent ; un clic sur un lit occupé ouvre le séjour du patient).
 4. Pendant le séjour : **« Soin courant » → « Ajouter le soin »** (facturé à la sortie, avec les nuits supplémentaires ; le solde
    prévisionnel est affiché). Un **acte lourd** (grande opération…) : **« Demander un acte lourd »** : il est **payé d'abord**, à part.
 5. **Sortie** : le médecin clique **« Ordonner la sortie »** ; la **facture de sortie** apparaît ; le patient la paie ; vous cliquez

@@ -8,6 +8,8 @@ import {
   RecordForm,
   RecordTable,
   VoidDialog,
+  duration,
+  showAge,
   nowLocal,
   showTime,
   todayLocal,
@@ -18,6 +20,8 @@ import {
 } from "../care.tsx";
 import { label, t } from "../i18n.ts";
 import { Icon } from "../icons.tsx";
+import { useChoice } from "../shell/windows.tsx";
+import { Outline } from "../outline.tsx";
 import {
   Allergies,
   Btn,
@@ -154,14 +158,10 @@ const OUTCOMES = [
   "death",
 ] as const;
 type Outcome = (typeof OUTCOMES)[number];
-const wait = (minutes: number): string =>
-  minutes < 60
-    ? t("emer.minutes", { n: minutes })
-    : t("emer.hours", { h: Math.floor(minutes / 60), m: String(minutes % 60).padStart(2, "0") });
 
 export function Emergency(): ReactNode {
   const [tab, setTab] = useState<"board" | "register">("board");
-  const [selected, setSelected] = useState<string | null>(null);
+  const [selected, setSelected] = useChoice<string>("emergency");
   const [notice, setNotice] = useState("");
   const [mission, setMission] = useState<Mission | null>(null);
   const live = useLive(
@@ -391,37 +391,48 @@ function Summary({ board, onOpen }: { board: Board; onOpen: (id: string) => void
     bed: patients.filter((p) => p.decision).length,
   };
   return (
-    <div className="card" data-summary>
-      <ul className="readouts">
+    <div className="card summary" data-summary>
+      <ul className="readouts counts">
         {(["untriaged", "unseen", "overdue", "bed"] as const).map((k) => (
-          <li key={k} data-count={k}>
+          <li
+            key={k}
+            data-count={k}
+            className={counts[k] === 0 ? "quiet" : k === "overdue" ? "late" : undefined}
+          >
             <span>{t(`emer.count.${k}`)}</span>
             <strong className="reading">{counts[k]}</strong>
           </li>
         ))}
       </ul>
-      <h2>{t("emer.boxes")}</h2>
-      {board.boxes.length === 0 ? (
-        <p className="muted">{t("emer.boxes.none")}</p>
-      ) : (
-        <div className="bedmap">
-          {board.boxes.map((b) => {
-            const p = patients.find((x) => x.boxCode === b.code);
-            return (
-              <div key={b.code} className={p ? "bed taken" : "bed"} data-box={b.code}>
-                <h3>{label(b.labelFr, b.labelAr)}</h3>
-                {p ? (
-                  <button className="ghost" onClick={() => onOpen(p.encounterId)}>
-                    {p.patient?.name ?? p.ticket}
-                  </button>
-                ) : (
-                  <p className="muted">{t("emer.box.free")}</p>
-                )}
-              </div>
-            );
+      <div className="boxes">
+        <h2 data-box-count>
+          {t("emer.boxes.count", {
+            taken: board.boxes.filter((b) => patients.some((p) => p.boxCode === b.code)).length,
+            total: board.boxes.length,
           })}
-        </div>
-      )}
+        </h2>
+        {board.boxes.length === 0 ? (
+          <p className="muted">{t("emer.boxes.none")}</p>
+        ) : (
+          <div className="bedmap">
+            {board.boxes.map((b) => {
+              const p = patients.find((x) => x.boxCode === b.code);
+              return (
+                <div key={b.code} className={p ? "bed taken" : "bed"} data-box={b.code}>
+                  <h3>{label(b.labelFr, b.labelAr)}</h3>
+                  {p ? (
+                    <button className="ghost" onClick={() => onOpen(p.encounterId)}>
+                      {p.patient?.name ?? p.ticket}
+                    </button>
+                  ) : (
+                    <p className="muted">{t("emer.box.free")}</p>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
       {!board.levels.some((l) => l.active) ? (
         <Callout tone="warn">{t("emer.scale.none")}</Callout>
       ) : (
@@ -472,7 +483,7 @@ function Line({
         ) : (
           !p.decision && <span className="flag abnormal">{t("emer.toTriage")}</span>
         )}
-        <span className="muted">{wait(p.waitingMinutes)}</span>
+        <span className="muted">{duration(p.waitingMinutes)}</span>
         {p.overdue && <span className="flag critical">{t("emer.overdue")}</span>}
         {box && <span className="badge">{label(box.labelFr, box.labelAr)}</span>}
         {p.lastObservation?.unusual && (
@@ -698,7 +709,9 @@ function VisitPanel({
     useCallback(
       () =>
         patientId
-          ? api<{ age: number | null; allergies: Allergy[] }>(`/api/patients/${patientId}/banner`)
+          ? api<{ age: number | null; ageEstimated?: boolean; allergies: Allergy[] }>(
+              `/api/patients/${patientId}/banner`,
+            )
           : Promise.resolve(null),
       [patientId],
     ),
@@ -725,9 +738,7 @@ function VisitPanel({
         name={visit.patient.name}
         id={visit.patient.identifier}
         meta={[
-          banner.data?.age !== null && banner.data?.age !== undefined
-            ? t("patient.age", { n: banner.data.age })
-            : null,
+          showAge(banner.data),
           t("emer.arrivedAt", { at: showTime(visit.arrivedAt) }),
           visit.arrivalMode ? t(`emer.mode.${visit.arrivalMode}`) : null,
         ]
@@ -735,7 +746,9 @@ function VisitPanel({
           .join(" · ")}
       >
         <Allergies list={banner.data?.allergies} />
+        <Outline />
       </PatientBand>
+      <Journey visit={visit} decided={current !== undefined} />
       <ErrorBox error={live.error ?? banner.error} />
       {visit.patient.kind === "provisional" && <Callout tone="warn">{t("emer.identity")}</Callout>}
       {visit.closedAt && !current && <Callout tone="warn">{t("emer.closedWithout")}</Callout>}
@@ -818,6 +831,39 @@ function VisitPanel({
       )}
       <VoidDialog path={voiding} onClose={() => setVoiding(null)} onDone={() => done()} />
     </div>
+  );
+}
+
+/** Où en est le passage : tri, examen, décision. Chaque étape porte son état en toutes lettres (lecteurs d'écran) et en signe. */
+function Journey({ visit, decided }: { visit: Visit; decided: boolean }): ReactNode {
+  const done = {
+    triage: visit.triages.length > 0,
+    exam: visit.consultation?.status === "closed",
+    decision: decided,
+  };
+  const steps = ["triage", "exam", "decision"] as const;
+  // Un passage fermé n'a plus d'étape en cours ; un examen peut commencer avant le tri.
+  const now = visit.closedAt
+    ? undefined
+    : visit.consultation?.status === "draft"
+      ? "exam"
+      : steps.find((s) => !done[s]);
+  return (
+    <ol className="journey" aria-label={t("emer.journey")} data-journey>
+      {steps.map((s, i) => {
+        const state = done[s] ? "done" : s === now ? "now" : "todo";
+        return (
+          <li key={s} data-state={state} aria-current={s === now ? "step" : undefined}>
+            <span className="journey-mark" aria-hidden="true">
+              {done[s] ? <Icon name="check" size={16} /> : i + 1}
+            </span>
+            <span>
+              {t(`emer.step.${s}`)} <small>{t(`emer.step.${state}`)}</small>
+            </span>
+          </li>
+        );
+      })}
+    </ol>
   );
 }
 
@@ -1016,6 +1062,55 @@ const OBSERVATION: FieldSpec[] = [
   { key: "note", label: "emer.note", type: "text" },
 ];
 
+/**
+ * Dernière valeur de chaque constante, avec sa courbe depuis l'arrivée. Une valeur plus ancienne que le dernier relevé porte
+ * son heure : elle ne doit pas passer pour actuelle. Les relevés annulés n'entrent jamais ici.
+ */
+function LatestVitals({ list }: { list: Observation[] }): ReactNode {
+  const kept = list
+    .filter((o) => !o.voidedAt)
+    .sort((a, b) => Date.parse(a.observedAt) - Date.parse(b.observedAt));
+  const last = kept.at(-1);
+  if (!last) return null;
+  return (
+    <div className="stack" data-latest-vitals>
+      <p className="muted">{t("emer.latest", { at: showTime(last.observedAt) })}</p>
+      <ul className="readouts vitals">
+        {VITALS.map((kind) => {
+          const series = kept.flatMap((o) =>
+            o.vitals.filter((v) => v.kind === kind).map((v) => ({ ...v, at: o.observedAt })),
+          );
+          const v = series.at(-1);
+          if (!v) return null;
+          return (
+            <li key={kind} className={v.unusual ? "unusual" : undefined} data-latest={kind}>
+              <span>{t(`consult.vital.${kind}`)}</span>
+              <strong className="reading">{v.value.toLocaleString("fr-FR")}</strong>
+              {v.unusual && <span className="flag abnormal">{t("emer.unusualValue")}</span>}
+              {v.at !== last.observedAt && <small className="muted">{showTime(v.at)}</small>}
+              <Spark values={series.map((x) => x.value)} />
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  );
+}
+
+/** Allure d'une constante, sans échelle : le tableau dessous porte les valeurs. */
+function Spark({ values }: { values: number[] }): ReactNode {
+  if (values.length < 2) return null;
+  const min = Math.min(...values);
+  const span = Math.max(...values) - min || 1;
+  const at = (v: number, i: number): string =>
+    `${(3 + (i / (values.length - 1)) * 94).toFixed(1)} ${(21 - ((v - min) / span) * 18).toFixed(1)}`;
+  return (
+    <svg className="spark" viewBox="0 0 100 24" preserveAspectRatio="none" aria-hidden="true">
+      <path d={`M${values.map(at).join("L")}`} />
+    </svg>
+  );
+}
+
 /** Surveillance répétée : constantes et transmissions, tant que le patient est aux urgences. */
 function Surveillance({
   visit,
@@ -1056,6 +1151,7 @@ function Surveillance({
   return (
     <div className="card" data-surveillance>
       <h3>{t("emer.surveillance")}</h3>
+      <LatestVitals list={visit.observations} />
       <RecordTable
         rows={rows}
         fields={OBSERVATION}

@@ -30,6 +30,7 @@ export interface Person {
   identifier: string;
   name: string;
   birthDate: string | null;
+  ageEstimated?: boolean;
   sex: string | null;
 }
 export interface CareRow {
@@ -42,10 +43,28 @@ export interface CareRow {
 
 const DJIBOUTI = 3 * 3_600_000;
 const local = (at: number): string => new Date(at + DJIBOUTI).toISOString();
+/** Durée lisible d'un coup d'œil : « 45 min », puis « 2 h 05 ». */
+export const duration = (minutes: number): string =>
+  minutes < 60
+    ? t("emer.minutes", { n: minutes })
+    : t("emer.hours", { h: Math.floor(minutes / 60), m: String(minutes % 60).padStart(2, "0") });
 export const todayLocal = (): string => local(Date.now()).slice(0, 10);
 export const nowLocal = (): string => local(Date.now()).slice(0, 16);
 export const showDate = (d: string | null | undefined): string =>
   d ? `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)}` : "—";
+/** Naissance d'un patient. Âge déclaré : « ≈ 1986 », jamais le jour fictif qui sert aux calculs. */
+export const showBirth = (p: {
+  birthDate: string | null;
+  ageEstimated?: boolean | undefined;
+}): string =>
+  p.ageEstimated && p.birthDate ? `≈ ${p.birthDate.slice(0, 4)}` : showDate(p.birthDate);
+/** « 32 ans », ou « ≈ 40 ans » quand l'âge a seulement été déclaré. */
+export const showAge = (
+  p: { age: number | null; ageEstimated?: boolean | undefined } | null,
+): string | null =>
+  p === null || p.age === null
+    ? null
+    : `${p.ageEstimated ? "≈ " : ""}${t("patient.age", { n: p.age })}`;
 export const showTime = (iso: string): string => {
   const at = local(Date.parse(iso));
   return `${showDate(at)} ${at.slice(11, 16)}`;
@@ -391,6 +410,7 @@ interface Hit {
   givenName: string | null;
   familyName: string | null;
   birthDate: string | null;
+  ageEstimated?: boolean;
 }
 export function PatientSearch({
   label,
@@ -439,7 +459,7 @@ export function PatientSearch({
                 {[p.givenName, p.familyName].filter(Boolean).join(" ") || p.identifier}
               </strong>{" "}
               <span className="muted">
-                {p.identifier} · {showDate(p.birthDate)}
+                {p.identifier} · {showBirth(p)}
               </span>
             </button>
           </li>

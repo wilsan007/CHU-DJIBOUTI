@@ -119,7 +119,8 @@ export async function syncWorklists(db: Db, cfg: PacsConfig, now = new Date()) {
         familyName: p.familyName,
         givenName: p.givenName,
         patientId: p.identifier,
-        birthDate: p.birthDate,
+        // Âge seulement déclaré : la date enregistrée est fictive (1er juillet). L'appareil la reçoit vide, donc inconnue.
+        birthDate: p.ageEstimated ? null : p.birthDate,
         sex: p.sex,
         modality: modalityOf(r.act_code),
         procedure: r.label_fr,

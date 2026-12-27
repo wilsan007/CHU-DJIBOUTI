@@ -18,6 +18,7 @@ import {
   type FieldSpec,
   type Person,
   type Values,
+  showAge,
 } from "../care.tsx";
 import { t } from "../i18n.ts";
 import { clearRequest, openPatient, requestedPatient } from "../nav.ts";
@@ -315,11 +316,7 @@ function Dossier({
   const ongoing = p?.status === "ongoing";
   return (
     <div className="stack" data-pregnancy={p?.status ?? "none"}>
-      <PatientBand
-        name={patient.name}
-        id={patient.identifier}
-        meta={banner.age !== null ? t("patient.age", { n: banner.age }) : null}
-      >
+      <PatientBand name={patient.name} id={patient.identifier} meta={showAge(banner)}>
         <Allergies list={banner.allergies} />
       </PatientBand>
       <ErrorBox error={live.error} />

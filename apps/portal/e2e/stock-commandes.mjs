@@ -2,7 +2,7 @@
 // Stocks (P1-10) : commande depuis les seuils, réception partielle, inventaire avec écart, rappel de lot, dépôts ; arabe, téléphone.
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
-import { api, chromium, confirmed, importCatalogs, login, shot, sleep } from "./lib.mjs";
+import { api, chromium, confirmed, importCatalogs, login, settled, shot, sleep } from "./lib.mjs";
 
 const axePath = createRequire(import.meta.url).resolve("axe-core/axe.min.js");
 const suffix = String(Date.now()).slice(-6);
@@ -10,6 +10,7 @@ const ART = `CM${suffix}`;
 const expires = new Date(Date.now() + 365 * 86_400_000).toISOString().slice(0, 10);
 const SEARCH = "input[aria-label='Lot ou article (numéro, code ou nom)']";
 const clean = async (page, what) => {
+  await settled(page);
   if (!(await page.evaluate(() => Boolean(window.axe)))) await page.addScriptTag({ path: axePath });
   const bad = await page.evaluate(async () => {
     const r = await window.axe.run("main", { runOnly: ["wcag2a", "wcag2aa", "wcag21aa"] });

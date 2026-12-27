@@ -7,7 +7,7 @@ import { withTransaction, type Db, type Tx } from "../../db.ts";
 import { DomainError, notFound } from "../../errors.ts";
 import { appendEvent } from "../../events/outbox.ts";
 import { checkDigits, parseCardPayload } from "../identity/card.ts";
-import { patientSummaries, relatedPatientIds } from "../identity/interface.ts";
+import { birthText, patientSummaries, relatedPatientIds } from "../identity/interface.ts";
 import { completeTicketIn, startTicketIn, ticketContext } from "../orders/service.ts";
 import { esc } from "../../common/html.ts";
 import { qrSvg } from "../../common/qr.ts";
@@ -591,7 +591,7 @@ export async function printLabel(db: Db, ctx: RequestContext, specimenId: string
     number: s.number,
     payload,
     html: `<!doctype html><html><head><meta charset="utf-8"><title>Étiquette ${esc(s.number)}</title><style>@page{size:6cm 4cm;margin:2mm}body{font-family:sans-serif;width:6cm;font-size:10px}</style></head><body>
-<strong>${esc(p?.name ?? "—")}</strong><br>${esc(p?.identifier ?? "")} · ${esc(p?.birthDate ?? "")} · ${esc(p?.sex ?? "")}<br>${esc(s.specimen_type)} · ${esc(s.request_number)}<br>
+<strong>${esc(p?.name ?? "—")}</strong><br>${esc(p?.identifier ?? "")} · ${esc(p ? birthText(p) : "")} · ${esc(p?.sex ?? "")}<br>${esc(s.specimen_type)} · ${esc(s.request_number)}<br>
 <div data-qr="specimen">${qrSvg(payload, 96)}</div><code>${esc(payload)}</code></body></html>`,
   };
 }

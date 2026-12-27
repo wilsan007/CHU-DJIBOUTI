@@ -130,6 +130,8 @@ Chaque ligne a un test automatique, sauf indication contraire.
   parti, relève, plusieurs personnes dans une ambulance, transfert demandé puis retiré, journal figé, audit et fichier sans nom ni motif).
 - `ambulances.mjs` : véhicules, appel, départ, lieu corrigé, panne en route, arrivée préremplie aux urgences, transfert depuis les urgences, registre,
   direction, arabe sur téléphone, axe.
+- Réunion avec le nouveau design (27 décembre 2026) : tests de l'API, `ambulances`, `urgences-rendez-vous`, `smoke`, `biens`, `lits` et `audit-ui`
+  (réception) rejoués. La fiche des ambulances porte maintenant le numéro 17.
 - **À décider par le CHU** : qui régule, facturation du transport, équipage minimal (Q35). **Non vérifié** : usage par une vraie équipe, arabe relu.
 
 ### Matériel biomédical, P5-04 (27 décembre 2026)
@@ -208,6 +210,44 @@ Chaque ligne a un test automatique, sauf indication contraire.
 - `pnpm run check` : **326 tests sur 326**. Navigateur : `consultation`, `lab-pharmacy`, et l'ordonnance en arabe sur téléphone.
 - `parcours-complet`, remis à jour, passe jusqu'à l'espace patient, qui demande une passerelle SMS factice. **Non rejoués** : les autres scénarios.
 - Les ordonnances signées avant cette correction portent toutes « voie orale » et ne se modifient pas.
+
+### Lits par service, Orthanc et HTTPS (27 décembre 2026)
+
+- **Lits** : `hosp.beds` reçoit l'étage et la chambre (migration `0070_bed_places.sql`, facultatifs). Tests de l'API : plan des lits,
+  mêmes totaux au tableau de bord, box des urgences. Navigateur : `lits.mjs` (administrateur, infirmier, direction).
+- **Orthanc réel** : `pacs.mjs` rejoué contre `orthancteam/orthanc` (Orthanc 1.13.1) : liste de travail lue par C-FIND, étude rattachée par
+  accession, étude d'un autre patient refusée. Les images passent par l'API REST d'Orthanc, pas par un appareil.
+- **Défaut corrigé** : quand l'âge est seulement déclaré, l'appareil recevait le 1er juillet comme naissance ; il reçoit maintenant un champ vide.
+- **HTTPS** : `https-auth.mjs` rejoué derrière la configuration Nginx de production (`nginx:1.27-alpine`, certificat de test, Keycloak sous
+  `/auth`) : connexion, écrans du médecin, déconnexion, aucune violation de la CSP, connexions répétées freinées, TLS 1.1 refusé.
+- **Non vérifié** : appareil d'imagerie réel, certificat réel, plan réel des lits du CHU.
+
+### Stock de la pharmacie pendant la prescription (27 décembre 2026)
+
+- Le médecin lit la quantité délivrable sous chaque médicament : recherche, lignes de l'ordonnance, révision et renouvellement. Dépôts de
+  pharmacie et lots non périmés seulement. Une rupture ou une lecture impossible n'empêche pas de prescrire.
+- `pnpm run test` : **352 tests sur 352**. Navigateur : `consultation`, `lab-pharmacy`, `parcours-complet` ; rendu sombre, téléphone et arabe.
+
+### Réunion avec les stocks, P1-10 (27 décembre 2026)
+
+- `p1/stocks` fusionnée dans le nouveau design : **356 tests sur 356**. Navigateur : `stock-commandes`, `stock`, `lab-pharmacy`, `consultation`,
+  `parcours-complet`, `hosp-imaging`, `lits`, `direction-admin`, `caisse`, `smoke`, `interface`, `maternite-enfant`, `staff`, `laboratoire`,
+  `specialites`, `acces-analyses`, `urgences-rendez-vous`, `lab-bridge`.
+- Pharmacie et magasin : `audit-ui` (4 modes), `responsive` (français, arabe) et `click-all` sans défaut.
+
+### Biens et pannes, et réunion avec `main` (27 décembre 2026)
+
+- Module `assets` (`0042_assets.sql`), écran « Biens et pannes » : mobilier, informatique, véhicules ; panne signalée par tout agent, traitée par le magasin ;
+  mise au rebut qui diminue le nombre ; import CSV.
+- `main` (PR 13 à 18) intégrée dans le nouveau design. Les **appareils médicaux** restent au module `biomedical` : la famille « appareil » est refusée dans `assets`.
+- Les **ambulances** vont au module Ambulances (P5-07) : `assets` refuse un véhicule nommé « ambulance » (saisie, modification, import) et garde les autres.
+  Repéré par le nom : une ambulance saisie sous un autre nom n'est pas reconnue.
+- `pnpm run test` : **416 tests sur 416**. Navigateur : `biens`, `biomedical`, `catalogues`, `creances`, `dettes`, `patients-doublons`, `import-patients` et 18 autres scénarios.
+  `audit-ui` (4 modes) et `responsive` sans défaut pour magasin, biomédical et direction.
+- Scénarios ajustés au nouveau design : contraste mesuré après l'animation, lits dépliés par service, ouverture d'un écran par le menu.
+- Depuis la réunion : `pacs` avec un vrai Orthanc 1.13.1, `https-auth` derrière la configuration Nginx de production (certificat de test, TLS 1.1 refusé,
+  connexions répétées freinées) et `patient-portal`, sans échec ni correction.
+- **Non vérifié** : vraie liste des biens du CHU, relecture de l'arabe, appareils d'imagerie et certificat réels.
 
 ## Toujours non vérifié
 

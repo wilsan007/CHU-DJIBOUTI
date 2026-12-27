@@ -2,7 +2,7 @@
 // Compléments des catalogues (P1-07) : lits, modèles, interactions, posologies, seuils ; arabe, téléphone. Valeurs fictives.
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
-import { api, chromium, confirmed, importCatalogs, login, shot } from "./lib.mjs";
+import { api, chromium, confirmed, importCatalogs, login, shot, settled } from "./lib.mjs";
 
 const axePath = createRequire(import.meta.url).resolve("axe-core/axe.min.js");
 const suffix = String(Date.now()).slice(-6);
@@ -11,6 +11,7 @@ const CLASS_A = `Classe_${suffix}`;
 const CLASS_B = `classe-${suffix}`;
 const TABS = ["beds", "templates", "interactions", "dosages", "limits"];
 const clean = async (page, what) => {
+  await settled(page);
   if (!(await page.evaluate(() => Boolean(window.axe)))) await page.addScriptTag({ path: axePath });
   const bad = await page.evaluate(async () => {
     const r = await window.axe.run("main", { runOnly: ["wcag2a", "wcag2aa", "wcag21aa"] });
@@ -55,6 +56,8 @@ try {
   const code = `E2E-${suffix}`;
   await fill(newBed, { code: code.toLowerCase(), ward: `Unité ${suffix}`, label: "Lit essai" });
   await submit(newBed);
+  // Les lits sont rangés par service : on déplie celui du lit.
+  await beds.locator(`[data-fold='Unité ${suffix}'] > h3 > button`).click();
   const bed = beds.locator(`[data-bed='${code}']`);
   await bed.locator("summary").click();
   await fill(bed, { label: "Lit fenêtre" });
@@ -72,6 +75,9 @@ try {
   await bed.locator("button:has-text('Désactiver')").waitFor();
   const occupied = (await api("dev-admin", "/api/beds")).data.beds.find((b) => b.occupied);
   if (occupied) {
+    const fold = beds.locator(`[data-fold='${occupied.ward}']`);
+    if ((await fold.getAttribute("data-open")) !== "true")
+      await fold.locator("> h3 > button").click();
     const busy = beds.locator(`[data-bed='${occupied.code}']`);
     await busy.locator("summary").click();
     assert.equal(await busy.locator("button:has-text('Désactiver')").isDisabled(), true);

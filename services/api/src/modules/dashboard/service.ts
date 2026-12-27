@@ -4,6 +4,7 @@ import { LOCAL_OFFSET_HOURS } from "../../common/money.ts";
 import { localDate, localDays } from "../../common/time.ts";
 import type { Db } from "../../db.ts";
 import { DomainError } from "../../errors.ts";
+import { assetSummary } from "../assets/service.ts";
 import { headcount } from "../staff/service.ts";
 import { alerts } from "../stock/service.ts";
 
@@ -39,6 +40,15 @@ interface DashboardRow {
   shortfalls: number;
   total_beds: number;
   occupied_beds: number;
+  bed_places: {
+    ward: string;
+    floor: number | null;
+    room: string | null;
+    total: number;
+    occupied: number;
+  }[];
+  er_boxes: { code: string; labelFr: string; labelAr: string; occupied: boolean }[];
+  er_present: number;
   admitted_today: number;
   discharged_today: number;
   waiting_now: number;
@@ -82,6 +92,18 @@ export async function dashboard(db: Db, ctx: RequestContext, date?: string) {
        (select count(*) from stock.shortfalls where resolved_at is null)::int as shortfalls,
        (select count(*) from hosp.beds where active)::int as total_beds,
        (select count(*) from hosp.stays where status in ('admitted', 'discharge_pending'))::int as occupied_beds,
+       (select coalesce(json_agg(json_build_object('ward', p.ward, 'floor', p.floor, 'room', p.room,
+                 'total', p.total, 'occupied', p.occupied) order by p.ward, p.floor nulls last, p.room), '[]')
+          from (select b.ward, b.floor, b.room, count(*) filter (where b.active) as total, count(s.id) as occupied
+                  from hosp.beds b
+                  left join hosp.stays s on s.bed_code = b.code and s.status in ('admitted', 'discharge_pending')
+                 where b.active or s.id is not null group by b.ward, b.floor, b.room) p) as bed_places,
+       (select coalesce(json_agg(json_build_object('code', x.code, 'labelFr', x.label_fr, 'labelAr', x.label_ar,
+                 'occupied', x.occupied) order by x.code), '[]')
+          from (select b.code, b.label_fr, b.label_ar, b.active,
+                       exists (select 1 from emergency.visits v where v.box_code = b.code and v.closed_at is null) as occupied
+                  from emergency.boxes b) x where x.active or x.occupied) as er_boxes,
+       (select count(*) from emergency.visits where closed_at is null)::int as er_present,
        (select count(*) from hosp.stays where ${ON_DAY("admitted_at")})::int as admitted_today,
        (select count(*) from hosp.stays where ${ON_DAY("exited_at")})::int as discharged_today,
        (select count(*) from appointments.queue_entries where queue_date = $1::date and status = 'waiting')::int as waiting_now,
@@ -102,10 +124,11 @@ export async function dashboard(db: Db, ctx: RequestContext, date?: string) {
     [day],
   );
   // Indépendantes les unes des autres : lancées ensemble. La consultation reste tracée, sinon rien n'est rendu.
-  const [res, stock, staff] = await Promise.all([
+  const [res, stock, staff, assets] = await Promise.all([
     main,
     alerts(db),
     headcount(db, day),
+    assetSummary(db),
     writeAudit(db, ctx, {
       action: "dashboard.read",
       entityType: "dashboard",
@@ -138,12 +161,18 @@ export async function dashboard(db: Db, ctx: RequestContext, date?: string) {
       openShortfalls: r.shortfalls,
     },
     staff,
+    /** Biens durables, état du moment : des nombres par service. */
+    assets,
     hospitalization: {
       totalBeds: r.total_beds,
       occupiedBeds: r.occupied_beds,
+      /** Les mêmes lits, par service, étage et chambre : des nombres, jamais un patient. */
+      places: r.bed_places,
       admittedToday: r.admitted_today,
       dischargedToday: r.discharged_today,
     },
+    /** Box de soins des urgences, à part des lits d'hospitalisation. État du moment, quelle que soit la date. */
+    emergency: { boxes: r.er_boxes, patientsPresent: r.er_present },
     waiting: {
       waitingNow: r.waiting_now,
       averageWaitMinutes: minutes(r.avg_wait),

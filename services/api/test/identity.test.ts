@@ -1,3 +1,5 @@
+import { renderCardHtml } from "../src/modules/identity/card-print.ts";
+import { birthText } from "../src/modules/identity/interface.ts";
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import type { Role } from "../src/auth/permissions.ts";
@@ -119,6 +121,11 @@ test("F1-1 : âge estimé marqué comme tel", async () => {
   const p = await create({ birthDate: undefined, estimatedAge: 40 });
   assert.equal(p.ageEstimated, true);
   assert.equal(Number(p.birthDate.slice(0, 4)), new Date().getUTCFullYear() - 40);
+  // Le 1er juillet n'est qu'un repère de calcul : ni l'écran ni le papier ne le montrent comme une date sûre.
+  const year = p.birthDate.slice(0, 4);
+  assert.equal(birthText(p), `≈ ${year}`);
+  assert.equal(birthText({ birthDate: "1985-03-04", ageEstimated: false }), "04/03/1985");
+  assert.match(renderCardHtml(p), new RegExp(`<br>≈ ${year}<br>`));
 });
 
 test("F1-1 : identifiants uniques, croissants, jamais réutilisés", async () => {

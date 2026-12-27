@@ -3,7 +3,7 @@
 // examens, prénom, impression), vaccin avec réaction, réglages. Puis affichage en arabe et sur téléphone.
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
-import { api, chromium, confirmed, login, shot } from "./lib.mjs";
+import { api, chromium, confirmed, login, shot, settled } from "./lib.mjs";
 
 const axePath = createRequire(import.meta.url).resolve("axe-core/axe.min.js");
 const suffix = String(Date.now()).slice(-6);
@@ -55,6 +55,7 @@ const clean = async (page, what) => {
     document.querySelectorAll("main details").forEach((d) => (d.open = true)),
   );
   if (!(await page.evaluate(() => Boolean(window.axe)))) await page.addScriptTag({ path: axePath });
+  await settled(page);
   const bad = await page.evaluate(async () => {
     const r = await window.axe.run("main", { runOnly: ["wcag2a", "wcag2aa", "wcag21aa"] });
     return r.violations.map((v) => `${v.id} : ${v.nodes[0]?.html.slice(0, 160)}`);

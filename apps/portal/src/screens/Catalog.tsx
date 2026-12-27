@@ -16,8 +16,8 @@ import {
   fdj,
   useLive,
 } from "../ui.tsx";
+import { BedSettings } from "./BedSettings.tsx";
 import {
-  BedSettings,
   DosageSettings,
   InteractionSettings,
   TemplateSettings,

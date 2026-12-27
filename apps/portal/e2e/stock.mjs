@@ -33,8 +33,8 @@ try {
   await keeper.locator("nav button:has-text('Stocks')").waitFor();
   assert.equal(
     await keeper.locator("nav[aria-label='principal'] button").count(),
-    2,
-    "le magasinier ne voit que le stock et « Mon espace » (pas de dossiers de patients)",
+    3,
+    "le magasinier ne voit que le stock, les biens et « Mon espace » (pas de dossiers de patients)",
   );
 
   /* ------------------------------------------------ réception */

@@ -223,6 +223,26 @@ export async function usableTotal(tx: Tx | Db, itemCode: string): Promise<number
   return Number(res.rows[0]?.n ?? 0);
 }
 
+/**
+ * Ce que la pharmacie peut délivrer aujourd'hui, par médicament : lots non périmés de ses dépôts ouverts. Les réserves des
+ * services n'y sont pas : une ordonnance ne s'y sert pas. Un code inconnu est absent de la réponse.
+ */
+export async function pharmacyAvailability(
+  db: Db,
+  codes: string[],
+): Promise<Record<string, number>> {
+  const res = await db.query<{ code: string; n: number }>(
+    `select i.code, coalesce(sum(s.quantity) filter (where d.code is not null and l.expires_on >= $2::date), 0)::int as n
+       from stock.items i
+       left join stock.lots l on l.item_code = i.code
+       left join stock.stock_levels s on s.lot_id = l.id
+       left join stock.depots d on d.code = s.depot_code and d.kind = 'pharmacy' and d.active
+      where i.kind = 'drug' and i.code = any($1::text[]) group by i.code`,
+    [codes, today()],
+  );
+  return Object.fromEntries(res.rows.map((r) => [r.code, r.n]));
+}
+
 /** Publie StockBelowThreshold quand un mouvement fait passer le total sous le seuil (une fois, au franchissement). */
 export async function checkThreshold(
   tx: Tx,

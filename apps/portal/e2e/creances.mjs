@@ -4,13 +4,14 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
-import { api, chromium, confirmed, importCatalogs, login, shot } from "./lib.mjs";
+import { api, chromium, confirmed, importCatalogs, login, shot, settled } from "./lib.mjs";
 
 const axePath = createRequire(import.meta.url).resolve("axe-core/axe.min.js");
 const suffix = String(Date.now()).slice(-6);
 const PAYER = `ORG${suffix}`;
 const digits = (s) => Number(String(s).replace(/[^\d-]/g, ""));
 const clean = async (page, what) => {
+  await settled(page);
   if (!(await page.evaluate(() => Boolean(window.axe)))) await page.addScriptTag({ path: axePath });
   const bad = await page.evaluate(async () => {
     const r = await window.axe.run("main", { runOnly: ["wcag2a", "wcag2aa", "wcag21aa"] });

@@ -3,7 +3,6 @@ import { ApiError, api } from "../api.ts";
 import { RecordForm, inputs, showDate, showValue, type FieldSpec, type Values } from "../care.tsx";
 import { label, t } from "../i18n.ts";
 import {
-  Btn,
   Callout,
   Empty,
   ErrorBox,
@@ -15,7 +14,7 @@ import {
   useLive,
 } from "../ui.tsx";
 
-/** Compléments des catalogues : lits, modèles de consultation, interactions, posologies et seuils des constantes. */
+/** Compléments des catalogues : modèles de consultation, interactions, posologies et seuils des constantes. */
 
 const VALIDATION: FieldSpec[] = [
   { key: "validatedBy", label: "vset.by", type: "line", required: true },
@@ -59,93 +58,6 @@ const grouped = <T,>(rows: readonly T[], by: (row: T) => string): [string, T[]][
 
 function Loading({ error }: { error: unknown }): ReactNode {
   return error ? <ErrorBox error={error} /> : <Skeleton rows={6} />;
-}
-
-/* ------------------------------------------------------------------ lits */
-
-interface Bed {
-  code: string;
-  ward: string;
-  label: string;
-  active: boolean;
-  occupied: boolean;
-}
-
-export function BedSettings(): ReactNode {
-  const live = useLive(
-    useCallback(async () => (await api<{ beds: Bed[] }>("/api/beds")).beds, []),
-    60_000,
-  );
-  const quick = useQuick(live.reload);
-  const beds = live.data;
-  if (!beds) return <Loading error={live.error} />;
-  const fields: FieldSpec[] = [
-    {
-      key: "ward",
-      label: "bedset.ward",
-      type: "line",
-      required: true,
-      suggest: [...new Set(beds.map((b) => b.ward))],
-    },
-    { key: "label", label: "bedset.label", type: "line", required: true },
-  ];
-  const put = (code: string, body: Values): Promise<unknown> =>
-    api(`/api/beds/${encodeURIComponent(code)}`, { method: "PUT", body });
-  return (
-    <div className="stack" data-bed-settings>
-      <p className="muted">{t("bedset.help")}</p>
-      <ErrorBox error={live.error} />
-      {quick.view}
-      <details className="setting">
-        <summary>{t("bedset.new")}</summary>
-        <RecordForm
-          draftKey="bed:new"
-          fields={[{ key: "code", label: "cat.code", type: "line", required: true }, ...fields]}
-          initial={() => ({})}
-          submit={t("bedset.create")}
-          onSubmit={async (v) => {
-            const code = String(v.code).toUpperCase();
-            await api("/api/beds", { method: "POST", body: { ...v, code } });
-            await live.reload();
-            return t("bedset.created", { code });
-          }}
-        />
-      </details>
-      {grouped(beds, (b) => b.ward).map(([ward, list]) => (
-        <div className="card" key={ward}>
-          <h2>{ward}</h2>
-          {list.map((b) => (
-            <details key={b.code} className="setting" data-bed={b.code}>
-              <summary>
-                <strong>{b.label}</strong> <span className="muted">{b.code}</span>{" "}
-                {!b.active && <span className="flag">{t("cat.inactive")}</span>}
-                {b.occupied && <span className="flag">{t("bedset.occupied")}</span>}
-              </summary>
-              <RecordForm
-                draftKey={`bed:${b.code}`}
-                fields={fields}
-                initial={() => inputs(fields, b as unknown as Values)}
-                submit={t("common.save")}
-                onSubmit={async (v) => {
-                  await put(b.code, v);
-                  await live.reload();
-                  return t("cat.saved");
-                }}
-              />
-              <Btn
-                why={b.active && b.occupied ? t("bedset.why.occupied") : null}
-                onClick={() =>
-                  void quick.run(() => put(b.code, { active: !b.active }), t("cat.saved"))
-                }
-              >
-                {t(b.active ? "cat.deactivate" : "cat.activate")}
-              </Btn>
-            </details>
-          ))}
-        </div>
-      ))}
-    </div>
-  );
 }
 
 /* ------------------------------------------------------------------ modèles de consultation */
