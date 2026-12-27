@@ -273,7 +273,7 @@ Chaque ligne a un test automatique, sauf indication contraire.
 
 ## Toujours non vérifié
 
-- **Tâche `navigateur` de GitHub Actions** : rejouée ici avec le même lanceur (macOS) ; pas encore exécutée sur GitHub (Linux). La tâche `check` y tourne.
+- **Tâche `navigateur` de GitHub Actions** : les six groupes passent sur GitHub (27 décembre 2026, 6 à 10 minutes chacun). L'envoi des journaux et captures après un échec n'y a pas encore servi.
 - **Image Keycloak dans Docker** : non tirable ici ; le service `keycloak` du compose n'a pas été lancé tel quel.
 - **HTTPS de Nginx** : configuration de production essayée avec un certificat de test ; pas avec le certificat réel.
 - **Sauvegarde et restauration** : scripts essayés sur la pile de test (voir plus haut) ; jamais sur le volume réel, ni avec une copie hors site.
