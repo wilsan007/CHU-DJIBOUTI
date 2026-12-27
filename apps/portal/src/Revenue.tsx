@@ -1,5 +1,5 @@
 import { useCallback, useState, type ReactNode } from "react";
-import { api, apiFile } from "./api.ts";
+import { api, saveCsv } from "./api.ts";
 import { showDate, showTime } from "./care.tsx";
 import { label, t } from "./i18n.ts";
 import { Icon } from "./icons.tsx";
@@ -56,16 +56,10 @@ export function Revenue(): ReactNode {
   const save = async (): Promise<void> => {
     setError(null);
     try {
-      const file = await apiFile(
+      await saveCsv(
         `/api/billing/reports/revenue?${period}&groupBy=${groupBy}&format=csv`,
+        `recettes-${from}-${to}-${groupBy}.csv`,
       );
-      // La marque en tête fait lire les accents et l'arabe correctement par les tableurs.
-      const url = URL.createObjectURL(new Blob(["\ufeff", file], { type: "text/csv" }));
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = `recettes-${from}-${to}-${groupBy}.csv`;
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(url), 10_000);
     } catch (e) {
       setError(e);
     }

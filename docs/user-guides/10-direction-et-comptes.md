@@ -11,6 +11,8 @@
   délai moyen entre le paiement et la réalisation. Ce sont des **chiffres agrégés**, sans aucun nom de patient.
 - **Rapport de recettes** : par jour, service, caisse ou mode de paiement, avec les avoirs et le net ; « Télécharger (tableur) »
   donne le fichier. Dessous, **toutes les caisses** de la période : encaissé, espèces attendues, comptées, écart, fiche de clôture.
+- **Écran « Créances »** : ce que doit chaque organisme, l'ancienneté et les bordereaux, avec les **numéros de facture** et jamais un nom de patient.
+  Le mode d'emploi est dans la [fiche 2](02-caisse.md).
 - Une **sortie impayée** ne peut être autorisée que par la direction, avec un **motif écrit** (écran Hospitalisation).
 
 **Administrateur · Écran « Comptes »**
@@ -56,6 +58,7 @@
   هذه **أرقام مجمعة** دون أي اسم مريض.
 - **تقرير الإيرادات**: حسب اليوم أو القسم أو الصندوق أو طريقة الدفع، مع الإشعارات الدائنة والصافي؛ «تنزيل (جدول بيانات)» يعطي الملف.
   وتحته **كل صناديق** الفترة: المحصَّل، النقد المنتظر والمعدود، الفارق، بطاقة الإغلاق.
+- **شاشة «المستحقات»**: ما على كل جهة ضامنة وأقدميته والكشوف، مع **أرقام الفواتير** دون أي اسم مريض. طريقة الاستعمال في [البطاقة 2](02-caisse.md).
 - **الخروج غير المدفوع** لا تسمح به إلا الإدارة، **بسبب مكتوب** (شاشة الاستشفاء).
 
 **مسؤول الحسابات · شاشة «الحسابات»**

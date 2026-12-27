@@ -33,6 +33,20 @@ paiement partiel** d'une demande. **Urgence vitale** : le médecin peut envoyer 
 trouvez la facture, ouvrez **« Corriger par un avoir »**, écrivez le **motif**, **« Créer l'avoir »** (annulation tracée), puis refaites la facture.
 Les espèces attendues à la clôture **ne déduisent pas** les avoirs : la fiche de clôture les indique pour expliquer l'écart.
 
+**Créances des organismes · Écran « Créances »** (caisse et direction) : la part de l'organisme sur les factures **déjà réglées par le patient**.
+
+1. **« Situation »** : par organisme, ce qui reste à réclamer, réclamé, accepté, reçu, le **reste dû** et son ancienneté depuis l'envoi.
+2. **« À réclamer »** : choisissez l'organisme et la période, puis **« Créer le bordereau »**. C'est un **brouillon** : retirez une ligne, ou
+   annulez-le avec un motif ; ses factures redeviennent à réclamer. Une facture n'est jamais réclamée deux fois.
+3. **« Imprimer »** ou **« Télécharger (tableur) »**, remettez le bordereau à l'organisme, puis **« Envoyer à l'organisme »** avec la date de remise.
+   Le logiciel n'envoie rien lui-même. Ensuite le bordereau **ne change plus**.
+4. **Réponses** : ligne par ligne (accepté, accepté en partie, refusé, avec le motif), ou **« Accepter les lignes sans réponse »** en une fois.
+5. **Versements** : montant, référence, date. Une erreur s'**annule avec un motif**, elle ne s'efface pas. Le bordereau passe à **« Réglé »** quand
+   chaque ligne a sa réponse et que la somme acceptée est reçue.
+
+**Si…** une facture envoyée est annulée par un avoir, sa ligne est **« à régulariser »** ; si l'organisme l'avait déjà payée, l'écran indique la
+somme **à rendre**, à enregistrer dans les versements.
+
 ## العربية
 
 **الشاشة: «الصندوق»**، وفيها أربع علامات تبويب: «للتحصيل» و«الفواتير والإيصالات» و«عرض أسعار» و«التقارير».
@@ -62,3 +76,15 @@ Les espèces attendues à la clôture **ne déduisent pas** les avoirs : la fich
 
 **إذا**… أخطأت في فاتورة بعد الدفع: لا تعدّل شيئًا يدويًا. في «الفواتير والإيصالات» اعثر على الفاتورة وافتح **«التصحيح بإشعار دائن»**، اكتب **السبب**، **«إنشاء إشعار دائن»** (إلغاء مسجَّل)، ثم أعد إصدار الفاتورة.
 النقد المنتظر عند الإغلاق **لا يخصم** الإشعارات الدائنة: تذكرها بطاقة الإغلاق لتفسير الفارق.
+
+**مستحقات الجهات الضامنة · شاشة «المستحقات»** (الصندوق والإدارة): حصة الجهة الضامنة من الفواتير **التي دفعها المريض**.
+
+١. **«الوضعية»**: لكل جهة، ما لم يُطالب به بعد، والمطالب به، والمقبول، والمستلم، و**المتبقي المستحق** وأقدميته منذ الإرسال.
+٢. **«للمطالبة»**: اختر الجهة والفترة ثم **«إنشاء الكشف»**. الكشف **مسودة**: احذف سطرًا أو ألغِها مع ذكر السبب، فتعود فواتيرها إلى قائمة المطالبة. لا
+يُطالب بفاتورة مرتين.
+٣. **«طباعة»** أو **«تنزيل (جدول بيانات)»**، سلّم الكشف إلى الجهة، ثم **«إرسال إلى الجهة الضامنة»** مع تاريخ التسليم. البرنامج لا يرسل شيئًا بنفسه. بعد ذلك
+**لا يتغير** الكشف.
+٤. **الردود**: سطرًا سطرًا (مقبول، مقبول جزئيًا، مرفوض، مع السبب)، أو **«قبول الأسطر دون رد»** دفعة واحدة.
+٥. **الدفعات**: المبلغ والمرجع والتاريخ. الخطأ **يُلغى مع ذكر السبب** ولا يُحذف. يصبح الكشف **«مسددًا»** حين يكون لكل سطر رد ويُستلم المبلغ المقبول.
+
+**إذا**… أُلغيت فاتورة مرسلة بإشعار دائن، يصبح سطرها **«للتسوية»**؛ وإن كانت الجهة قد دفعتها، تعرض الشاشة المبلغ **الواجب إرجاعه**، ويُسجَّل ضمن الدفعات.

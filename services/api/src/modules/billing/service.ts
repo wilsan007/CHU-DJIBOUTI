@@ -23,6 +23,7 @@ import {
   type Act,
   type Payer,
 } from "../catalog/service.ts";
+import { creditClaimed } from "./claims.ts";
 import { METHODS } from "./print.ts";
 import type { AdmitInput, PayInput } from "./schemas.ts";
 
@@ -895,6 +896,7 @@ export async function creditInvoice(
         wasPaid: row.status === "paid",
       },
     });
+    await creditClaimed(tx, ctx, invoiceId);
     await appendEvent(tx, ctx, {
       type: "InvoiceCredited",
       patientId: original.patientId,
