@@ -121,8 +121,9 @@ test("matrice des droits : séparation des tâches", () => {
     assert.equal(has(role, "patient:import"), role === "admin");
     assert.equal(has(role, "audit:read"), role === "admin");
   }
-  // La direction ne voit que des chiffres agrégés, aucun dossier ni aucune facture.
+  // La direction ne voit que des chiffres agrégés, aucun dossier. Créances : montants et numéros de facture, sans nom.
   assert.deepEqual([...ROLE_PERMISSIONS.direction].sort(), [
+    "billing:claims",
     "billing:discount-any",
     "billing:report",
     "dashboard:read",
@@ -131,6 +132,11 @@ test("matrice des droits : séparation des tâches", () => {
   // Remises : la caisse jusqu'au plafond, la direction au-delà ; jamais le médecin ni le service.
   for (const role of ROLES) {
     assert.equal(has(role, "billing:discount"), role === "cashier", `${role} billing:discount`);
+    assert.equal(
+      has(role, "billing:claims"),
+      role === "cashier" || role === "direction",
+      `${role} billing:claims`,
+    );
     assert.equal(has(role, "billing:discount-any"), role === "direction", `${role} discount-any`);
     assert.equal(has(role, "stay:discharge"), role === "doctor", `${role} stay:discharge`);
   }
@@ -202,7 +208,7 @@ test("/api/me renvoie l'identité, les rôles et les droits de la personne conne
 
 test("magasin et ressources humaines : aucun accès aux dossiers de patients, chacun son domaine", () => {
   const has = (role: Role, p: (typeof PERMISSIONS)[number]) => ROLE_PERMISSIONS[role].includes(p);
-  for (const role of ["storekeeper", "hr"] as const) {
+  for (const role of ["storekeeper", "biomedical", "hr"] as const) {
     for (const p of [
       "patient:read",
       "clinical:read",
@@ -223,6 +229,19 @@ test("magasin et ressources humaines : aucun accès aux dossiers de patients, ch
       `${role} stock:recipes`,
     );
     assert.equal(has(role, "staff:directory"), role !== "direction", `${role} staff:directory`);
+    for (const p of ["asset:read", "asset:report"] as const)
+      assert.equal(has(role, p), role !== "direction", `${role} ${p}`);
+    assert.equal(
+      has(role, "asset:manage"),
+      role === "storekeeper" || role === "admin",
+      `${role} asset:manage`,
+    );
+    assert.equal(has(role, "biomedical:report"), role !== "direction", `${role} biomedical:report`);
+    assert.equal(
+      has(role, "biomedical:manage"),
+      role === "biomedical",
+      `${role} biomedical:manage`,
+    );
   }
   // Les médicaments : pharmacie ; consommables et réactifs : magasin ; les services consomment sans gérer.
   assert.equal(has("pharmacy", "stock:manage") && has("storekeeper", "stock:manage"), true);

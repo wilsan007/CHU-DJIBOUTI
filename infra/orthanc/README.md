@@ -44,6 +44,9 @@ déclarer chaque appareil dans `DICOM_MODALITIES` (titre AET, adresse, port) et 
 La modalité est déduite du code de l'acte (`modalityOf` : `RX`→CR, `ECHO`→US, `SCAN`/`TDM`→CT, `IRM`→MR, `MAMMO`→MG, sinon OT) :
 **à adapter au catalogue réel des actes d'imagerie du CHU**.
 
+**Âge seulement déclaré** : la date de naissance enregistrée est alors fictive (1er juillet). Elle n'est jamais envoyée : l'appareil
+reçoit un champ vide, donc « inconnue ».
+
 ## Limites
 
 - Aperçus PNG (8 bits) de 12 images au plus par étude : ce n'est **pas un poste de diagnostic**. Un visualiseur complet

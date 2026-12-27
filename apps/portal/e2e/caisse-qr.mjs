@@ -114,8 +114,9 @@ try {
   // 3. Caisse : avoir sur une facture payée, puis clôture.
   const cash = await login(browser, "dev-cashier");
   const paidRow = cash.locator(`[data-paid-invoice='${inv.number}']`);
-  await cash.locator("[data-credit-section] summary").click();
+  await cash.locator("[data-tab='invoices']").click();
   await paidRow.waitFor();
+  await paidRow.locator("[data-credit] summary").click();
   await paidRow.locator("input").fill("Facture émise au mauvais patient");
   await confirmed(
     cash,
@@ -132,6 +133,7 @@ try {
   console.log("  ✔ avoir créé depuis l'écran de caisse (facture marquée annulée)");
 
   const session = (await api("dev-cashier", "/api/billing/cash-sessions/current")).data.session;
+  await cash.locator("[data-tab='pay']").click();
   await cash.locator("[data-close-session] summary").click();
   await cash.fill("input[aria-label^='Espèces comptées']", "1234");
   await confirmed(

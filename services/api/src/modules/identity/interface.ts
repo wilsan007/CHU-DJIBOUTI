@@ -14,6 +14,8 @@ export interface PatientSummary {
   givenName: string | null;
   familyName: string | null;
   birthDate: string | null;
+  /** Âge déclaré : `birthDate` n'est alors qu'un repère de calcul, jamais une date à montrer. */
+  ageEstimated: boolean;
   sex: "female" | "male" | null;
 }
 
@@ -26,8 +28,16 @@ interface Row {
   given_name: string | null;
   family_name: string | null;
   birth_date: string | null;
+  age_estimated: boolean;
   sex: "female" | "male" | null;
 }
+
+/** Naissance telle qu'on l'imprime : « 04/03/1985 », ou « ≈ 1985 » quand seul l'âge a été déclaré. */
+export const birthText = (p: { birthDate: string | null; ageEstimated: boolean }): string => {
+  if (!p.birthDate) return "";
+  const [y, m, d] = p.birthDate.split("-");
+  return p.ageEstimated ? `≈ ${y}` : `${d}/${m}/${y}`;
+};
 
 function summary(r: Row): PatientSummary {
   const name = [r.given_name, r.family_name].filter(Boolean).join(" ") || `Inconnu ${r.identifier}`;
@@ -39,6 +49,7 @@ function summary(r: Row): PatientSummary {
     givenName: r.given_name,
     familyName: r.family_name,
     birthDate: r.birth_date,
+    ageEstimated: r.age_estimated,
     sex: r.sex,
   };
 }
@@ -46,7 +57,7 @@ function summary(r: Row): PatientSummary {
 /** Le patient existe et son dossier est actif. Un dossier fusionné est refusé : on utilise le dossier conservé. */
 export async function requireActivePatient(tx: Tx | Db, id: string): Promise<PatientSummary> {
   const res = await tx.query<Row>(
-    `select id, identifier, kind, status, merged_into, given_name, family_name, birth_date, sex
+    `select id, identifier, kind, status, merged_into, given_name, family_name, birth_date, age_estimated, sex
        from identity.patients where id = $1`,
     [id],
   );
@@ -71,7 +82,7 @@ export async function patientSummaries(
   const out = new Map<string, PatientSummary>();
   if (ids.length === 0) return out;
   const res = await tx.query<Row>(
-    `select id, identifier, kind, status, merged_into, given_name, family_name, birth_date, sex
+    `select id, identifier, kind, status, merged_into, given_name, family_name, birth_date, age_estimated, sex
        from identity.patients where id = any($1::uuid[])`,
     [[...new Set(ids)]],
   );
@@ -85,7 +96,7 @@ export async function patientSummaries(
        union all
        select up.asked, p.id, p.merged_into from up join identity.patients p on p.id = up.merged_into
      )
-     select up.asked, p.id, p.identifier, p.kind, p.status, p.merged_into, p.given_name, p.family_name, p.birth_date, p.sex
+     select up.asked, p.id, p.identifier, p.kind, p.status, p.merged_into, p.given_name, p.family_name, p.birth_date, p.age_estimated, p.sex
        from up join identity.patients p on p.id = up.id where up.merged_into is null`,
     [merged],
   );
@@ -124,14 +135,17 @@ export async function survivingPatient(tx: Tx | Db, id: string): Promise<Patient
   return requireActivePatient(tx, root ?? id);
 }
 
-/** Coordonnées pour un rappel : le numéro et le refus éventuel du patient. */
+/**
+ * Coordonnées pour un rappel : le numéro et le refus éventuel du patient. Après une fusion, ce sont celles du dossier
+ * conservé : un rendez-vous pris avec l'ancien numéro respecte un refus donné depuis.
+ */
 export async function getReminderContact(
   tx: Tx | Db,
   id: string,
 ): Promise<{ phone: string | null; optOut: boolean } | null> {
   const res = await tx.query<{ phone: string | null; reminder_opt_out: boolean }>(
     "select phone, reminder_opt_out from identity.patients where id = $1",
-    [id],
+    [(await relatedPatientIds(tx, id))[0] ?? id],
   );
   const r = res.rows[0];
   return r ? { phone: r.phone, optOut: r.reminder_opt_out } : null;
@@ -146,7 +160,7 @@ export async function findActiveByIdentifier(
   identifier: string,
 ): Promise<PatientSummary | null> {
   const res = await tx.query<Row>(
-    `select id, identifier, kind, status, merged_into, given_name, family_name, birth_date, sex
+    `select id, identifier, kind, status, merged_into, given_name, family_name, birth_date, age_estimated, sex
        from identity.patients where identifier = $1`,
     [identifier],
   );
@@ -154,4 +168,21 @@ export async function findActiveByIdentifier(
   if (!row) return null;
   if (row.status === "merged" && row.merged_into) return requireActivePatient(tx, row.merged_into);
   return row.status === "active" ? summary(row) : null;
+}
+
+/** Téléphones de plusieurs patients, pour les joindre ; après une fusion, celui du dossier conservé. */
+export async function patientPhones(
+  tx: Tx | Db,
+  ids: readonly string[],
+): Promise<Map<string, string>> {
+  const res = await tx.query<{ asked: string; phone: string }>(
+    `with recursive up(asked, phone, merged_into) as (
+       select id, phone, merged_into from identity.patients where id = any($1::uuid[])
+       union all
+       select up.asked, p.phone, p.merged_into from up join identity.patients p on p.id = up.merged_into
+     )
+     select asked, phone from up where merged_into is null and phone is not null`,
+    [[...new Set(ids)]],
+  );
+  return new Map(res.rows.map((r) => [r.asked, r.phone]));
 }

@@ -102,6 +102,20 @@ export const shot = async (page, name) => {
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name}.png`, fullPage: true });
 };
 
+/** Attend la fin des animations (300 ms) : un contraste mesuré pendant un fondu ne dit rien de l'écran que l'on lit. */
+export const settled = (page) =>
+  page.waitForFunction(
+    () =>
+      document
+        .getAnimations()
+        .every(
+          (a) =>
+            a.playState !== "running" || !Number.isFinite(a.effect?.getComputedTiming().endTime),
+        ),
+    undefined,
+    { timeout: 8000 },
+  );
+
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 export const ACTS_CSV = `code,libelle_fr,libelle_ar,tarif_fdj,service,categorie,responsable,date_maj

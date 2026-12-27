@@ -9,9 +9,11 @@ import { databaseFailure, requestFailure } from "./failures.ts";
 import { registerIdempotency } from "./idempotency.ts";
 import { registerAppointmentRoutes } from "./modules/appointments/routes.ts";
 import { registerHistoryRoutes } from "./history.ts";
+import { registerPatientFileRoutes } from "./patient-files.ts";
 import { registerClinicalRoutes } from "./modules/clinical/routes.ts";
 import { registerFormRoutes } from "./modules/clinical/form-routes.ts";
 import type { UserDirectory } from "./modules/admin/directory.ts";
+import { registerAssetRoutes } from "./modules/assets/routes.ts";
 import { registerNursingRoutes } from "./modules/nursing/routes.ts";
 import { registerEmergencyRoutes } from "./modules/emergency/routes.ts";
 import { registerMaternityRoutes } from "./modules/maternity/routes.ts";
@@ -30,6 +32,9 @@ import { registerStockRoutes } from "./modules/stock/routes.ts";
 import { registerLabRoutes } from "./modules/lab/routes.ts";
 import { registerPharmacyRoutes } from "./modules/pharmacy/routes.ts";
 import { registerPrescriptionRoutes } from "./modules/prescriptions/routes.ts";
+import { registerBiomedicalRoutes } from "./modules/biomedical/routes.ts";
+import { registerClaimRoutes } from "./modules/billing/claims-routes.ts";
+import { registerDebtRoutes } from "./modules/billing/debts-routes.ts";
 import { registerBillingRoutes } from "./modules/billing/routes.ts";
 import { registerCatalogRoutes } from "./modules/catalog/routes.ts";
 import { registerIdentityRoutes } from "./modules/identity/routes.ts";
@@ -175,6 +180,9 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   await registerIdentityRoutes(app, deps.db);
   await registerCatalogRoutes(app, deps.db);
   await registerBillingRoutes(app, deps.db);
+  await registerClaimRoutes(app, deps.db);
+  await registerDebtRoutes(app, deps.db);
+  await registerBiomedicalRoutes(app, deps.db);
   await registerOrderRoutes(app, deps.db);
   await registerAppointmentRoutes(app, deps.db);
   await registerClinicalRoutes(app, deps.db);
@@ -182,6 +190,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   await registerPrescriptionRoutes(app, deps.db);
   await registerPharmacyRoutes(app, deps.db);
   await registerStockRoutes(app, deps.db);
+  await registerAssetRoutes(app, deps.db);
   await registerLabRoutes(app, deps.db);
   await registerImagingRoutes(app, deps.db, deps.pacs ?? null);
   if (deps.portal) await registerPortalRoutes(app, deps.db, deps.portal);
@@ -195,5 +204,6 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   await registerStaffRoutes(app, deps.db, deps.directory ?? null);
   await registerDashboardRoutes(app, deps.db);
   await registerHistoryRoutes(app, deps.db);
+  await registerPatientFileRoutes(app, deps.db);
   return app;
 }

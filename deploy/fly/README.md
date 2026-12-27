@@ -77,6 +77,7 @@ l'activer dans la console d'administration de Keycloak le temps du test, puis le
 ```bash
 export KEYCLOAK_URL=https://chu-djibouti-edge.fly.dev/auth API_URL=https://chu-djibouti-edge.fly.dev CHU_DEV_USER_PASSWORD='…'
 node tools/dev-stack/demo-data.mjs   # 27 services, ~200 actes, 73 analyses, médicaments, diagnostics, stock, lits (rejouable)
+node tools/dev-stack/demo-acces.mjs  # après demo-data : agents reliés et 3 patients fictifs, règle d'accès aux analyses (rejouable)
 node tools/dev-stack/e2e.mjs         # parcours par rôle ; SKIP=3 saute le parcours de tous les actes (long)
 ```
 

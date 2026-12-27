@@ -109,7 +109,7 @@ const ticketsOf = async (role, department, status) =>
   ).data;
 
 // ---------------------------------------------------------------------------------------------------------------------
-group("0. Connexion et droits des 12 rôles");
+group("0. Connexion et droits des 13 rôles");
 const ROLES = [
   "reception",
   "cashier",
@@ -120,6 +120,7 @@ const ROLES = [
   "imaging",
   "pharmacy",
   "storekeeper",
+  "biomedical",
   "hr",
   "direction",
   "admin",
@@ -132,9 +133,9 @@ for (const role of ROLES)
     expect(me[role].permissions.length > 0, "aucune permission");
   });
 await step(
-  "l'espace d'un rôle n'ouvre pas les dossiers d'un autre (RH, magasin, direction : pas de patient)",
+  "l'espace d'un rôle n'ouvre pas les dossiers d'un autre (RH, magasin, biomédical, direction : pas de patient)",
   async () => {
-    for (const role of ["hr", "storekeeper", "direction"])
+    for (const role of ["hr", "storekeeper", "biomedical", "direction"])
       await denied(role, "GET", "/api/patients?q=Amina");
   },
 );

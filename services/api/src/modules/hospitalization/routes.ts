@@ -10,10 +10,12 @@ import {
   createStay,
   exitStay,
   getStay,
+  heldExits,
   listBeds,
   listStays,
   orderDischarge,
   placeExtraOrder,
+  updateBed,
 } from "./service.ts";
 
 const Items = z
@@ -50,7 +52,15 @@ const Bed = z.object({
   code: z.string().trim().min(1).max(30),
   ward: z.string().trim().min(1).max(60),
   label: z.string().trim().min(1).max(100),
+  /** 0 = rez-de-chaussée, négatif = sous-sol ; nul = non précisé. */
+  floor: z.number().int().min(-5).max(50).nullish(),
+  room: z.string().trim().min(1).max(30).nullish(),
 });
+
+const BedPatch = Bed.omit({ code: true })
+  .extend({ active: z.boolean() })
+  .partial()
+  .refine((b) => Object.values(b).some((v) => v !== undefined), "Rien à modifier.");
 
 export async function registerHospitalizationRoutes(app: FastifyInstance, db: Db): Promise<void> {
   const id = (request: { params: unknown }) => (request.params as { id: string }).id;
@@ -67,6 +77,14 @@ export async function registerHospitalizationRoutes(app: FastifyInstance, db: Db
   app.post("/api/beds", { preHandler: requirePermission("admin:manage") }, async (request, reply) =>
     reply.status(201).send(await createBed(db, contextOf(request), parseWith(Bed, request.body))),
   );
+  app.put("/api/beds/:code", { preHandler: requirePermission("admin:manage") }, async (request) =>
+    updateBed(
+      db,
+      contextOf(request),
+      (request.params as { code: string }).code,
+      parseWith(BedPatch, request.body),
+    ),
+  );
   app.post("/api/stays", { preHandler: requirePermission("stay:manage") }, async (request, reply) =>
     reply
       .status(201)
@@ -74,6 +92,9 @@ export async function registerHospitalizationRoutes(app: FastifyInstance, db: Db
   );
   app.get("/api/stays", { preHandler: requirePermission("stay:read") }, async (request) => ({
     stays: await listStays(db, (request.query as { status?: string }).status),
+  }));
+  app.get("/api/stays/held", { preHandler: requirePermission("stay:exit-unpaid") }, async () => ({
+    stays: await heldExits(db),
   }));
   app.get("/api/stays/:id", { preHandler: requirePermission("stay:read") }, async (request) =>
     getStay(db, contextOf(request), id(request)),

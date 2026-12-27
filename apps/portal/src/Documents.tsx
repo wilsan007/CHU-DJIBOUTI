@@ -3,7 +3,7 @@ import { api, apiFile, can } from "./api.ts";
 import { PatientSearch, VoidDialog, showTime } from "./care.tsx";
 import { t } from "./i18n.ts";
 import { PatientPrescriptions } from "./Prescriptions.tsx";
-import { Icon } from "./icons.tsx";
+import { PrintDialog } from "./Print.tsx";
 import { Btn, Empty, ErrorBox, Modal, Notice, Skeleton, useLiveFor } from "./ui.tsx";
 
 /** Pièces jointes d'une consultation, compte rendu archivé et documents d'un patient. */
@@ -72,7 +72,6 @@ export function ReportDialog({
   consultationId: string;
   onClose: () => void;
 }): ReactNode {
-  const frame = useRef<HTMLIFrameElement>(null);
   const [html, setHtml] = useState<string | null>(null);
   const [error, setError] = useState<unknown>(null);
   useEffect(() => {
@@ -80,36 +79,7 @@ export function ReportDialog({
       .then((r) => setHtml(r.html))
       .catch(setError);
   }, [consultationId]);
-  return (
-    <Modal title={t("doc.report")} className="wide" onClose={onClose}>
-      <ErrorBox error={error} />
-      {html === null && !error && <Skeleton rows={6} />}
-      {html !== null && (
-        // Aucun script ne s'exécute dans la page du compte rendu.
-        <iframe
-          ref={frame}
-          className="report-frame"
-          title={t("doc.report")}
-          sandbox="allow-same-origin allow-modals"
-          srcDoc={html}
-        />
-      )}
-      <div className="actions end">
-        <button onClick={onClose} data-autofocus>
-          {t("common.close")}
-        </button>
-        <Btn
-          className="primary"
-          why={html === null ? t("common.loading") : null}
-          onClick={() => frame.current?.contentWindow?.print()}
-          data-print-report
-        >
-          <Icon name="print" size={18} />
-          {t("doc.print")}
-        </Btn>
-      </div>
-    </Modal>
-  );
+  return <PrintDialog title={t("doc.report")} html={html} error={error} onClose={onClose} />;
 }
 
 function Picture({ file, onClose }: { file: Attachment; onClose: () => void }): ReactNode {

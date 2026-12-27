@@ -4,6 +4,12 @@ Argent : entiers en francs Djibouti, jamais de nombre à virgule. Tout mouvement
 
 ## P3-01 : créances des assurances et organismes
 
+**Fait** (mise en service : D-05). Code dans `billing/claims.ts`, `claims-routes.ts`, `claims-schemas.ts` et `Claims.tsx`. La migration porte le numéro
+**0063** ; elle fait foi, le SQL ci-dessous est la première esquisse. En plus du ticket : ligne retirée (`DELETE /claims/:id`) et brouillon annulé
+(`/cancel`), acceptation groupée (`/accept-pending`), bordereau imprimable (`/print`), date d'envoi saisie, écriture inverse d'un versement
+(`POST /payer-payments/:id/reverse`), somme rendue à l'organisme (montant négatif, limité au trop-perçu). Un bordereau n'est réglé que si
+chaque ligne a sa décision. Une ligne refusée se corrige sur place ; elle n'est pas réclamée une seconde fois.
+
 **Pourquoi.** `billing.invoices.payer_amount` calcule la part de l'organisme, mais rien ne permet de la réclamer ni de savoir si elle est payée.
 **Migration** : `0033_claims.sql`, dans le schéma `billing`.
 
@@ -68,6 +74,11 @@ somme des lignes ; paiement partiel ; rejet ; avoir ; ancienneté calculée au j
 **Question à poser au CHU** (D-05) : format du bordereau, liste des organismes, délais de paiement.
 
 ## P3-02 : dettes des sorties impayées
+
+**Fait** (relance : Q25). Code dans `billing/debts.ts`, `debts-routes.ts`, l'onglet « Dettes » de `Cashier.tsx` et `DirectionDebts.tsx`. En plus du ticket :
+`GET /api/stays/held` et la carte « Sorties à autoriser » (la direction n'avait aucun écran pour exercer `stay:exit-unpaid`), export
+(`?format=csv`), relevé du patient (`/patients/:id/debts/print`), ancienneté. L'accueil lit `GET /api/billing/patients/:id/debt` (oui ou non). La
+justification médicale d'une urgence n'est jamais donnée à la caisse. Aucune migration.
 
 **Pourquoi.** La direction peut autoriser une sortie impayée (`exit_unpaid_reason`), puis plus personne ne suit la dette. Prérequis : P0-03.
 

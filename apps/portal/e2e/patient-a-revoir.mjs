@@ -3,7 +3,7 @@
 // annulé, la demande revient ; clôture motivée ; arabe et téléphone.
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
-import { api, chromium, importCatalogs, login, payPending, shot } from "./lib.mjs";
+import { api, chromium, importCatalogs, login, payPending, settled, shot } from "./lib.mjs";
 
 const axePath = createRequire(import.meta.url).resolve("axe-core/axe.min.js");
 const suffix = String(Date.now()).slice(-6);
@@ -11,6 +11,7 @@ const day = (n) => new Date(Date.now() + 3 * 3_600_000 + n * 86_400_000).toISOSt
 const clean = async (page, what) => {
   await page.waitForFunction(() => !document.querySelector("main .skeleton"));
   if (!(await page.evaluate(() => Boolean(window.axe)))) await page.addScriptTag({ path: axePath });
+  await settled(page);
   const bad = await page.evaluate(async () => {
     const r = await window.axe.run("main", { runOnly: ["wcag2a", "wcag2aa", "wcag21aa"] });
     return r.violations.map((v) => `${v.id} : ${v.nodes[0]?.html.slice(0, 160)}`);

@@ -1,6 +1,7 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { MAX_CSV_BYTES } from "../../common/csv.ts";
+import { doseSchema, pastDate } from "../../common/schemas.ts";
 import type { Db } from "../../db.ts";
 import { DomainError } from "../../errors.ts";
 import { contextOf, parseWith, requirePermission } from "../../http.ts";
@@ -8,26 +9,29 @@ import {
   allergyClasses,
   importDiagnoses,
   importDrugs,
+  listInteractions,
+  removeInteraction,
+  removeStandardDosage,
   saveInteraction,
   saveStandardDosage,
+  saveVitalLimit,
   searchDiagnoses,
   searchDrugs,
   standardDosages,
   vitalLimits,
 } from "./clinical.ts";
 
-const day = z.iso.date();
 const Search = z.object({
   q: z.string().trim().min(1).max(100),
   limit: z.coerce.number().int().min(1).max(50).default(15),
 });
 const DosageSchema = z.object({
-  dose: z.number().positive().max(10000),
+  dose: doseSchema,
   perDay: z.number().int().min(1).max(12),
   days: z.number().int().min(1).max(365),
   route: z.enum(["oral", "injectable", "cutaneous", "other"]),
   validatedBy: z.string().trim().min(2).max(100),
-  validatedOn: day,
+  validatedOn: pastDate,
 });
 const InteractionSchema = z.object({
   classA: z.string().trim().min(1).max(40),
@@ -35,8 +39,18 @@ const InteractionSchema = z.object({
   messageFr: z.string().trim().min(3).max(300),
   messageAr: z.string().trim().min(3).max(300),
   validatedBy: z.string().trim().min(2).max(100),
-  validatedOn: day,
+  validatedOn: pastDate,
 });
+
+const VitalLimitSchema = z.object({
+  hardMin: z.number(),
+  hardMax: z.number(),
+  warnMin: z.number(),
+  warnMax: z.number(),
+  validatedBy: z.string().trim().min(2).max(100),
+  validatedOn: pastDate,
+});
+const RowId = z.coerce.number().int().positive();
 
 export async function registerClinicalCatalogRoutes(app: FastifyInstance, db: Db): Promise<void> {
   const csv = (body: unknown): string => {
@@ -87,6 +101,12 @@ export async function registerClinicalCatalogRoutes(app: FastifyInstance, db: Db
     }),
   );
 
+  app.get(
+    "/api/catalog/interactions",
+    { preHandler: requirePermission("catalog:manage") },
+    async () => listInteractions(db),
+  );
+
   app.post(
     "/api/catalog/diagnoses/import",
     { preHandler: requirePermission("catalog:manage"), bodyLimit: MAX_CSV_BYTES },
@@ -117,5 +137,34 @@ export async function registerClinicalCatalogRoutes(app: FastifyInstance, db: Db
       await saveInteraction(db, contextOf(request), parseWith(InteractionSchema, request.body));
       return { ok: true };
     },
+  );
+  app.delete(
+    "/api/catalog/interactions/:id",
+    { preHandler: requirePermission("catalog:manage") },
+    async (request) => {
+      const { id } = request.params as { id: string };
+      await removeInteraction(db, contextOf(request), parseWith(RowId, id));
+      return { ok: true };
+    },
+  );
+  app.delete(
+    "/api/catalog/drugs/:code/standard-dosages/:id",
+    { preHandler: requirePermission("catalog:manage") },
+    async (request) => {
+      const { code, id } = request.params as { code: string; id: string };
+      await removeStandardDosage(db, contextOf(request), code, parseWith(RowId, id));
+      return { ok: true };
+    },
+  );
+  app.put(
+    "/api/catalog/vital-limits/:kind",
+    { preHandler: requirePermission("catalog:manage") },
+    async (request) =>
+      saveVitalLimit(
+        db,
+        contextOf(request),
+        (request.params as { kind: string }).kind,
+        parseWith(VitalLimitSchema, request.body),
+      ),
   );
 }

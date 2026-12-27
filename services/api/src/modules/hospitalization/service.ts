@@ -5,12 +5,13 @@ import { nextNumber } from "../../common/numbering.ts";
 import { withTransaction, type Db, type Tx } from "../../db.ts";
 import { DomainError, notFound } from "../../errors.ts";
 import { appendEvent } from "../../events/outbox.ts";
-import { getEncounter, getInvoice, issueInvoice } from "../billing/service.ts";
+import { getEncounter, getInvoice, issueInvoice, unpaidInvoices } from "../billing/service.ts";
 import { getActs, requirePayer } from "../catalog/service.ts";
 import { patientSummaries, requireActivePatient, survivingPatient } from "../identity/interface.ts";
 import { consumeForAct } from "../stock/service.ts";
 import {
   completeTicketIn,
+  emergencyReleases,
   getOrder,
   placeOrderIn,
   startTicketIn,
@@ -94,11 +95,13 @@ export async function listBeds(db: Db) {
     ward: string;
     label: string;
     active: boolean;
+    floor: number | null;
+    room: string | null;
     stay_id: string | null;
     number: string | null;
     patient_id: string | null;
   }>(
-    `select b.code, b.ward, b.label, b.active, s.id as stay_id, s.number, s.patient_id
+    `select b.code, b.ward, b.label, b.active, b.floor, b.room, s.id as stay_id, s.number, s.patient_id
        from hosp.beds b left join hosp.stays s on s.bed_code = b.code and s.status in ('admitted', 'discharge_pending')
       order by b.ward, b.code`,
   );
@@ -111,6 +114,8 @@ export async function listBeds(db: Db) {
     ward: r.ward,
     label: r.label,
     active: r.active,
+    floor: r.floor,
+    room: r.room,
     occupied: r.stay_id !== null,
     stay: r.stay_id
       ? { id: r.stay_id, number: r.number, patient: people.get(r.patient_id as string) ?? null }
@@ -121,22 +126,91 @@ export async function listBeds(db: Db) {
 export async function createBed(
   db: Db,
   ctx: RequestContext,
-  input: { code: string; ward: string; label: string },
+  input: {
+    code: string;
+    ward: string;
+    label: string;
+    floor?: number | null | undefined;
+    room?: string | null | undefined;
+  },
 ) {
   return withTransaction(db, async (tx) => {
     const dup = await tx.query("select 1 from hosp.beds where code = $1", [input.code]);
     if (dup.rowCount) throw new DomainError("bed_exists", "Ce lit existe déjà.", 409);
-    await tx.query("insert into hosp.beds (code, ward, label) values ($1, $2, $3)", [
-      input.code,
-      input.ward,
-      input.label,
-    ]);
+    const bed = {
+      code: input.code,
+      ward: input.ward,
+      label: input.label,
+      floor: input.floor ?? null,
+      room: input.room ?? null,
+    };
+    await tx.query(
+      "insert into hosp.beds (code, ward, label, floor, room) values ($1, $2, $3, $4, $5)",
+      [bed.code, bed.ward, bed.label, bed.floor, bed.room],
+    );
     await writeAudit(tx, ctx, {
       action: "hosp.bed.create",
       entityType: "bed",
       entityId: input.code,
     });
-    return { ...input, active: true };
+    return { ...bed, active: true };
+  });
+}
+
+/** Un lit occupé ne se désactive pas : le patient n'apparaîtrait plus nulle part à sa place. */
+export async function updateBed(
+  db: Db,
+  ctx: RequestContext,
+  code: string,
+  input: {
+    ward?: string | undefined;
+    label?: string | undefined;
+    active?: boolean | undefined;
+    floor?: number | null | undefined;
+    room?: string | null | undefined;
+  },
+) {
+  return withTransaction(db, async (tx) => {
+    const res = await tx.query<{
+      ward: string;
+      label: string;
+      active: boolean;
+      floor: number | null;
+      room: string | null;
+    }>("select ward, label, active, floor, room from hosp.beds where code = $1 for update", [code]);
+    const before = res.rows[0];
+    if (!before) throw notFound(`Lit ${code}`);
+    const next = {
+      ward: input.ward ?? before.ward,
+      label: input.label ?? before.label,
+      active: input.active ?? before.active,
+      // `null` efface la valeur ; absent, elle ne change pas.
+      floor: input.floor === undefined ? before.floor : input.floor,
+      room: input.room === undefined ? before.room : input.room,
+    };
+    if (before.active && !next.active) {
+      const taken = await tx.query(
+        "select 1 from hosp.stays where bed_code = $1 and status in ('admitted', 'discharge_pending')",
+        [code],
+      );
+      if (taken.rowCount)
+        throw new DomainError(
+          "bed_occupied",
+          "Ce lit est occupé : attendez la sortie du patient pour le désactiver.",
+          409,
+        );
+    }
+    await tx.query(
+      "update hosp.beds set ward = $2, label = $3, active = $4, floor = $5, room = $6 where code = $1",
+      [code, next.ward, next.label, next.active, next.floor, next.room],
+    );
+    await writeAudit(tx, ctx, {
+      action: "hosp.bed.update",
+      entityType: "bed",
+      entityId: code,
+      detail: { before, after: next },
+    });
+    return { code, ...next };
   });
 }
 
@@ -276,7 +350,8 @@ export async function admitToBed(db: Db, ctx: RequestContext, stayId: string, be
         409,
       );
     const bed = await tx.query<{ active: boolean }>(
-      "select active from hosp.beds where code = $1",
+      // Verrou partagé : le lit ne peut pas être désactivé pendant l'entrée du patient.
+      "select active from hosp.beds where code = $1 for share",
       [bedCode],
     );
     if (!bed.rows[0]?.active) throw new DomainError("unknown_bed", "Lit inconnu ou inactif.", 400);
@@ -764,4 +839,77 @@ export async function currentStays(tx: Tx | Db, patientIds: readonly string[]) {
       departmentCode: (await getEncounter(tx, r.encounter_id)).departmentCode,
     });
   return stays;
+}
+
+/** Interface pour la facturation : séjours terminés auxquels se rattachent ces factures de sortie ou ces demandes. */
+export async function finishedStays(
+  tx: Tx | Db,
+  refs: { invoiceIds: readonly string[]; orderIds: readonly string[] },
+) {
+  const res = await tx.query<{
+    number: string;
+    exited_at: Date;
+    exit_unpaid_reason: string | null;
+    final_invoice_id: string | null;
+    orders: string[];
+  }>(
+    `select s.number, s.exited_at, s.exit_unpaid_reason, s.final_invoice_id, o.ids as orders
+       from hosp.stays s
+       cross join lateral (
+         select coalesce(array_agg(so.order_id::text), '{}') as ids
+           from hosp.stay_orders so where so.stay_id = s.id and so.order_id = any($2::uuid[])) o
+      where s.status = 'discharged' and (s.final_invoice_id = any($1::uuid[]) or cardinality(o.ids) > 0)`,
+    [refs.invoiceIds, refs.orderIds],
+  );
+  return res.rows.map((r) => ({
+    number: r.number,
+    exitedAt: r.exited_at,
+    unpaidReason: r.exit_unpaid_reason,
+    finalInvoiceId: r.final_invoice_id,
+    orderIds: r.orders,
+  }));
+}
+
+/**
+ * Sorties ordonnées par le médecin et retenues par une facture impayée : seule la direction peut les autoriser. Elle n'a pas
+ * le droit de lire les séjours : elle reçoit un numéro de séjour, un service et des montants, jamais un nom.
+ */
+export async function heldExits(db: Db) {
+  const res = await db.query<{
+    id: string;
+    number: string;
+    ward: string | null;
+    discharge_ordered_at: Date;
+    final_invoice_id: string | null;
+    orders: string[];
+  }>(
+    `select s.id, s.number, b.ward, s.discharge_ordered_at, s.final_invoice_id,
+            array(select so.order_id::text from hosp.stay_orders so where so.stay_id = s.id) as orders
+       from hosp.stays s left join hosp.beds b on b.code = s.bed_code
+      where s.status = 'discharge_pending' order by s.discharge_ordered_at`,
+  );
+  if (res.rows.length === 0) return [];
+  // Sans filtre par patient : après une fusion de dossiers, le séjour et une demande peuvent porter deux identifiants.
+  const unpaid = await unpaidInvoices(db);
+  const urgent = await emergencyReleases(
+    db,
+    unpaid.flatMap((i) => i.orderId ?? []),
+  );
+  return res.rows
+    .map((r) => {
+      const invoices = unpaid.filter(
+        (i) =>
+          i.id === r.final_invoice_id ||
+          (i.orderId !== null && urgent.has(i.orderId) && r.orders.includes(i.orderId)),
+      );
+      return {
+        id: r.id,
+        number: r.number,
+        ward: r.ward,
+        dischargeOrderedAt: r.discharge_ordered_at.toISOString(),
+        invoices: invoices.map((i) => ({ number: i.number, amountDue: i.amountDue })),
+        amountDue: invoices.reduce((n, i) => n + i.amountDue, 0),
+      };
+    })
+    .filter((s) => s.invoices.length > 0);
 }

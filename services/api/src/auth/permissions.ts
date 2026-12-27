@@ -15,6 +15,7 @@ export const ROLES = [
   "imaging",
   "pharmacy",
   "storekeeper",
+  "biomedical",
   "hr",
   "direction",
   "admin",
@@ -24,6 +25,7 @@ export type Role = (typeof ROLES)[number];
 export const PERMISSIONS = [
   "patient:read",
   "patient:create",
+  "patient:correct",
   "patient:merge",
   "patient:link-provisional",
   "patient:import",
@@ -36,6 +38,7 @@ export const PERMISSIONS = [
   "billing:discount",
   "billing:discount-any",
   "billing:report",
+  "billing:claims",
   "order:place",
   "order:emergency",
   "order:read",
@@ -70,10 +73,15 @@ export const PERMISSIONS = [
   "stay:admit",
   "stay:discharge",
   "stay:exit-unpaid",
+  "biomedical:report",
+  "biomedical:manage",
   "stock:read",
   "stock:manage",
   "stock:consume",
   "stock:recipes",
+  "asset:read",
+  "asset:report",
+  "asset:manage",
   "dashboard:read",
   "audit:read",
   "staff:directory",
@@ -89,6 +97,7 @@ const BASE_ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
   reception: [
     "patient:read",
     "patient:create",
+    "patient:correct",
     "patient:link-provisional",
     "catalog:read",
     "billing:read",
@@ -107,6 +116,7 @@ const BASE_ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
     "billing:credit",
     "billing:discount",
     "billing:report",
+    "billing:claims",
     "order:read",
     "voucher:print",
   ],
@@ -192,15 +202,32 @@ const BASE_ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
     "stock:manage",
     "stock:consume",
   ],
-  // Le magasin gère consommables, réactifs et fournitures ; il n'a aucun accès aux dossiers de patients.
   // Les ressources humaines gèrent les agents, leurs licences, le planning et les congés ; aucun accès aux dossiers de patients.
   hr: ["catalog:read", "staff:manage", "staff:roster", "leave:approve"],
-  storekeeper: ["catalog:read", "stock:read", "stock:manage", "stock:consume", "stock:recipes"],
-  // La direction ne voit que des chiffres agrégés, jamais un dossier.
-  direction: ["dashboard:read", "billing:report", "billing:discount-any", "stay:exit-unpaid"],
+  // Le magasin gère consommables, réactifs et fournitures ; il n'a aucun accès aux dossiers de patients.
+  storekeeper: [
+    "catalog:read",
+    "stock:read",
+    "stock:manage",
+    "stock:consume",
+    "stock:recipes",
+    // Les biens durables ordinaires (mobilier, informatique, véhicules) ; les appareils médicaux sont au service biomédical.
+    "asset:manage",
+  ],
+  // Le service biomédical gère les appareils, leurs pannes et leur maintenance ; aucun accès aux dossiers de patients.
+  biomedical: ["catalog:read", "biomedical:manage"],
+  // La direction ne voit que des chiffres agrégés, jamais un dossier. Sur les créances : des montants et des numéros de facture.
+  direction: [
+    "dashboard:read",
+    "billing:report",
+    "billing:claims",
+    "billing:discount-any",
+    "stay:exit-unpaid",
+  ],
   admin: [
     "patient:read",
     "patient:create",
+    "patient:correct",
     "patient:merge",
     "patient:link-provisional",
     "patient:import",
@@ -214,12 +241,14 @@ const BASE_ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
     "schedule:manage",
     "audit:read",
     "stock:recipes",
+    "asset:manage",
     "admin:manage",
   ],
 };
 
 /**
- * Tout agent voit l'annuaire minimal (nom, fonction, service) et le planning de garde ; la direction ne voit que des chiffres.
+ * Tout agent voit l'annuaire minimal (nom, fonction, service) et le planning de garde, consulte les biens du CHU et signale
+ * une panne (bien ordinaire ou appareil médical) ; la direction ne voit que des chiffres.
  * Les données personnelles des agents restent aux ressources humaines (`staff:manage`).
  */
 export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = Object.fromEntries(
@@ -227,7 +256,14 @@ export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = Object.from
     role,
     role === "direction"
       ? BASE_ROLE_PERMISSIONS[role]
-      : [...BASE_ROLE_PERMISSIONS[role], "staff:directory", "staff:roster-read"],
+      : [
+          ...BASE_ROLE_PERMISSIONS[role],
+          "staff:directory",
+          "staff:roster-read",
+          "asset:read",
+          "asset:report",
+          "biomedical:report",
+        ],
   ]),
 ) as Record<Role, readonly Permission[]>;
 

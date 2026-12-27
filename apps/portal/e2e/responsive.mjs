@@ -34,6 +34,7 @@ const USERS = pick(process.env.ONLY) ?? [
   "dev-pharmacy",
   "dev-storekeeper",
   "dev-hr",
+  "dev-biomedical",
   "dev-imaging",
   "dev-direction",
   "dev-admin",
@@ -63,6 +64,12 @@ function inspect(touch) {
   const scroller = (el) => {
     for (let e = el.parentElement; e && e !== document.body; e = e.parentElement)
       if (/auto|scroll/.test(getComputedStyle(e).overflowX) && e.scrollWidth > e.clientWidth + 1)
+        return e;
+    return null;
+  };
+  const scrollerY = (el) => {
+    for (let e = el.parentElement; e && e !== document.body; e = e.parentElement)
+      if (/auto|scroll/.test(getComputedStyle(e).overflowY) && e.scrollHeight > e.clientHeight + 1)
         return e;
     return null;
   };
@@ -127,7 +134,10 @@ function inspect(touch) {
       const f = inScroller?.getBoundingClientRect();
       const left = Math.max(r.left, f?.left ?? r.left);
       const right = Math.min(r.right, f?.right ?? r.right);
-      if (right > left) boxes.push([el, { left, right, top: r.top, bottom: r.bottom }]);
+      const v = scrollerY(el)?.getBoundingClientRect();
+      const top = Math.max(r.top, v?.top ?? r.top);
+      const bottom = Math.min(r.bottom, v?.bottom ?? r.bottom);
+      if (right > left && bottom > top) boxes.push([el, { left, right, top, bottom }]);
     }
   }
   for (let i = 0; i < boxes.length; i += 1)
@@ -143,7 +153,7 @@ function inspect(touch) {
     }
   // En bas de page, le dernier contenu reste au-dessus de la navigation.
   const main = document.querySelector("main");
-  const nav = document.querySelector(".rail");
+  const nav = document.querySelector(".dock");
   if (root === document.body && main && nav && getComputedStyle(nav).position === "fixed") {
     const y = window.scrollY;
     window.scrollTo(0, document.documentElement.scrollHeight);

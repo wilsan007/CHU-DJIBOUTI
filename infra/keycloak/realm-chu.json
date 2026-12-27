@@ -60,6 +60,10 @@
       {
         "name": "hr",
         "description": "Rôle hr (voir services/api/src/auth/permissions.ts)"
+      },
+      {
+        "name": "biomedical",
+        "description": "Rôle biomedical (voir services/api/src/auth/permissions.ts)"
       }
     ]
   },
@@ -358,6 +362,22 @@
       "email": "dev-storekeeper@chu.invalid"
     },
     {
+      "username": "dev-biomedical",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "dev-biomedical",
+      "lastName": "Fictif",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "${CHU_DEV_USER_PASSWORD}",
+          "temporary": false
+        }
+      ],
+      "realmRoles": ["biomedical"],
+      "email": "dev-biomedical@chu.invalid"
+    },
+    {
       "username": "dev-hr",
       "enabled": true,
       "emailVerified": true,
@@ -405,7 +425,8 @@
         "direction",
         "admin",
         "storekeeper",
-        "hr"
+        "hr",
+        "biomedical"
       ]
     },
     {
@@ -426,7 +447,8 @@
         "direction",
         "admin",
         "storekeeper",
-        "hr"
+        "hr",
+        "biomedical"
       ]
     }
   ],

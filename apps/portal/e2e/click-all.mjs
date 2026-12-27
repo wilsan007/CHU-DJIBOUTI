@@ -19,6 +19,7 @@ const USERS = process.env.ONLY
       "dev-storekeeper",
       "dev-imaging",
       "dev-hr",
+      "dev-biomedical",
       "dev-direction",
       "dev-admin",
     ];
@@ -56,6 +57,11 @@ try {
       const tabs = page.locator("main .subtabs button");
       const tabCount = Math.max(1, await tabs.count());
       for (let j = 0; j < tabCount; j += 1) {
+        // Le bouton « fermer » de l'écran, cliqué dans l'onglet précédent, mène à un autre écran : on rouvre celui-ci.
+        if (j > 0) {
+          await nav.nth(i).click();
+          await page.waitForTimeout(500);
+        }
         if ((await tabs.count()) > 0) {
           await tabs.nth(j).click();
           await page.waitForTimeout(500);

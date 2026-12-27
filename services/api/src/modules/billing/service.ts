@@ -13,14 +13,18 @@ import {
   requireActivePatient,
   type PatientSummary,
 } from "../identity/interface.ts";
+import { searchPatients } from "../identity/service.ts";
 import {
   getActs,
+  listDepartments,
   requireAct,
   requireDepartment,
   requirePayer,
   type Act,
   type Payer,
 } from "../catalog/service.ts";
+import { creditClaimed } from "./claims.ts";
+import { METHODS } from "./print.ts";
 import type { AdmitInput, PayInput } from "./schemas.ts";
 
 /* ------------------------------------------------------------------ types */
@@ -62,6 +66,8 @@ export interface Invoice {
     at: string;
   } | null;
   amountDue: number;
+  /** Paiement : présent dans les listes quand la facture a été payée. `prints` : impressions déjà faites. */
+  receipt?: { number: string; method: string; prints: number };
   lines?: InvoiceLine[];
   patient?: PatientSummary;
 }
@@ -237,6 +243,21 @@ export async function getInvoiceSummaryForOrder(
     receiptNumber: r.receipt_number,
     cashier: r.cashier_id ? { id: r.cashier_id, name: r.cashier_name } : null,
   };
+}
+
+/** Factures où le patient doit encore quelque chose, de la plus ancienne à la plus récente. */
+export async function unpaidInvoices(
+  tx: Tx | Db,
+  patientIds?: readonly string[],
+): Promise<Invoice[]> {
+  const res = await tx.query<InvoiceRow>(
+    `select ${INVOICE_COLUMNS} from billing.invoices
+      where kind = 'invoice' and status = 'pending' and patient_amount > discount_amount
+        and ($1::uuid[] is null or patient_id = any($1))
+      order by issued_at, number`,
+    [patientIds ?? null],
+  );
+  return res.rows.map(toInvoice);
 }
 
 /* ------------------------------------------------------------------ émission d'une facture */
@@ -471,7 +492,7 @@ export async function admitIn(
 
 /** Devis avant l'acte : montants calculés, rien n'est enregistré. */
 export async function quote(
-  db: Db,
+  db: Db | Tx,
   input: { payerCode: string; items: { actCode: string; quantity: number }[] },
 ): Promise<{ lines: InvoiceLine[]; total: number; patientAmount: number; payerAmount: number }> {
   const payer = await requirePayer(db, input.payerCode);
@@ -890,6 +911,7 @@ export async function creditInvoice(
         wasPaid: row.status === "paid",
       },
     });
+    await creditClaimed(tx, ctx, invoiceId);
     await appendEvent(tx, ctx, {
       type: "InvoiceCredited",
       patientId: original.patientId,
@@ -915,12 +937,26 @@ export async function listInvoices(
     orderNumber?: string;
     limit: number;
     newest?: boolean;
+    /** Début d'un numéro (facture, reçu, demande) ou recherche d'un patient. */
+    q?: string;
   },
 ): Promise<Invoice[]> {
   let patientIds: string[] | null = null;
   if (filter.patientId) {
     patientIds = await relatedPatientIds(db, filter.patientId);
   }
+  // Un numéro (« F-000012 », « R-12 ») désigne une pièce, jamais un patient : la recherche de patients ferait remonter des intrus.
+  const q = filter.q?.trim() ?? "";
+  const code = /^([foar])-?0*(\d+)$/i.exec(q);
+  const codeLike = code ? `^${code[1]}-0*${code[2]}` : null;
+  const found =
+    q && !code
+      ? (
+          await Promise.all(
+            (await searchPatients(db, q)).map((h) => relatedPatientIds(db, h.patient.id)),
+          )
+        ).flat()
+      : null;
   const res = await db.query<InvoiceRow>(
     // Sans `newest` (file de la caisse) : les factures des dernières 24 heures dans l'ordre d'arrivée, complétées par les
     // plus récentes des autres. Trier simplement de la plus ancienne à la plus récente remplirait la file de vieilles
@@ -931,27 +967,45 @@ export async function listInvoices(
           and ($1::text is null or status = $1)
           and ($2::uuid[] is null or patient_id = any($2))
           and ($3::text is null or order_number = $3)
+          and ($5::text is null or number ~* $5 or order_number ~* $5
+               or id in (select invoice_id from billing.payments where receipt_number ~* $5)
+               or id in (select credit_of from billing.invoices where kind = 'credit_note' and number ~* $5))
+          and ($6::uuid[] is null or patient_id = any($6))
         order by ${
           filter.newest
             ? "issued_at desc, number desc"
             : "(issued_at > now() - interval '24 hours') desc, case when issued_at > now() - interval '24 hours' then issued_at end, issued_at desc"
         } limit $4) chosen
       order by ${filter.newest ? "issued_at desc, number desc" : "issued_at, number"}`,
-    [filter.status ?? null, patientIds, filter.orderNumber ?? null, filter.limit],
+    [filter.status ?? null, patientIds, filter.orderNumber ?? null, filter.limit, codeLike, found],
   );
   const invoices = res.rows.map(toInvoice);
   const people = await patientSummaries(
     db,
     invoices.map((i) => i.patientId),
   );
+  const receipts = await db.query<{
+    invoice_id: string;
+    receipt_number: string;
+    method: string;
+    prints: number;
+  }>(
+    `select p.invoice_id, p.receipt_number, p.method,
+            (select count(*)::int from billing.receipt_prints r where r.payment_id = p.id) as prints
+       from billing.payments p where p.invoice_id = any($1::uuid[])`,
+    [invoices.map((i) => i.id)],
+  );
+  const paid = new Map(receipts.rows.map((r) => [r.invoice_id, r]));
   for (const inv of invoices) {
     const p = people.get(inv.patientId);
     if (p) inv.patient = p;
+    const r = paid.get(inv.id);
+    if (r) inv.receipt = { number: r.receipt_number, method: r.method, prints: r.prints };
   }
   return invoices;
 }
 
-export async function getInvoice(db: Db, id: string): Promise<Invoice> {
+export async function getInvoice(db: Db | Tx, id: string): Promise<Invoice> {
   const res = await db.query<InvoiceRow>(
     `select ${INVOICE_COLUMNS} from billing.invoices where id = $1`,
     [id],
@@ -966,7 +1020,7 @@ export async function getInvoice(db: Db, id: string): Promise<Invoice> {
 }
 
 /** Reçu imprimable (français et arabe côté affichage : les deux libellés sont fournis). */
-export async function getReceipt(db: Db, invoiceId: string) {
+export async function getReceipt(db: Db | Tx, invoiceId: string) {
   const invoice = await getInvoice(db, invoiceId);
   const pay = await db.query<{
     receipt_number: string;
@@ -1002,9 +1056,12 @@ export async function getReceipt(db: Db, invoiceId: string) {
 
 /* ------------------------------------------------------------------ rapport de recettes (F2-6) */
 
+export type RevenueGroup = "day" | "department" | "cashier" | "method";
+
 export interface RevenueRow {
   key: string;
   label: string;
+  labelAr?: string;
   receipts: number;
   amount: number;
 }
@@ -1012,7 +1069,7 @@ export interface RevenueRow {
 export interface RevenueReport {
   from: string;
   to: string;
-  groupBy: "day" | "department" | "cashier";
+  groupBy: RevenueGroup;
   rows: RevenueRow[];
   /** Somme des reçus de la période : identique à la somme des lignes. */
   total: number;
@@ -1023,7 +1080,7 @@ export interface RevenueReport {
 
 export async function revenueReport(
   db: Db,
-  input: { from: string; to: string; groupBy: "day" | "department" | "cashier" },
+  input: { from: string; to: string; groupBy: RevenueGroup },
 ): Promise<RevenueReport> {
   // Les jours suivent l'heure locale de Djibouti.
   const range = localDays("p.paid_at", "$1", "$2");
@@ -1034,8 +1091,9 @@ export async function revenueReport(
     day: string;
     cashier_id: string;
     cashier_name: string | null;
+    method: string;
   }>(
-    `select p.id, p.invoice_id, p.amount, to_char(p.paid_at at time zone 'UTC' + interval '${LOCAL_OFFSET_HOURS} hours', 'YYYY-MM-DD') as day,
+    `select p.id, p.invoice_id, p.amount, p.method, to_char(p.paid_at at time zone 'UTC' + interval '${LOCAL_OFFSET_HOURS} hours', 'YYYY-MM-DD') as day,
             p.cashier_id, p.cashier_name
        from billing.payments p where ${range} order by p.paid_at`,
     [input.from, input.to],
@@ -1052,6 +1110,9 @@ export async function revenueReport(
     for (const r of pays.rows) bump(r.day, r.day, r.amount);
   } else if (input.groupBy === "cashier") {
     for (const r of pays.rows) bump(r.cashier_id, r.cashier_name ?? r.cashier_id, r.amount);
+  } else if (input.groupBy === "method") {
+    for (const r of pays.rows) bump(r.method, METHODS[r.method]?.fr ?? r.method, r.amount);
+    for (const g of groups.values()) g.labelAr = METHODS[g.key]?.ar ?? g.key;
   } else {
     // Par service : chaque paiement est réparti sur les lignes de sa facture, sans perte d'arrondi.
     const ids = pays.rows.map((r) => r.invoice_id);
@@ -1091,6 +1152,10 @@ export async function revenueReport(
         }
         groups.set(l.department_code, g);
       });
+    }
+    for (const d of await listDepartments(db)) {
+      const g = groups.get(d.code);
+      if (g) Object.assign(g, { label: d.nameFr, labelAr: d.nameAr });
     }
   }
   const credited = await db.query<{ sum: string | null }>(

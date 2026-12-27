@@ -234,7 +234,7 @@ try {
         .allTextContents();
       assert.deepEqual(
         names.map((n) => n.trim()),
-        ["Réception", "Rendez-vous", "Mon espace"],
+        ["Réception", "Rendez-vous", "Mon espace", "Biens et pannes"],
       );
     },
   );
@@ -665,6 +665,7 @@ try {
       await np.locator("button:has-text('Admettre au lit')").click();
       await np.locator("[data-projected]").waitFor();
       await nurse.click("[data-tab='beds']");
+      await nurse.click("[data-unfold-all]");
       await nurse.locator(`[data-bed][data-occupied='true']:has-text('${NAME}')`).waitFor();
       await nurse.click("[data-tab='stays']");
       await nurse.click(`[data-stay='${stayNumber}']`);
@@ -752,7 +753,7 @@ try {
     async () => {
       const lot = (await api("dev-storekeeper", `/api/stock/levels?depot=HOSP&itemCode=${SYR}`))
         .data.lots[0];
-      const trace = (await api("dev-storekeeper", `/api/stock/lots/${lot.lotId}/patients`)).data;
+      const trace = (await api("dev-pharmacy", `/api/stock/lots/${lot.lotId}/patients`)).data;
       assert.ok(trace.uses.some((u) => u.patient.identifier === patient.identifier));
     },
   );

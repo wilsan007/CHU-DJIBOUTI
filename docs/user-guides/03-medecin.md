@@ -12,6 +12,7 @@
 4. **Diagnostics** : cherchez par code ou mot (sans accents), le premier est le diagnostic **principal**.
 5. **Ordonnance** : médicament, **voie** (à choisir chaque fois), dose, jours. Le système vérifie **allergies et interactions** ; une alerte demande une
    **justification écrite** pour continuer. « Signer » : l'ordonnance reçoit un code QR pour la pharmacie.
+   Sous chaque médicament : la quantité **en pharmacie** (lots non périmés). C'est une information : une rupture n'empêche pas de prescrire.
 6. **Demander des prestations** (analyse, radio, acte) : cochez, **« Envoyer à la caisse »**. **Aucun service ne la reçoit avant
    le paiement du patient.**
 7. **Clôturer** la consultation. Une consultation clôturée **ne se modifie plus**.
@@ -51,7 +52,7 @@ venu, ou motif si aucun rendez-vous n'a été pris.
 ٣. **العلامات الحيوية**: القياس + القيمة. القيمة غير المعتادة تتطلب «أؤكد القياس»؛ والمستحيلة تُرفض.
 ٤. **التشخيصات**: ابحث بالرمز أو بكلمة؛ الأول هو التشخيص **الرئيسي**.
 ٥. **الوصفة**: الدواء و**طريق الإعطاء** (يُختار في كل مرة) والجرعة والأيام. يفحص النظام **الحساسيات والتداخلات**؛ والتنبيه يتطلب **تبريرًا مكتوبًا** للمتابعة. «توقيع»:
-تحصل الوصفة على رمز QR للصيدلية.
+تحصل الوصفة على رمز QR للصيدلية. تحت كل دواء: الكمية **المتوفرة في الصيدلية** (دفعات غير منتهية)، للعلم فقط: النفاد لا يمنع الوصف.
 ٦. **طلب خدمات** (تحليل، أشعة، إجراء): حدّد ثم **«إرسال إلى الصندوق»**. **لا تصل أي مصلحة قبل دفع المريض.**
 ٧. **أغلق** الاستشارة. الاستشارة المغلقة **لا تُعدَّل**.
 ٨. **الفحص التخصصي للمصلحة** (البطاقة ١٢): تحت العلامات الحيوية، املأ الفحص المعروض (يمين/يسار، مخطط الأسنان…)، ثم

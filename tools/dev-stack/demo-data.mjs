@@ -270,29 +270,68 @@ for (const depot of ["URG", "MAT", "BLOC"])
     );
 console.log("Stock : lots reçus (pharmacie, magasin, services)");
 
-// 6. Lits et patients fictifs
-for (const [code, ward, label] of [
-  ["MED-04", "Médecine", "Médecine, lit 4"],
-  ["MED-05", "Médecine", "Médecine, lit 5"],
-  ["MED-06", "Médecine", "Médecine, lit 6"],
-  ["CHIR-03", "Chirurgie", "Chirurgie, lit 3"],
-  ["CHIR-04", "Chirurgie", "Chirurgie, lit 4"],
-  ["PED-01", "Pédiatrie", "Pédiatrie, lit 1"],
-  ["PED-02", "Pédiatrie", "Pédiatrie, lit 2"],
-  ["PED-03", "Pédiatrie", "Pédiatrie, lit 3"],
-  ["MAT-L01", "Maternité", "Maternité, lit 1"],
-  ["MAT-L02", "Maternité", "Maternité, lit 2"],
-  ["MAT-L03", "Maternité", "Maternité, lit 3"],
-  ["REA-01", "Réanimation", "Réanimation, lit 1"],
-  ["REA-02", "Réanimation", "Réanimation, lit 2"],
-  ["URG-01", "Urgences", "Urgences, lit 1"],
-  ["URG-02", "Urgences", "Urgences, lit 2"],
-])
-  await call("dev-admin", "/api/beds", {
+// 6. Biens durables FICTIFS : aucune marque ni numéro de série réel. Rejouable : un code déjà présent est refusé, sans effet.
+const assetServices = new Set(
+  (await call("dev-storekeeper", "/api/assets/departments")).data.departments.map((d) => d.code),
+);
+const assets = [
+  ["DEMO-IMPR", "Imprimante", "it", "LAB", 0, "Accueil", 1],
+  ["DEMO-ARMOIRE", "Armoire à pharmacie", "furniture", "HOSP", 1, "Salle de soins", 2],
+  ["DEMO-CHAISE", "Chaise de salle d'attente", "furniture", "CONS", 0, "Attente", 40],
+  ["DEMO-PC", "Ordinateur de bureau", "it", "CONS", 0, "Bureau 1", 2],
+  ["DEMO-VOITURE", "Voiture de service", "vehicle", null, null, null, 1],
+];
+for (const [code, label, category, department, floor, room, quantity] of assets)
+  await call("dev-storekeeper", "/api/assets", {
     method: "POST",
-    body: { code, ward, label },
+    body: {
+      code,
+      label,
+      category,
+      departmentCode: assetServices.has(department) ? department : null,
+      floor,
+      room,
+      quantity,
+    },
     allow: [409],
   });
+for (const [code, description, blocking, quantity] of [
+  ["DEMO-CHAISE", "Assises déchirées (exemple)", false, 3],
+]) {
+  const { faults } = (await call("dev-storekeeper", `/api/assets/items/${code}`)).data;
+  if (faults.length === 0)
+    await call("dev-nurse", `/api/assets/items/${code}/faults`, {
+      method: "POST",
+      body: { description, blocking, quantity },
+    });
+}
+console.log(`Biens fictifs : ${assets.length}`);
+
+// 6. Lits et patients fictifs
+// Plan d'exemple : service, étage, chambre et noms des lits de la chambre. Les cinq premiers lits existent déjà.
+const plan = [
+  ["Médecine", 1, "101", ["MED-01", "MED-02", "MED-03"]],
+  ["Médecine", 1, "102", ["MED-04", "MED-05", "MED-06"]],
+  ["Chirurgie", 2, "201", ["CHIR-01", "CHIR-02"]],
+  ["Chirurgie", 2, "202", ["CHIR-03", "CHIR-04"]],
+  ["Cardiologie", 2, "210", ["CARD-01", "CARD-02"]],
+  ["Cardiologie", 3, "301", ["CARD-03"]],
+  ["Pédiatrie", 1, "110", ["PED-01", "PED-02", "PED-03"]],
+  ["Maternité", 1, "120", ["MAT-L01", "MAT-L02", "MAT-L03"]],
+  ["Réanimation", 0, "R1", ["REA-01", "REA-02"]],
+  ["Urgences", 0, "U1", ["URG-01", "URG-02"]],
+];
+for (const [ward, floor, room, codes] of plan)
+  for (const code of codes) {
+    const place = { ward, floor, room, label: `Lit ${Number(code.match(/\d+$/)[0])}` };
+    const made = await call("dev-admin", "/api/beds", {
+      method: "POST",
+      body: { code, ...place },
+      allow: [409],
+    });
+    if (made.status === 409)
+      await call("dev-admin", `/api/beds/${code}`, { method: "PUT", body: place });
+  }
 const people = [
   ["Amina", "Hassan", "female", "1990-02-03"],
   ["Omar", "Youssouf", "male", "1985-07-21"],

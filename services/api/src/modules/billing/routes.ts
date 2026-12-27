@@ -8,9 +8,12 @@ import {
   CreditSchema,
   InvoiceListSchema,
   PaySchema,
+  PeriodSchema,
+  QuotePrintSchema,
   QuoteSchema,
   RevenueSchema,
 } from "./schemas.ts";
+import { listCashSessions, printCashSession, printQuote, printReceipt } from "./desk.ts";
 import {
   admit,
   closeCashSession,
@@ -32,6 +35,9 @@ const DiscountSchema = z.object({
   amount: z.number().int().min(0).optional(),
   reason: z.string().trim().min(3).max(300),
 });
+
+const idOf = (request: { params: unknown }): string =>
+  parseWith(z.object({ id: z.string().uuid() }), request.params).id;
 
 export async function registerBillingRoutes(app: FastifyInstance, db: Db): Promise<void> {
   // Remise accordée à la caisse (ou par la direction au-delà du plafond) avant le paiement.
@@ -64,6 +70,13 @@ export async function registerBillingRoutes(app: FastifyInstance, db: Db): Promi
     async (request) => quote(db, parseWith(QuoteSchema, request.body)),
   );
 
+  app.post(
+    "/api/billing/quotes/print",
+    { preHandler: requirePermission("billing:read") },
+    async (request) =>
+      printQuote(db, contextOf(request), parseWith(QuotePrintSchema, request.body)),
+  );
+
   // La caisse voit les factures à encaisser (statut pending), dont celles des demandes du médecin.
   app.get(
     "/api/billing/invoices",
@@ -77,6 +90,7 @@ export async function registerBillingRoutes(app: FastifyInstance, db: Db): Promi
           ...(f.status ? { status: f.status } : {}),
           ...(f.patientId ? { patientId: f.patientId } : {}),
           ...(f.orderNumber ? { orderNumber: f.orderNumber } : {}),
+          ...(f.q ? { q: f.q } : {}),
         }),
       };
     },
@@ -92,6 +106,13 @@ export async function registerBillingRoutes(app: FastifyInstance, db: Db): Promi
     "/api/billing/invoices/:id/receipt",
     { preHandler: requirePermission("billing:read") },
     async (request) => getReceipt(db, (request.params as { id: string }).id),
+  );
+
+  // Original à la première impression, duplicata numéroté ensuite.
+  app.post(
+    "/api/billing/invoices/:id/receipt/print",
+    { preHandler: requirePermission("billing:pay") },
+    async (request) => printReceipt(db, contextOf(request), idOf(request)),
   );
 
   // La validation de la caisse : seule la caisse a ce droit.
@@ -145,6 +166,23 @@ export async function registerBillingRoutes(app: FastifyInstance, db: Db): Promi
         countedCash,
       );
     },
+  );
+
+  app.get(
+    "/api/billing/cash-sessions",
+    { preHandler: requirePermission("billing:report") },
+    async (request) => ({
+      sessions: await listCashSessions(
+        db,
+        contextOf(request),
+        parseWith(PeriodSchema, request.query),
+      ),
+    }),
+  );
+  app.get(
+    "/api/billing/cash-sessions/:id/print",
+    { preHandler: requirePermission("billing:report") },
+    async (request) => printCashSession(db, contextOf(request), idOf(request)),
   );
 
   // F2-6 : recettes par jour, service ou caissier ; export CSV.

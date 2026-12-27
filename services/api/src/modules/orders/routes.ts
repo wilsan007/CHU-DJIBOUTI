@@ -11,6 +11,7 @@ import {
   listOrders,
   listTickets,
   placeOrder,
+  printVoucher,
   startTicket,
 } from "./service.ts";
 
@@ -62,6 +63,12 @@ export async function registerOrderRoutes(app: FastifyInstance, db: Db): Promise
     "/api/service-orders/:id/voucher",
     { preHandler: requirePermission("voucher:print") },
     async (request) => getVoucher(db, contextOf(request), (request.params as { id: string }).id),
+  );
+
+  app.post(
+    "/api/service-orders/:id/voucher/print",
+    { preHandler: requirePermission("voucher:print") },
+    async (request) => printVoucher(db, contextOf(request), (request.params as { id: string }).id),
   );
 
   // Côté service : tickets reçus, démarrage et fin de la prestation.

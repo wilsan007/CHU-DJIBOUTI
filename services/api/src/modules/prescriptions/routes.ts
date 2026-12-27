@@ -1,5 +1,6 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
+import { doseSchema } from "../../common/schemas.ts";
 import type { Db } from "../../db.ts";
 import { contextOf, parseWith, requirePermission } from "../../http.ts";
 import {
@@ -17,7 +18,7 @@ import {
 
 const Line = z.object({
   drugCode: z.string().trim().min(1).max(40),
-  dose: z.number().positive().max(10000),
+  dose: doseSchema,
   perDay: z.number().int().min(1).max(12),
   days: z.number().int().min(1).max(365),
   route: z.enum(["oral", "injectable", "cutaneous", "other"]),

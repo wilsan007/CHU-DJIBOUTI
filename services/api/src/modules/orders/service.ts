@@ -5,7 +5,7 @@ import { nextNumber } from "../../common/numbering.ts";
 import { withTransaction, type Db, type Tx } from "../../db.ts";
 import { DomainError, notFound } from "../../errors.ts";
 import { appendEvent } from "../../events/outbox.ts";
-import { getActs } from "../catalog/service.ts";
+import { getActs, listDepartments } from "../catalog/service.ts";
 import { getEncounter, getInvoiceSummaryForOrder } from "../billing/service.ts";
 import { checkDigits } from "../identity/card.ts";
 import {
@@ -14,6 +14,7 @@ import {
   requireActivePatient,
   type PatientSummary,
 } from "../identity/interface.ts";
+import { renderVoucher } from "./print.ts";
 import type { PlaceOrderInput } from "./schemas.ts";
 
 /**
@@ -565,6 +566,29 @@ export async function getVoucher(db: Db, ctx: RequestContext, orderId: string) {
   });
 }
 
+/** Le même bon, prêt à imprimer, avec le nom des services. */
+export async function printVoucher(
+  db: Db,
+  ctx: RequestContext,
+  orderId: string,
+): Promise<{ html: string }> {
+  const v = await getVoucher(db, ctx, orderId);
+  const names = new Map((await listDepartments(db)).map((d) => [d.code, d]));
+  return {
+    html: renderVoucher({
+      ...v,
+      services: v.services.map((s) => ({
+        name: {
+          fr: names.get(s.departmentCode)?.nameFr ?? s.departmentCode,
+          ar: names.get(s.departmentCode)?.nameAr ?? s.departmentCode,
+        },
+        items: s.items,
+        ticketCode: s.ticket?.code ?? null,
+      })),
+    }),
+  };
+}
+
 /* ------------------------------------------------------------------ travail des services */
 
 async function lockTicket(tx: Tx, id: string): Promise<{ ticket: TicketRow; order: OrderRow }> {
@@ -830,4 +854,17 @@ export async function assertActiveTicket(
     throw new DomainError("ticket_not_active", "Ce ticket n'est plus actif.", 409);
   }
   return toTicket(row);
+}
+
+/** Interface pour la facturation : parmi ces demandes, celles exécutées en urgence vitale avant paiement, et depuis quand. */
+export async function emergencyReleases(
+  tx: Tx | Db,
+  orderIds: readonly string[],
+): Promise<Map<string, Date>> {
+  const res = await tx.query<{ id: string; released_at: Date }>(
+    `select id, released_at from orders.service_orders
+      where id = any($1::uuid[]) and emergency and released_at is not null and status <> 'cancelled'`,
+    [orderIds],
+  );
+  return new Map(res.rows.map((r) => [r.id, r.released_at]));
 }

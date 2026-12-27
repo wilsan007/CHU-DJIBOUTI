@@ -2,13 +2,8 @@ import { useEffect, useState, type ReactNode } from "react";
 import { api } from "../api.ts";
 import { itemLabel, t } from "../i18n.ts";
 import { Btn, ErrorBox, Notice, PageHead, SearchBox } from "../ui.tsx";
-import { ItemPicker, type Item } from "./Stock.tsx";
+import { ItemPicker, type Depot, type Item } from "./StockParts.tsx";
 
-interface Depot {
-  code: string;
-  name: string;
-  servesDepartment: string | null;
-}
 interface PatientHit {
   id: string;
   identifier: string;
@@ -32,10 +27,9 @@ export function Material(): ReactNode {
   useEffect(() => {
     api<{ depots: Depot[] }>("/api/stock/depots")
       .then((r) => {
-        setDepots(r.depots);
-        setDepot(
-          (cur) => cur || r.depots.find((d) => d.servesDepartment)?.code || r.depots[0]?.code || "",
-        );
+        const open = r.depots.filter((d) => d.active);
+        setDepots(open);
+        setDepot((cur) => cur || open.find((d) => d.servesDepartment)?.code || open[0]?.code || "");
       })
       .catch(setError);
   }, []);

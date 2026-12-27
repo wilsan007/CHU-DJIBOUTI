@@ -493,6 +493,17 @@ test("F7-4 : drapeaux selon les valeurs de référence du biologiste ; valeur cr
     (await call("lab", "PUT", "/api/lab/settings", { criticalAckMinutes: 10 }, TECH)).status,
     403,
   );
+  const settings = (escalationUser: string) =>
+    call("biologist", "PUT", "/api/lab/settings", { escalationUser }, BIO);
+  assert.equal((await settings("inconnu")).body.error.code, "bad_escalation_user");
+  await call("cashier", "GET", "/api/me", undefined, "caisse-esc");
+  assert.equal(
+    (await settings("caisse-esc")).body.error.code,
+    "bad_escalation_user",
+    "sans accès aux résultats, l'alerte ne serait jamais lue",
+  );
+  // Un compte est connu dès sa première requête.
+  await call("doctor", "GET", "/api/lab/notifications", undefined, "chef-labo");
   const set = await call(
     "biologist",
     "PUT",

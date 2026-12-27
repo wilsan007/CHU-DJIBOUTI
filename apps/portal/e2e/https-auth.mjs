@@ -29,7 +29,7 @@ try {
     await nav.nth(i).click();
     await page.waitForTimeout(500);
   }
-  await page.click("button:has-text('Se déconnecter')");
+  await page.getByRole("button", { name: "Se déconnecter" }).click();
   await page.waitForSelector("#username");
   assert.ok(page.url().startsWith(`${BASE}/auth/`), "déconnexion : retour à la page de connexion");
   const bad = msgs.filter((m) => /content security policy|refused to|^HTTP/i.test(m));

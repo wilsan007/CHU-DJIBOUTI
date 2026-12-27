@@ -23,6 +23,15 @@ export const decimal = (min: number, max: number) =>
     .min(min)
     .max(max)
     .refine((v) => Math.abs(v * 10 - Math.round(v * 10)) < 1e-6, "un chiffre après la virgule");
+/** Dose d'un médicament. La base garde deux décimales : 0,125 deviendrait 0,13 sans que personne ne le voie. */
+export const doseSchema = z
+  .number()
+  .positive()
+  .max(10000)
+  .refine(
+    (v) => Math.abs(v * 100 - Math.round(v * 100)) < 1e-6,
+    "deux décimales au plus pour une dose",
+  );
 export const VoidSchema = z.object({ reason: z.string().trim().min(5).max(300) });
 /** Une date de prochain rendez-vous ne peut pas précéder la visite. */
 export const nextAfterVisit = (v: {

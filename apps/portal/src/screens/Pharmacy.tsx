@@ -182,12 +182,15 @@ function Dispense({ id, onDone }: { id: string; onDone: (message: string) => voi
       const [s, d, dep] = await Promise.all([
         api<Status>(`/api/pharmacy/prescriptions/${id}`),
         api<Detail>(`/api/prescriptions/${id}`),
-        api<{ depots: { code: string; name: string; kind: string }[] }>("/api/stock/depots"),
+        api<{ depots: { code: string; name: string; kind: string; active: boolean }[] }>(
+          "/api/stock/depots",
+        ),
       ]);
       setStatus(s);
       setDetail(d);
-      setDepots(dep.depots.filter((d) => d.kind === "pharmacy"));
-      setDepot((cur) => cur || dep.depots.find((d) => d.kind === "pharmacy")?.code || "");
+      const open = dep.depots.filter((d) => d.kind === "pharmacy" && d.active);
+      setDepots(open);
+      setDepot((cur) => cur || open[0]?.code || "");
       setQty(Object.fromEntries(s.lines.map((l) => [l.lineNo, String(l.remaining)])));
       const b = await api<{ allergies: { label: string }[] }>(
         `/api/patients/${d.patientId}/banner`,

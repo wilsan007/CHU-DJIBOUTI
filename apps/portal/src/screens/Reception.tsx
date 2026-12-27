@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { api, ApiError, can, invalidFields } from "../api.ts";
-import { PatientSearch, showDate } from "../care.tsx";
+import { PatientSearch, duration, showBirth } from "../care.tsx";
 import { DepartmentPicker, useDepartment } from "../department.tsx";
 import { FollowUpReminder } from "../FollowUps.tsx";
 import { label, t } from "../i18n.ts";
 import { Icon } from "../icons.tsx";
+import { Quote } from "../Quote.tsx";
 import {
   Btn,
   Callout,
@@ -24,6 +25,7 @@ import {
   useDraft,
   useLiveFor,
 } from "../ui.tsx";
+import { CorrectIdentity, ReminderChoice } from "./PatientIdentity.tsx";
 
 export interface Patient {
   id: string;
@@ -35,6 +37,7 @@ export interface Patient {
   birthDate: string | null;
   sex: string | null;
   phone: string | null;
+  reminderOptOut?: boolean;
 }
 interface Department {
   code: string;
@@ -64,19 +67,21 @@ const nameOf = (p: Patient): string =>
   [p.givenName, p.familyName].filter(Boolean).join(" ") || t("patient.unknown");
 
 export function Reception(): ReactNode {
-  const [tab, setTab] = useState<"admission" | "queue">("admission");
+  const [tab, setTab] = useState<"admission" | "queue" | "quote">("admission");
   return (
     <section>
       <PageHead title={t("reception.title")} />
       {can("appointment:book") && <FollowUpReminder />}
       <Tabs
         name={t("reception.title")}
-        tabs={["admission", "queue"] as const}
+        tabs={["admission", "queue", "quote"] as const}
         current={tab}
         onPick={setTab}
         label={(x) => t(`reception.tab.${x}`)}
       />
-      {tab === "admission" ? <Desk /> : <Waiting />}
+      {tab === "admission" && <Desk />}
+      {tab === "queue" && <Waiting />}
+      {tab === "quote" && <Quote />}
     </section>
   );
 }
@@ -165,7 +170,7 @@ function Desk(): ReactNode {
                       <span className="flag abnormal">{t("patient.unconfirmed")}</span>
                     )}
                     <span className="muted">
-                      {[p.birthDate, p.phone].filter(Boolean).join(" · ")}
+                      {[p.birthDate && showBirth(p), p.phone].filter(Boolean).join(" · ")}
                     </span>
                   </button>
                 </li>
@@ -197,6 +202,10 @@ function Desk(): ReactNode {
             patient={selected}
             notice={notice}
             onDone={setNotice}
+            onChanged={(p) => {
+              setSelected(p);
+              setResults((list) => list?.map((x) => (x.id === p.id ? p : x)) ?? null);
+            }}
             onLinked={(p) => {
               setSelected(p);
               setNotice(t("reception.linked", { id: p.identifier }));
@@ -356,10 +365,7 @@ function LinkIdentity({
   const facts: [string, (p: Patient) => string][] = [
     ["reception.familyName", nameOf],
     ["reception.sex", (p) => (p.sex ? t(`reception.sex.${p.sex}`) : "—")],
-    [
-      "reception.birthDate",
-      (p) => (p.ageEstimated ? `≈ ${(p.birthDate ?? "").slice(0, 4)}` : showDate(p.birthDate)),
-    ],
+    ["reception.birthDate", showBirth],
     ["reception.phone", (p) => p.phone ?? "—"],
   ];
   return (
@@ -481,7 +487,9 @@ function Waiting(): ReactNode {
             </span>
             <span className="row-flags">
               <span className="badge">{t(`queue.status.${e.status}`)}</span>
-              <span className="muted">{t("doctor.waiting", { minutes: e.waitingMinutes })}</span>
+              <span className="muted">
+                {t("doctor.waiting", { time: duration(e.waitingMinutes) })}
+              </span>
               {e.settled === false && <span className="badge unpaid">{t("doctor.unpaid")}</span>}
             </span>
             {can("queue:manage") && (
@@ -675,7 +683,7 @@ export function NewPatient({
                     <span className="code">{c.patient.identifier}</span>
                   </span>
                   <span className="muted">
-                    {c.patient.birthDate} · {t("reception.sameOne")}
+                    {showBirth(c.patient)} · {t("reception.sameOne")}
                   </span>
                 </button>
               </li>
@@ -702,11 +710,13 @@ function Admission({
   patient,
   notice,
   onDone,
+  onChanged,
   onLinked,
 }: {
   patient: Patient;
   notice: string;
   onDone: (m: string) => void;
+  onChanged: (p: Patient) => void;
   onLinked: (p: Patient) => void;
 }): ReactNode {
   const [departments, setDepartments] = useState<Department[]>([]);
@@ -717,7 +727,21 @@ function Admission({
   const [payer, setPayer] = useState("");
   const [act, setAct] = useState("");
   const [error, setError] = useState<unknown>(null);
+  const [owes, setOwes] = useState(false);
 
+  // Simple information : si elle manque, l'admission continue.
+  useEffect(() => {
+    let stale = false;
+    setOwes(false);
+    api<{ pending: boolean }>(`/api/billing/patients/${patient.id}/debt`)
+      .then((r) => {
+        if (!stale) setOwes(r.pending);
+      })
+      .catch(() => undefined);
+    return () => {
+      stale = true;
+    };
+  }, [patient.id]);
   useEffect(() => {
     void Promise.all([
       api<Department[]>("/api/catalog/departments"),
@@ -762,9 +786,14 @@ function Admission({
       <PatientBand
         name={nameOf(patient)}
         id={patient.identifier}
-        meta={[patient.birthDate, patient.phone].filter(Boolean).join(" · ")}
+        meta={[patient.birthDate && showBirth(patient), patient.phone].filter(Boolean).join(" · ")}
       />
       <Notice keep>{notice}</Notice>
+      {owes && (
+        <div data-owes>
+          <Callout tone="warn">{t("reception.owes")}</Callout>
+        </div>
+      )}
       {patient.kind === "provisional" && (
         <>
           <Callout tone="warn">{t("reception.unconfirmed")}</Callout>
@@ -820,6 +849,10 @@ function Admission({
           {t("reception.printCard")}
         </button>
       </div>
+      <ReminderChoice patient={patient} onChanged={onChanged} />
+      {patient.kind !== "provisional" && (
+        <CorrectIdentity key={patient.id} patient={patient} onChanged={onChanged} />
+      )}
     </div>
   );
 }

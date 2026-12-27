@@ -16,6 +16,13 @@ import {
   fdj,
   useLive,
 } from "../ui.tsx";
+import { BedSettings } from "./BedSettings.tsx";
+import {
+  DosageSettings,
+  InteractionSettings,
+  TemplateSettings,
+  VitalLimitSettings,
+} from "./CatalogSettings.tsx";
 import { ChildSettings } from "./ChildSettings.tsx";
 import { EmergencySettings } from "./EmergencySettings.tsx";
 
@@ -27,6 +34,11 @@ type Tab =
   | "diagnoses"
   | "drugs"
   | "forms"
+  | "beds"
+  | "templates"
+  | "interactions"
+  | "dosages"
+  | "limits"
   | "child"
   | "emergency";
 
@@ -1228,7 +1240,12 @@ export function Catalog({ me }: { me: Me }): ReactNode {
     "payers",
     "diagnoses",
     "drugs",
+    "dosages",
+    "interactions",
+    "limits",
+    "templates",
     "forms",
+    ...(me.permissions.includes("admin:manage") ? (["beds"] as Tab[]) : []),
     "child",
     "emergency",
   ];
@@ -1248,6 +1265,11 @@ export function Catalog({ me }: { me: Me }): ReactNode {
       {tab === "payers" && <Payers me={me} />}
       {tab === "diagnoses" && <Diagnoses />}
       {tab === "drugs" && <Drugs me={me} />}
+      {tab === "dosages" && <DosageSettings />}
+      {tab === "interactions" && <InteractionSettings />}
+      {tab === "limits" && <VitalLimitSettings />}
+      {tab === "templates" && <TemplateSettings />}
+      {tab === "beds" && <BedSettings />}
       {tab === "forms" && <Forms />}
       {tab === "emergency" && <EmergencySettings />}
       {tab === "child" && (

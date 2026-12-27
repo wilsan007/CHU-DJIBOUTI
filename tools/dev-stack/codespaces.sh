@@ -20,13 +20,14 @@ tools/dev-stack/stack.sh stop >/dev/null 2>&1 || true
 tools/dev-stack/stack.sh start
 export CHU_DEV_USER_PASSWORD="$(cat "${STACK_DIR:-/tmp/chu-dev-stack}/dev_password")"
 KEYCLOAK_URL="http://localhost:${KC_PORT:-8081}/auth" API_URL="http://localhost:${API_PORT:-3100}" node tools/dev-stack/demo-data.mjs
+KEYCLOAK_URL="http://localhost:${KC_PORT:-8081}/auth" API_URL="http://localhost:${API_PORT:-3100}" node tools/dev-stack/demo-acces.mjs
 cat <<MSG
 
 ================================================================================
   CHU DE DJIBOUTI : RECETTE EN LIGNE (données fictives)
   Ouvrir : $PUBLIC_URL        (port 8080 de l'onglet « Ports »)
   Comptes : dev-reception, dev-cashier, dev-doctor, dev-nurse, dev-lab, dev-biologist, dev-pharmacy,
-            dev-storekeeper, dev-imaging, dev-hr, dev-direction, dev-admin
+            dev-storekeeper, dev-imaging, dev-hr, dev-biomedical, dev-direction, dev-admin
   Mot de passe commun : $CHU_DEV_USER_PASSWORD   (fichier ${STACK_DIR:-/tmp/chu-dev-stack}/dev_password)
   Rappel : aucune donnée réelle de patient ici.
 ================================================================================

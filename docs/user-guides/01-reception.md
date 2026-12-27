@@ -12,6 +12,15 @@
    L'écran donne le numéro de **facture** : le patient va la payer **à la caisse**. Sans paiement, pas de consultation.
 4. **« Imprimer la carte du patient (QR) »** : la carte (format carte bancaire) porte un code QR qui ne contient que le numéro de
    dossier ; le laboratoire la scanne pour éviter les erreurs de patient. Le nom imprimé aide à reconnaître la carte.
+5. **Devis** : onglet « Devis ». Prise en charge, prestations, quantités, puis « Imprimer le devis ». Ce n'est **pas une facture** :
+   rien n'est enregistré, et les tarifs sont ceux du jour.
+
+6. **Corriger l'identité ou le téléphone** : dans la fiche du patient, ouvrez « Corriger l'identité ou le téléphone », changez le
+   champ, écrivez le motif. L'ancienne valeur reste visible dessous. Pour un patient non identifié, utilisez « Rattacher à un dossier ».
+7. **« Ne pas envoyer de rappel à ce patient »** : cochez si la personne ne veut pas de message. C'est enregistré tout de suite.
+
+**« Facture en attente à la caisse »** : ce patient doit encore des soins déjà faits. Dites-le-lui avec discrétion et orientez-le vers la caisse. Vous ne voyez
+pas le montant, et **vous pouvez l'admettre normalement**.
 
 **À retenir** : la règle de la maison est « on paie d'abord, le service travaille ensuite ». Vous ne pouvez rien « offrir » :
 une gratuité passe par un payeur (ex. Ministère) choisi à l'admission, ou par une remise accordée à la caisse.
@@ -30,6 +39,14 @@ cochez « Date de naissance inconnue » et donnez un âge estimé. Rendez-vous, 
 ٣. **أدخل المريض**: اختر القسم والجهة الدافعة والإجراء (مثل الاستشارة العامة) ثم «إدخال إلى الاستشارة». تظهر الشاشة رقم
 **الفاتورة** ليدفعها المريض **في الصندوق**. بلا دفع لا استشارة.
 ٤. **«طباعة بطاقة المريض (QR)»**: للبطاقة حجم بطاقة بنكية وتحمل رمز QR لا يتضمن إلا رقم الملف؛ يمسحه المختبر لتفادي الخطأ في هوية المريض.
+٥. **عرض أسعار**: علامة «عرض أسعار». جهة الدفع، الخدمات، الكميات، ثم «طباعة عرض الأسعار». وهو **ليس فاتورة**: لا يُسجَّل شيء،
+والتعريفة هي تعريفة اليوم.
+
+٦. **تصحيح الهوية أو الهاتف**: في ملف المريض افتح «تصحيح الهوية أو الهاتف»، غيّر الحقل واكتب السبب. تبقى القيمة السابقة ظاهرة أسفله.
+للمريض المجهول الهوية استعمل الربط بملف.
+٧. **«عدم إرسال تذكير إلى هذا المريض»**: ضع العلامة إذا كان الشخص لا يريد رسائل. يُحفظ ذلك فورًا.
+
+**«توجد فاتورة معلقة في الصندوق»**: على هذا المريض مبلغ عن رعاية تمت. أخبره بتكتم ووجّهه إلى الصندوق. لا يظهر لك المبلغ، و**يمكنك قبوله بشكل عادي**.
 
 **للتذكير**: قاعدة المستشفى «يُدفع أولًا ثم تعمل المصلحة». لا يمكنك منح خدمة مجانًا: المجانية تمرّ عبر جهة دافعة (مثل الوزارة)
 تُختار عند الإدخال، أو عبر تخفيض يمنحه الصندوق.
