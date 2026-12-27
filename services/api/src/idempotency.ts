@@ -4,6 +4,13 @@ import type { FastifyInstance } from "fastify";
 import type { Db, Tx } from "./db.ts";
 import { DomainError } from "./errors.ts";
 
+declare module "fastify" {
+  interface FastifyContextConfig {
+    /** Route qui ne doit garder aucune trace de son auteur. */
+    anonymous?: boolean;
+  }
+}
+
 /**
  * Idempotence des écritures. Le portail envoie un en-tête `Idempotency-Key` (UUID) ; s'il renvoie la même action après une
  * coupure, la première réponse lui est rendue et rien n'est refait. La clé est posée dans la transaction métier elle-même.
@@ -48,6 +55,8 @@ export function registerIdempotency(app: FastifyInstance, db: Db): void {
   app.addHook("preHandler", async (request, reply) => {
     const key = request.headers["idempotency-key"];
     if (key === undefined || !request.user || !WRITES.has(request.method)) return;
+    // Déclaration anonyme : une clé porterait l'identité de la personne. L'en-tête est ignoré, même si un poste l'envoie.
+    if (request.routeOptions.config.anonymous) return;
     if (typeof key !== "string" || !UUID.test(key))
       throw new DomainError("invalid_idempotency_key", "Clé d'idempotence invalide.", 400);
     const fingerprint = createHash("sha256")

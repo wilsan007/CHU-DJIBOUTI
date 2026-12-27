@@ -33,6 +33,7 @@ import { registerPharmacyRoutes } from "./modules/pharmacy/routes.ts";
 import { registerPrescriptionRoutes } from "./modules/prescriptions/routes.ts";
 import { registerAmbulanceRoutes } from "./modules/ambulance/routes.ts";
 import { registerBiomedicalRoutes } from "./modules/biomedical/routes.ts";
+import { registerQualityRoutes } from "./modules/quality/routes.ts";
 import { registerClaimRoutes } from "./modules/billing/claims-routes.ts";
 import { registerDebtRoutes } from "./modules/billing/debts-routes.ts";
 import { registerBillingRoutes } from "./modules/billing/routes.ts";
@@ -184,6 +185,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   await registerDebtRoutes(app, deps.db);
   await registerBiomedicalRoutes(app, deps.db);
   await registerAmbulanceRoutes(app, deps.db);
+  await registerQualityRoutes(app, deps.db);
   await registerOrderRoutes(app, deps.db);
   await registerAppointmentRoutes(app, deps.db);
   await registerClinicalRoutes(app, deps.db);

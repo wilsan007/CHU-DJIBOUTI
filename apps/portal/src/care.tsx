@@ -397,7 +397,7 @@ export function PatientSearch({
   onPick,
 }: {
   label: string;
-  onPick: (id: string) => void;
+  onPick: (id: string, name: string) => void;
 }): ReactNode {
   const [q, setQ] = useState("");
   const [hits, setHits] = useState<Hit[] | null>(null);
@@ -432,7 +432,7 @@ export function PatientSearch({
               className="row"
               onClick={() => {
                 setQ("");
-                onPick(p.id);
+                onPick(p.id, [p.givenName, p.familyName].filter(Boolean).join(" ") || p.identifier);
               }}
             >
               <strong>

@@ -16,6 +16,7 @@ export const ROLES = [
   "pharmacy",
   "storekeeper",
   "biomedical",
+  "quality",
   "hr",
   "direction",
   "admin",
@@ -75,6 +76,9 @@ export const PERMISSIONS = [
   "biomedical:report",
   "biomedical:manage",
   "ambulance:manage",
+  "incident:report",
+  "quality:manage",
+  "infection:write",
   "stock:read",
   "stock:manage",
   "stock:consume",
@@ -149,6 +153,7 @@ const BASE_ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
     "queue:read",
     "queue:manage",
     "ambulance:manage",
+    "infection:write",
   ],
   nurse: [
     "patient:read",
@@ -173,6 +178,7 @@ const BASE_ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
     "queue:read",
     "queue:manage",
     "ambulance:manage",
+    "infection:write",
   ],
   lab: [
     "patient:read",
@@ -208,6 +214,8 @@ const BASE_ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
   storekeeper: ["catalog:read", "stock:read", "stock:manage", "stock:consume", "stock:recipes"],
   // Le service biomédical gère les appareils, leurs pannes et leur maintenance ; aucun accès aux dossiers de patients.
   biomedical: ["catalog:read", "biomedical:manage"],
+  // La cellule qualité lit les déclarations et les infections (nom et lit du patient concerné), jamais un dossier de soins.
+  quality: ["catalog:read", "quality:manage"],
   // La direction ne voit que des chiffres agrégés, jamais un dossier. Sur les créances : des montants et des numéros de facture.
   direction: [
     "dashboard:read",
@@ -239,18 +247,20 @@ const BASE_ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
 
 /**
  * Tout agent voit l'annuaire minimal (nom, fonction, service) et le planning de garde, et signale une panne d'appareil ; la direction ne voit que des chiffres.
+ * Tout le monde, direction comprise, peut déclarer un événement indésirable.
  * Les données personnelles des agents restent aux ressources humaines (`staff:manage`).
  */
-export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = Object.fromEntries(
-  ROLES.map((role) => [
+export const ROLE_PERMISSIONS = Object.fromEntries(
+  ROLES.map((role): [Role, readonly Permission[]] => [
     role,
     role === "direction"
-      ? BASE_ROLE_PERMISSIONS[role]
+      ? [...BASE_ROLE_PERMISSIONS[role], "incident:report"]
       : [
           ...BASE_ROLE_PERMISSIONS[role],
           "staff:directory",
           "staff:roster-read",
           "biomedical:report",
+          "incident:report",
         ],
   ]),
 ) as Record<Role, readonly Permission[]>;

@@ -44,7 +44,7 @@ Une déclaration par erreur se corrige par une annulation motivée réservée à
 
 ## P5-02 : événements indésirables et hygiène
 
-**Migration** : `0040_quality.sql`. Module `quality`. Décision D-12.
+**Migration** : `0066_quality.sql`. Module `quality`. Décision D-12.
 
 - `quality.incidents` : numéro, type, gravité, service, date, description, patient **facultatif**, déclarant **facultatif** (déclaration anonyme possible),
   statut (`reported`, `analysing`, `closed`). `quality.actions` : mesure, responsable, échéance, date de réalisation.

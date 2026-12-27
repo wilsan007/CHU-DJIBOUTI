@@ -109,7 +109,7 @@ const ticketsOf = async (role, department, status) =>
   ).data;
 
 // ---------------------------------------------------------------------------------------------------------------------
-group("0. Connexion et droits des 13 rôles");
+group("0. Connexion et droits des 14 rôles");
 const ROLES = [
   "reception",
   "cashier",
@@ -121,6 +121,7 @@ const ROLES = [
   "pharmacy",
   "storekeeper",
   "biomedical",
+  "quality",
   "hr",
   "direction",
   "admin",
@@ -135,7 +136,7 @@ for (const role of ROLES)
 await step(
   "l'espace d'un rôle n'ouvre pas les dossiers d'un autre (RH, magasin, biomédical, direction : pas de patient)",
   async () => {
-    for (const role of ["hr", "storekeeper", "biomedical", "direction"])
+    for (const role of ["hr", "storekeeper", "biomedical", "quality", "direction"])
       await denied(role, "GET", "/api/patients?q=Amina");
   },
 );
@@ -337,7 +338,7 @@ if (p1) {
 // ---------------------------------------------------------------------------------------------------------------------
 group("3. Tous les services, tous les actes : demande, paiement, ticket, exécution");
 const servedBy = (department) =>
-  department === "LAB" ? "lab" : department === "IMG" ? "imaging" : "nurse";
+  ({ LAB: "lab", IMG: "imaging", PHARM: "pharmacy" })[department] ?? "nurse";
 const sweepStats = { acts: 0, departments: 0 };
 await api("cashier", "POST", "/api/billing/cash-sessions/open", undefined, {
   allow: [200, 201, 409],

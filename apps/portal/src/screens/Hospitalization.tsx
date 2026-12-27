@@ -18,7 +18,9 @@ import {
   fdj,
   useLive,
 } from "../ui.tsx";
+import { IsolationFlags, useIsolations } from "../quality.tsx";
 import { Notifications } from "./Doctor.tsx";
+import { StayInfections } from "./StayInfections.tsx";
 
 const NIGHT_ACT = "HOSP-1J";
 
@@ -132,6 +134,7 @@ function Stays({
     ),
     5000,
   );
+  const isolations = useIsolations();
   return (
     <Split
       picked={selected}
@@ -157,6 +160,7 @@ function Stays({
                       {t(`hosp.status.${s.status}`)}
                     </span>
                     {s.bedCode && <span className="muted">{s.bedCode}</span>}
+                    <IsolationFlags kinds={isolations.get(s.id)} />
                   </span>
                 </button>
               </li>
@@ -187,6 +191,7 @@ function Beds({ onOpen }: { onOpen: (stayId: string) => void }): ReactNode {
     useCallback(async () => (await api<{ beds: Bed[] }>("/api/beds")).beds, []),
     5000,
   );
+  const isolations = useIsolations();
   const wards = [...new Set((live.data ?? []).map((b) => b.ward))];
   return (
     <div className="stack">
@@ -223,6 +228,7 @@ function Beds({ onOpen }: { onOpen: (stayId: string) => void }): ReactNode {
                     {b.occupied ? (
                       <>
                         <p>{b.stay?.patient?.name}</p>
+                        <IsolationFlags kinds={isolations.get(b.stay?.id ?? "")} />
                         {b.stay && (
                           <button className="ghost" onClick={() => onOpen(b.stay?.id ?? "")}>
                             <span className="code">{b.stay.number}</span>
@@ -324,6 +330,8 @@ function StayPanel({
           </li>
         ))}
       </ul>
+
+      {d.status !== "awaiting_payment" && can("infection:write") && <StayInfections stayId={id} />}
 
       {d.status === "awaiting_payment" && can("stay:admit") && (
         <div>
