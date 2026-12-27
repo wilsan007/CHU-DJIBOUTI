@@ -2,7 +2,7 @@
 
 ## Français
 
-**Écran : « Caisse »**, avec quatre onglets : « À encaisser », « Factures et reçus », « Devis », « Rapports ».
+**Écran : « Caisse »**, avec cinq onglets : « À encaisser », « Dettes », « Factures et reçus », « Devis », « Rapports ».
 
 1. **Ouvrir ma caisse** au début du poste (« Caisse ouverte » s'affiche). Pas de caisse ouverte = pas d'encaissement.
 2. La liste montre les factures en attente. Choisissez la bonne (vérifiez le **nom du patient**).
@@ -24,6 +24,10 @@
 devis ». Le devis n'est **pas une facture** : rien n'est enregistré, et les tarifs sont ceux du jour.
 
 **Rapports** : recettes par jour, service, caisse ou mode de paiement, à télécharger pour un tableur, et vos caisses de la période.
+
+**Dettes** : les factures impayées de soins **déjà faits** : sorties autorisées par la direction et urgences vitales, la plus ancienne d'abord, avec le
+téléphone du patient et le motif de la direction. **« Encaisser »** ouvre le paiement habituel (somme entière) ; la dette quitte alors la liste.
+**« Imprimer le relevé »** donne au patient la liste de ce qu'il doit. **« Télécharger (tableur) »** contient des noms : gardez le fichier en lieu sûr.
 
 **À retenir** : une demande du médecin (analyse, radio, acte) ne part dans aucun service avant votre encaissement. **Pas de
 paiement partiel** d'une demande. **Urgence vitale** : le médecin peut envoyer une demande sans attendre ; elle apparaît
@@ -49,7 +53,7 @@ somme **à rendre**, à enregistrer dans les versements.
 
 ## العربية
 
-**الشاشة: «الصندوق»**، وفيها أربع علامات تبويب: «للتحصيل» و«الفواتير والإيصالات» و«عرض أسعار» و«التقارير».
+**الشاشة: «الصندوق»**، وفيها خمس علامات تبويب: «للتحصيل» و«الديون» و«الفواتير والإيصالات» و«عرض أسعار» و«التقارير».
 
 ١. **افتح صندوقي** في بداية المناوبة (تظهر «الصندوق مفتوح»). بلا صندوق مفتوح لا تحصيل.
 ٢. تعرض القائمة الفواتير المنتظرة. اختر الفاتورة الصحيحة (تحقق من **اسم المريض**).
@@ -70,6 +74,10 @@ somme **à rendre**, à enregistrer dans les versements.
 يُسجَّل شيء، والتعريفة هي تعريفة اليوم.
 
 **التقارير**: الإيرادات حسب اليوم أو القسم أو الصندوق أو طريقة الدفع، مع التنزيل لجدول بيانات، وصناديقك خلال الفترة.
+
+**الديون**: الفواتير غير المدفوعة لرعاية **تمت بالفعل**: حالات خروج سمحت بها الإدارة وحالات حرجة، الأقدم أولًا، مع هاتف المريض وسبب الإدارة.
+**«تحصيل»** يفتح الدفع المعتاد (المبلغ كاملًا)، ثم يختفي الدين من القائمة. **«طباعة الكشف»** تعطي المريض قائمة ما عليه.
+**«تنزيل (جدول بيانات)»** يحتوي على أسماء: احفظ الملف في مكان آمن.
 
 **للتذكير**: طلب الطبيب (تحليل، أشعة، إجراء) لا يصل إلى أي مصلحة قبل تحصيلك. **لا دفع جزئيًا** للطلب الواحد. **الحالة الحرجة**:
 يمكن للطبيب إرسال الطلب دون انتظار؛ يظهر «للتسوية» وتحصّله بعد ذلك عاديًا؛ وترى الإدارة عدد الحالات غير المسوّاة.

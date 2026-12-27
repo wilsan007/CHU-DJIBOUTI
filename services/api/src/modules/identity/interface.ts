@@ -158,3 +158,20 @@ export async function findActiveByIdentifier(
   if (row.status === "merged" && row.merged_into) return requireActivePatient(tx, row.merged_into);
   return row.status === "active" ? summary(row) : null;
 }
+
+/** Téléphones de plusieurs patients, pour les joindre ; après une fusion, celui du dossier conservé. */
+export async function patientPhones(
+  tx: Tx | Db,
+  ids: readonly string[],
+): Promise<Map<string, string>> {
+  const res = await tx.query<{ asked: string; phone: string }>(
+    `with recursive up(asked, phone, merged_into) as (
+       select id, phone, merged_into from identity.patients where id = any($1::uuid[])
+       union all
+       select up.asked, p.phone, p.merged_into from up join identity.patients p on p.id = up.merged_into
+     )
+     select asked, phone from up where merged_into is null and phone is not null`,
+    [[...new Set(ids)]],
+  );
+  return new Map(res.rows.map((r) => [r.asked, r.phone]));
+}

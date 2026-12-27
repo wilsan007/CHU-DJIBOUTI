@@ -1,6 +1,7 @@
 import { amount, both, money, page, row, when } from "../../common/document.ts";
 import { esc } from "../../common/html.ts";
 import type { ClaimBatchDetail } from "./claims.ts";
+import type { DebtStatement } from "./debts.ts";
 import type { InvoiceLine } from "./service.ts";
 
 /** Reçu, devis, fiche de caisse et bordereau imprimables. */
@@ -177,5 +178,31 @@ ${b.claims
 <tr class="sum"><td colspan="${named ? 5 : 4}">${both("Total réclamé", "إجمالي المطالبة")}</td>${n(amount(b.total))}</tr>
 </tbody></table>
 <div class="sign"><div>${both("Pour le CHU", "عن المستشفى")}</div><div>${both("Reçu par l'organisme", "استلمته الجهة الضامنة")}</div></div>`,
+  );
+}
+
+/** Relevé remis au patient : ce qu'il doit, sans le motif écrit par la direction. */
+export function renderDebtStatement(s: DebtStatement): string {
+  const kinds = {
+    exit: both("Sortie d'hospitalisation", "الخروج من المستشفى"),
+    emergency: both("Prestation faite en urgence", "خدمة أُنجزت على وجه الاستعجال"),
+  };
+  return page(
+    `Relevé des sommes dues, ${s.patient.identifier}`,
+    `كشف المبالغ المستحقة ${s.patient.identifier}`,
+    `<table><tbody>
+${row("Patient", "المريض", `${esc(s.patient.name)} (${esc(s.patient.identifier)})`)}
+${row("Établi le", "حُرر في", day(s.date))}
+</tbody></table>
+<table><thead><tr><th>${both("Facture", "الفاتورة")}</th><th>${both("Depuis le", "منذ")}</th><th>${both("Objet", "الموضوع")}</th><th class="n">${both("Montant dû", "المبلغ المستحق")}</th></tr></thead><tbody>
+${s.debts
+  .map(
+    (d) =>
+      `<tr><td>${esc(d.number)}</td><td>${day(d.debt.since)}</td><td>${kinds[d.debt.kind]}</td><td class="n">${amount(d.amountDue)}</td></tr>`,
+  )
+  .join("\n")}
+<tr class="sum"><td colspan="3">${both("Total dû", "إجمالي المستحق")}</td><td class="n">${amount(s.total)}</td></tr>
+</tbody></table>
+<p>${both("Présentez ce relevé à la caisse pour régler. Il n'est pas un reçu.", "قدّم هذا الكشف إلى الصندوق للدفع. هذا الكشف ليس إيصالًا.")}</p>`,
   );
 }

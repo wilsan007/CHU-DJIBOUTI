@@ -413,6 +413,10 @@ hr {
 }
 
 /* Direction */
+.direction > .card,
+.direction > .dash {
+  margin-block-end: var(--s4);
+}
 .dash {
   display: grid;
   grid-template-columns: minmax(0, 1fr);

@@ -245,6 +245,21 @@ export async function getInvoiceSummaryForOrder(
   };
 }
 
+/** Factures où le patient doit encore quelque chose, de la plus ancienne à la plus récente. */
+export async function unpaidInvoices(
+  tx: Tx | Db,
+  patientIds?: readonly string[],
+): Promise<Invoice[]> {
+  const res = await tx.query<InvoiceRow>(
+    `select ${INVOICE_COLUMNS} from billing.invoices
+      where kind = 'invoice' and status = 'pending' and patient_amount > discount_amount
+        and ($1::uuid[] is null or patient_id = any($1))
+      order by issued_at, number`,
+    [patientIds ?? null],
+  );
+  return res.rows.map(toInvoice);
+}
+
 /* ------------------------------------------------------------------ émission d'une facture */
 
 export interface NewInvoiceLine {

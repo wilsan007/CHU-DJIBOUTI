@@ -855,3 +855,16 @@ export async function assertActiveTicket(
   }
   return toTicket(row);
 }
+
+/** Interface pour la facturation : parmi ces demandes, celles exécutées en urgence vitale avant paiement, et depuis quand. */
+export async function emergencyReleases(
+  tx: Tx | Db,
+  orderIds: readonly string[],
+): Promise<Map<string, Date>> {
+  const res = await tx.query<{ id: string; released_at: Date }>(
+    `select id, released_at from orders.service_orders
+      where id = any($1::uuid[]) and emergency and released_at is not null and status <> 'cancelled'`,
+    [orderIds],
+  );
+  return new Map(res.rows.map((r) => [r.id, r.released_at]));
+}
