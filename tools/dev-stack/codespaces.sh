@@ -4,12 +4,7 @@
 # de ses variables d'environnement ; le port 8080 reste PRIVÉ (visible du seul propriétaire) tant que vous ne le changez pas.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
-KC_VERSION="${KC_VERSION:-26.8.1}"
-export KEYCLOAK_HOME="${KEYCLOAK_HOME:-$HOME/keycloak-$KC_VERSION}"
-if [ ! -d "$KEYCLOAK_HOME" ]; then
-  echo "Téléchargement de Keycloak $KC_VERSION…"
-  curl -fsSL "https://github.com/keycloak/keycloak/releases/download/$KC_VERSION/keycloak-$KC_VERSION.tar.gz" | tar -xz -C "$HOME"
-fi
+export KEYCLOAK_HOME="${KEYCLOAK_HOME:-$(tools/dev-stack/keycloak.sh)}"
 if [ -n "${CODESPACE_NAME:-}" ]; then
   export PUBLIC_URL="https://${CODESPACE_NAME}-8080.${GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN:-app.github.dev}"
 else

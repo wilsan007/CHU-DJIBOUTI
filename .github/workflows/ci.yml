@@ -5,6 +5,14 @@ on:
   push:
     branches: [main]
 
+permissions:
+  contents: read
+
+# Un nouvel envoi sur la même demande arrête les contrôles de l'envoi précédent.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+
 jobs:
   check:
     runs-on: ubuntu-latest
@@ -35,3 +43,48 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm run check
+
+  # Vrai navigateur contre la vraie pile (PostgreSQL, Keycloak, API, portail), données fictives. Un groupe = une pile neuve.
+  # Le même essai sur un poste : tools/dev-stack/essais.sh <groupe>.
+  navigateur:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        groupe: [soins, gestion, ecrans-1, ecrans-2, ecrans-3, ecrans-4]
+    env:
+      # Hors du dossier du dépôt ; seuls les journaux et les captures sont gardés, jamais les mots de passe tirés au hasard.
+      STACK_DIR: /tmp/chu-essais
+      LOGS_DIR: /tmp/chu-resultats/journaux
+      # Les groupes d'écrans prendraient des milliers de captures : leur journal nomme déjà l'écran et l'élément en cause.
+      SHOTS_DIR: ${{ !startsWith(matrix.groupe, 'ecrans') && '/tmp/chu-resultats/captures' || '' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: pnpm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: actions/cache@v4
+        with:
+          path: ~/keycloak-26.8.1
+          key: keycloak-${{ hashFiles('tools/dev-stack/keycloak.sh') }}
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @chu/portal exec playwright install --with-deps --only-shell chromium
+      - run: mkdir -p /tmp/chu-resultats/journaux /tmp/chu-resultats/captures
+      - name: Scénarios
+        run: KEYCLOAK_HOME="$(tools/dev-stack/keycloak.sh)" tools/dev-stack/essais.sh ${{ matrix.groupe }}
+      - name: Journaux des services
+        if: failure()
+        run: cp /tmp/chu-essais/*.log /tmp/chu-resultats/journaux/ || true
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: navigateur-${{ matrix.groupe }}
+          path: /tmp/chu-resultats
+          retention-days: 7

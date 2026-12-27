@@ -42,7 +42,7 @@ node apps/portal/e2e/consultation.mjs   # consultation, ordonnance avec alerte, 
 node apps/portal/e2e/stock.mjs          # stocks, recettes, consommation automatique, manque, matériel utilisé
 node apps/portal/e2e/staff.mjs          # personnel : fiche, licence, planning, congé, suspension
 node apps/portal/e2e/hosp-imaging.mjs   # hospitalisation (forfait, lit, soins, sortie) et imagerie (examen, image, compte rendu)
-apps/portal/e2e/run-all.sh                # tout rejouer d'un coup (lit les secrets de la pile de test)
+apps/portal/e2e/run-all.sh [groupe]       # tout rejouer, ou un groupe (lit les secrets de la pile de test)
 node apps/portal/e2e/interface.mjs      # palette, raccourcis, thème, session expirée sans perte, coupure réseau, espace patient simulé
 node apps/portal/e2e/responsive.mjs     # 320 à 1920 px, téléphone couché, zoom 200 %, texte 150 % ; français et arabe (ONLY=dev-doctor, SIZES=320,768, LANGS=fr, SHOTS_DIR=…)
 node apps/portal/e2e/pacs.mjs           # imagerie DICOM avec un vrai Orthanc (voir infra/orthanc/README.md pour les variables)
@@ -59,3 +59,10 @@ node apps/portal/e2e/direction-admin.mjs # tableau de bord de direction et admin
 Conteneur PostgreSQL d'un autre nom que `chu-pg` : définir `CHU_PG_CONTAINER`.
 
 Chaque script se rejoue sans nettoyage. Ils ne sont pas dans `pnpm run check` : ils demandent la pile complète.
+
+Pile et scénarios en une commande, comme sur GitHub, sans toucher à une démonstration ouverte (navigateur à installer une fois :
+`pnpm --filter @chu/portal exec playwright install chromium`) :
+
+```bash
+KEYCLOAK_HOME="$(tools/dev-stack/keycloak.sh)" tools/dev-stack/essais.sh soins   # groupes : run-all.sh --groupes
+```
