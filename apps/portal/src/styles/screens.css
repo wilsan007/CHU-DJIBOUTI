@@ -1135,9 +1135,6 @@ fieldset.multi {
 .last-paid {
   border-inline-start: 4px solid var(--ok);
 }
-input.short {
-  max-width: 6ch;
-}
 .quote-sum {
   display: grid;
   grid-template-columns: 1fr auto;
@@ -1190,5 +1187,27 @@ input.short {
 }
 .rx-stock[data-available="0"] {
   color: inherit;
+  font-weight: 650;
+}
+
+/* Quantité saisie au bout d'une ligne (commande, comptage) */
+input.short {
+  flex: none;
+  width: 6.5rem;
+  min-width: 6.5rem;
+}
+
+/* Réception d'une commande : un cadre par article, un ou plusieurs lots. */
+fieldset[data-arrival] {
+  display: grid;
+  gap: var(--s3);
+  margin: 0;
+  padding: var(--s3);
+  border: 1px solid var(--line);
+  border-radius: var(--r1);
+  min-width: 0;
+}
+fieldset[data-arrival] > legend {
+  padding-inline: 6px;
   font-weight: 650;
 }

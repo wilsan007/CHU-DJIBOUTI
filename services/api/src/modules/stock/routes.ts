@@ -7,23 +7,28 @@ import {
   alerts,
   consumeManual,
   createDepot,
-  createPurchaseOrder,
-  getPurchaseOrder,
   importItems,
-  inventory,
   listDepots,
   listItems,
-  listPurchaseOrders,
   listRecipes,
   listShortfalls,
-  lotTrace,
-  receiveStock,
   resolveShortfall,
   setRecipe,
   setThreshold,
   stockOverview,
   transfer,
+  updateDepot,
 } from "./service.ts";
+import { orderPage, sheetPage, tracePage } from "./documents.ts";
+import { inventory, inventorySheet, listInventories } from "./inventory.ts";
+import {
+  cancelPurchaseOrder,
+  createPurchaseOrder,
+  getPurchaseOrder,
+  listPurchaseOrders,
+  receiveStock,
+} from "./purchasing.ts";
+import { lotTrace, searchLots, withdrawLot } from "./traceability.ts";
 
 const date = z.iso.date();
 const qty = z.number().int().positive().max(1_000_000);
@@ -33,9 +38,17 @@ const Depot = z.object({
   kind: z.enum(["pharmacy", "store", "ward", "lab", "imaging", "bloc"]).optional(),
   servesDepartment: z.string().trim().min(1).max(20).nullable().optional(),
 });
+const DepotUpdate = z.object({
+  name: z.string().trim().min(1).max(120),
+  kind: z.enum(["pharmacy", "store", "ward", "lab", "imaging", "bloc"]),
+  servesDepartment: z.string().trim().min(1).max(20).nullable(),
+  active: z.boolean(),
+});
+const Reason = z.object({ reason: z.string().trim().min(5).max(300) });
 const Threshold = z.object({ minimum: z.number().int().min(0).max(1_000_000) });
 const Order = z.object({
   supplier: z.string().trim().min(1).max(200),
+  note: z.string().trim().max(500).optional(),
   lines: z
     .array(z.object({ itemCode: z.string().trim().min(1), quantity: qty }))
     .min(1)
@@ -59,9 +72,17 @@ const Receipt = z.object({
 const Inventory = z.object({
   depot: z.string().min(1),
   counts: z
-    .array(z.object({ lotId: z.string().uuid(), counted: z.number().int().min(0).max(1_000_000) }))
+    .array(
+      z.object({
+        lotId: z.string().uuid(),
+        counted: z.number().int().min(0).max(1_000_000),
+        expected: z.number().int().min(0).optional(),
+        mark: z.number().int().min(0).optional(),
+      }),
+    )
     .min(1)
-    .max(500),
+    .max(2000),
+  mark: z.number().int().min(0).optional(),
   reason: z.string().max(500).optional(),
   apply: z.boolean().default(false),
 });
@@ -109,6 +130,14 @@ export async function registerStockRoutes(app: FastifyInstance, db: Db): Promise
       .status(201)
       .send(await createDepot(db, contextOf(request), parseWith(Depot, request.body))),
   );
+  app.put("/api/stock/depots/:code", { preHandler: manage }, async (request) =>
+    updateDepot(
+      db,
+      contextOf(request),
+      param(request, "code"),
+      parseWith(DepotUpdate, request.body),
+    ),
+  );
   app.get("/api/stock/items", { preHandler: read }, async (request) => ({
     items: await listItems(db, request.query as { kind?: string; q?: string }),
   }));
@@ -151,6 +180,17 @@ export async function registerStockRoutes(app: FastifyInstance, db: Db): Promise
   app.get("/api/stock/orders/:id", { preHandler: manage }, async (request) =>
     getPurchaseOrder(db, param(request, "id")),
   );
+  app.get("/api/stock/orders/:id/print", { preHandler: manage }, async (request) => ({
+    html: orderPage(await getPurchaseOrder(db, param(request, "id"))),
+  }));
+  app.post("/api/stock/orders/:id/cancel", { preHandler: manage }, async (request) =>
+    cancelPurchaseOrder(
+      db,
+      contextOf(request),
+      param(request, "id"),
+      parseWith(Reason, request.body).reason,
+    ),
+  );
   app.post("/api/stock/receipts", { preHandler: manage }, async (request, reply) =>
     reply
       .status(201)
@@ -159,6 +199,19 @@ export async function registerStockRoutes(app: FastifyInstance, db: Db): Promise
   app.post("/api/stock/inventory", { preHandler: manage }, async (request) =>
     inventory(db, contextOf(request), parseWith(Inventory, request.body)),
   );
+  app.get("/api/stock/inventories", { preHandler: manage }, async () => ({
+    inventories: await listInventories(db),
+  }));
+  const Sheet = z.object({ depot: z.string().min(1) });
+  app.get("/api/stock/inventory/sheet", { preHandler: manage }, async (request) =>
+    inventorySheet(db, contextOf(request), parseWith(Sheet, request.query).depot),
+  );
+  app.get("/api/stock/inventory/sheet/print", { preHandler: manage }, async (request) => ({
+    html: sheetPage(
+      await inventorySheet(db, contextOf(request), parseWith(Sheet, request.query).depot),
+      new Date().toISOString(),
+    ),
+  }));
   app.post("/api/stock/transfers", { preHandler: manage }, async (request, reply) =>
     reply
       .status(201)
@@ -167,6 +220,28 @@ export async function registerStockRoutes(app: FastifyInstance, db: Db): Promise
   app.get("/api/stock/lots/:id/patients", { preHandler: manage }, async (request) =>
     lotTrace(db, contextOf(request), param(request, "id")),
   );
+
+  app.get("/api/stock/lots/:id/patients/print", { preHandler: manage }, async (request) => ({
+    html: tracePage(
+      await lotTrace(db, contextOf(request), param(request, "id")),
+      new Date().toISOString(),
+    ),
+  }));
+  app.post("/api/stock/lots/:id/withdraw", { preHandler: manage }, async (request) =>
+    withdrawLot(
+      db,
+      contextOf(request),
+      param(request, "id"),
+      parseWith(Reason, request.body).reason,
+    ),
+  );
+  app.get("/api/stock/lots", { preHandler: manage }, async (request) => ({
+    lots: await searchLots(
+      db,
+      contextOf(request),
+      parseWith(z.object({ q: z.string().trim().min(2).max(100) }), request.query).q,
+    ),
+  }));
 
   app.get(
     "/api/stock/recipes",

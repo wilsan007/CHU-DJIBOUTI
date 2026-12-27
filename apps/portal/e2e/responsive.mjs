@@ -66,6 +66,12 @@ function inspect(touch) {
         return e;
     return null;
   };
+  const scrollerY = (el) => {
+    for (let e = el.parentElement; e && e !== document.body; e = e.parentElement)
+      if (/auto|scroll/.test(getComputedStyle(e).overflowY) && e.scrollHeight > e.clientHeight + 1)
+        return e;
+    return null;
+  };
   // Textes : dans l'écran, dans leur carte ou leur bouton, pas coupés.
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
   const seen = new Set();
@@ -127,7 +133,10 @@ function inspect(touch) {
       const f = inScroller?.getBoundingClientRect();
       const left = Math.max(r.left, f?.left ?? r.left);
       const right = Math.min(r.right, f?.right ?? r.right);
-      if (right > left) boxes.push([el, { left, right, top: r.top, bottom: r.bottom }]);
+      const v = scrollerY(el)?.getBoundingClientRect();
+      const top = Math.max(r.top, v?.top ?? r.top);
+      const bottom = Math.min(r.bottom, v?.bottom ?? r.bottom);
+      if (right > left && bottom > top) boxes.push([el, { left, right, top, bottom }]);
     }
   }
   for (let i = 0; i < boxes.length; i += 1)

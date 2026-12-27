@@ -123,6 +123,14 @@ Chaque ligne a un test automatique, sauf indication contraire.
 - Aperçu du compte rendu et des images essayé avec la politique de sécurité (CSP) de la production.
 - **Non vérifié** : impression sur papier, photo prise avec un vrai téléphone, traduction arabe relue.
 
+### Stocks : commandes, inventaire et rappel de lot, P1-10 (26 décembre 2026)
+
+- Tests de l'API : `stock-orders.test.ts` (réception partielle, solde, inventaire refusé si le stock a bougé, rappel, retrait, dépôts, droits).
+- `stock-commandes.mjs` : commande depuis les seuils, réception partielle, inventaire avec écart puis stock corrigé, rappel vu par le magasin (nombre) et
+  la pharmacie (noms), dépôts, arabe sur téléphone.
+- Défaut corrigé : le magasinier recevait les noms des patients servis par un lot, alors qu'il n'a pas le droit de lire des patients.
+- **Non vérifié** : impression sur papier, traduction arabe relue, volumes réels d'un inventaire de pharmacie.
+
 ### Laboratoire, qualité et automates, P1-08 (26 décembre 2026)
 
 - Tests de l'API : `lab-quality.test.ts` (cibles, rejet et action corrective, changement de lot, niveau retiré, correspondances, journal, réglages, droits).
@@ -173,6 +181,13 @@ Chaque ligne a un test automatique, sauf indication contraire.
 - Le médecin lit la quantité délivrable sous chaque médicament : recherche, lignes de l'ordonnance, révision et renouvellement. Dépôts de
   pharmacie et lots non périmés seulement. Une rupture ou une lecture impossible n'empêche pas de prescrire.
 - `pnpm run test` : **352 tests sur 352**. Navigateur : `consultation`, `lab-pharmacy`, `parcours-complet` ; rendu sombre, téléphone et arabe.
+
+### Réunion avec les stocks, P1-10 (27 décembre 2026)
+
+- `p1/stocks` fusionnée dans le nouveau design : **356 tests sur 356**. Navigateur : `stock-commandes`, `stock`, `lab-pharmacy`, `consultation`,
+  `parcours-complet`, `hosp-imaging`, `lits`, `direction-admin`, `caisse`, `smoke`, `interface`, `maternite-enfant`, `staff`, `laboratoire`,
+  `specialites`, `acces-analyses`, `urgences-rendez-vous`, `lab-bridge`.
+- Pharmacie et magasin : `audit-ui` (4 modes), `responsive` (français, arabe) et `click-all` sans défaut.
 
 ## Toujours non vérifié
 

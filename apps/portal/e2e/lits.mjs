@@ -7,6 +7,11 @@ const suffix = String(Date.now()).slice(-6);
 const ward = `Essai ${suffix}`;
 const bedCode = (n) => `E2E-${suffix}-${n}`;
 await importCatalogs();
+await api("dev-admin", "/api/catalog/acts/import", {
+  method: "POST",
+  csv: "code,libelle_fr,libelle_ar,tarif_fdj,service,categorie,responsable,date_maj\nHOSP-1J,Hospitalisation par jour,إيواء ليوم واحد,10000,HOSP,hospitalisation,Responsable test,2026-11-01\n",
+  expect: 200,
+});
 
 const browser = await chromium.launch();
 try {
