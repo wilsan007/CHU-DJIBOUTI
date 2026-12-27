@@ -52,6 +52,9 @@ const Bed = z.object({
   code: z.string().trim().min(1).max(30),
   ward: z.string().trim().min(1).max(60),
   label: z.string().trim().min(1).max(100),
+  /** 0 = rez-de-chaussée, négatif = sous-sol ; nul = non précisé. */
+  floor: z.number().int().min(-5).max(50).nullish(),
+  room: z.string().trim().min(1).max(30).nullish(),
 });
 
 const BedPatch = Bed.omit({ code: true })

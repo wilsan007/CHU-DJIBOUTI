@@ -78,6 +78,11 @@ Ces quatre tickets ont la même forme : une migration, un module, un écran, un 
 | P5-06 Repas         | `0044_meals.sql`         | `diets` (régimes), `stay_diets` (historique), `meal_services`                                   | `meals:manage`         | la cuisine voit le lit et le régime, **pas** le diagnostic ; nom selon décision D-15               |
 | P5-07 Ambulances    | `0045_ambulance.sql`     | `vehicles`, `missions` (appel, départ, arrivée, équipe)                                         | `ambulance:manage`     | un véhicule a une seule mission active (index partiel) ; l'arrivée préremplit P2-07                |
 
+**Biens durables ordinaires** (27 décembre 2026, `0042_assets.sql`, module `assets`, écran « Biens et pannes ») : mobilier, informatique, véhicules, hors ticket.
+Les appareils médicaux restent dans P5-04 : un appareil n'est jamais dans les deux inventaires. Droits : `asset:read` et `asset:report` pour tout agent sauf la
+direction, `asset:manage` pour le magasinier et l'administrateur. **P5-07** : les ambulances sont
+seulement dans `ambulance.vehicles` ; `assets` les refuse et garde les autres véhicules.
+
 Pour chacun : liste, création, changement d'état avec `for update`, audit, tests des droits, de la concurrence et des transitions interdites.
 
 ## P5-08 : congés et bloc de garde du personnel

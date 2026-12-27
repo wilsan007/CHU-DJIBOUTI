@@ -115,8 +115,8 @@ after(async () => {
   rmSync(dir, { recursive: true, force: true });
 });
 
-async function released() {
-  const patient = await newPatient(call, "Pacs");
+async function released(created?: { id: string; identifier: string }) {
+  const patient = created ?? (await newPatient(call, "Pacs"));
   const adm = await admitPatient(call, patient.id);
   const order = await call(
     "doctor",
@@ -193,6 +193,32 @@ test("examen reprogrammé : la liste de travail de l'appareil prend la nouvelle 
   assert.ok(!existsSync(file), "l'appareil ne propose plus un examen annulé");
   const list = await call("imaging", "GET", "/api/imaging/requests", undefined, TECH);
   assert.ok(!list.body.requests.some((r: { id: string }) => r.id === request.id));
+});
+
+test("âge seulement déclaré : l'appareil reçoit une date de naissance vide, jamais le 1er juillet fictif", async () => {
+  const birthTag = Buffer.from([0x10, 0x00, 0x30, 0x00, 0x44, 0x41]); // (0010,0030) DA
+  const read = async (created?: { id: string; identifier: string }) => {
+    const { request } = await released(created);
+    await syncWorklists(db.app, cfg);
+    const bytes = readFileSync(join(dir, `${request.accession}.wl`));
+    const at = bytes.indexOf(birthTag);
+    assert.ok(at > 0, "champ de naissance présent");
+    const length = bytes.readUInt16LE(at + 6);
+    return { value: bytes.subarray(at + 8, at + 8 + length).toString(), bytes };
+  };
+  const estimated = await call("reception", "POST", "/api/patients", {
+    givenName: "Âge",
+    familyName: "Déclaré",
+    sex: "male",
+    estimatedAge: 40,
+    phone: "00 55 98 76",
+    confirmNotDuplicate: true,
+  });
+  assert.equal(estimated.status, 201, estimated.raw);
+  const unknown = await read(estimated.body);
+  assert.equal(unknown.value, "");
+  assert.ok(!unknown.bytes.includes(Buffer.from(estimated.body.birthDate.replaceAll("-", ""))));
+  assert.equal((await read()).value, "19850412", "une date connue est toujours envoyée");
 });
 
 test("modalité déduite du code de l'acte", () => {

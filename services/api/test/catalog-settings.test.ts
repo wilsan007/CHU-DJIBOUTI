@@ -98,6 +98,8 @@ test("lits : modifier, désactiver, réactiver ; ancienne et nouvelle valeur au 
     ward: "Test",
     label: "Lit près de la porte",
     active: true,
+    floor: null,
+    room: null,
   });
   const off = await call("admin", "PUT", "/api/beds/CAT-1", { active: false });
   assert.equal(off.body.active, false);

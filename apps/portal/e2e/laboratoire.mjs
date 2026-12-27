@@ -16,6 +16,7 @@ import {
   payPending,
   shot,
   sleep,
+  settled,
 } from "./lib.mjs";
 
 const axePath = createRequire(import.meta.url).resolve("axe-core/axe.min.js");
@@ -30,6 +31,7 @@ const until = async (fn, what) => {
 };
 const clean = async (page, what) => {
   if (!(await page.evaluate(() => Boolean(window.axe)))) await page.addScriptTag({ path: axePath });
+  await settled(page);
   const bad = await page.evaluate(async () => {
     const r = await window.axe.run("main", { runOnly: ["wcag2a", "wcag2aa", "wcag21aa"] });
     return r.violations.map((v) => `${v.id} : ${v.nodes[0]?.html.slice(0, 160)}`);
@@ -252,7 +254,8 @@ try {
     /Retirer le niveau/,
   );
   await row.locator("button:has-text('Remettre')").waitFor();
-  assert.equal(await bio.locator(`[data-qc='GLY|${level}']`).count(), 0);
+  // L'autre liste se relit juste après : on attend que la ligne en sorte.
+  await bio.locator(`[data-qc='GLY|${level}']`).waitFor({ state: "detached" });
   await row.locator("button:has-text('Voir')").click();
   await bio.locator("[data-qc-level] [data-qc-run]").first().waitFor();
   assert.equal(await bio.locator("[data-qc-value]").count(), 0, "plus de saisie");

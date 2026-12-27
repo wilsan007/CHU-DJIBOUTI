@@ -78,6 +78,9 @@ export const PERMISSIONS = [
   "stock:manage",
   "stock:consume",
   "stock:recipes",
+  "asset:read",
+  "asset:report",
+  "asset:manage",
   "dashboard:read",
   "audit:read",
   "staff:directory",
@@ -200,7 +203,15 @@ const BASE_ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
   // Les ressources humaines gèrent les agents, leurs licences, le planning et les congés ; aucun accès aux dossiers de patients.
   hr: ["catalog:read", "staff:manage", "staff:roster", "leave:approve"],
   // Le magasin gère consommables, réactifs et fournitures ; il n'a aucun accès aux dossiers de patients.
-  storekeeper: ["catalog:read", "stock:read", "stock:manage", "stock:consume", "stock:recipes"],
+  storekeeper: [
+    "catalog:read",
+    "stock:read",
+    "stock:manage",
+    "stock:consume",
+    "stock:recipes",
+    // Les biens durables ordinaires (mobilier, informatique, véhicules) ; les appareils médicaux sont au service biomédical.
+    "asset:manage",
+  ],
   // Le service biomédical gère les appareils, leurs pannes et leur maintenance ; aucun accès aux dossiers de patients.
   biomedical: ["catalog:read", "biomedical:manage"],
   // La direction ne voit que des chiffres agrégés, jamais un dossier. Sur les créances : des montants et des numéros de facture.
@@ -228,12 +239,14 @@ const BASE_ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
     "schedule:manage",
     "audit:read",
     "stock:recipes",
+    "asset:manage",
     "admin:manage",
   ],
 };
 
 /**
- * Tout agent voit l'annuaire minimal (nom, fonction, service) et le planning de garde, et signale une panne d'appareil ; la direction ne voit que des chiffres.
+ * Tout agent voit l'annuaire minimal (nom, fonction, service) et le planning de garde, consulte les biens du CHU et signale
+ * une panne (bien ordinaire ou appareil médical) ; la direction ne voit que des chiffres.
  * Les données personnelles des agents restent aux ressources humaines (`staff:manage`).
  */
 export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = Object.fromEntries(
@@ -245,6 +258,8 @@ export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = Object.from
           ...BASE_ROLE_PERMISSIONS[role],
           "staff:directory",
           "staff:roster-read",
+          "asset:read",
+          "asset:report",
           "biomedical:report",
         ],
   ]),

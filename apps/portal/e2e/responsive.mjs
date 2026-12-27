@@ -153,7 +153,7 @@ function inspect(touch) {
     }
   // En bas de page, le dernier contenu reste au-dessus de la navigation.
   const main = document.querySelector("main");
-  const nav = document.querySelector(".rail");
+  const nav = document.querySelector(".dock");
   if (root === document.body && main && nav && getComputedStyle(nav).position === "fixed") {
     const y = window.scrollY;
     window.scrollTo(0, document.documentElement.scrollHeight);

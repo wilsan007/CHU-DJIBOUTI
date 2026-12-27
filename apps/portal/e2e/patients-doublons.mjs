@@ -1,12 +1,13 @@
-/* global window, innerWidth, sessionStorage */
+/* global window, innerWidth */
 // Registre des patients (P1-05) : doublons, fusion, import avec essai, rappels, correction d'identité ; arabe, téléphone.
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
-import { api, chromium, confirmed, login, shot } from "./lib.mjs";
+import { api, chromium, confirmed, login, shot, settled } from "./lib.mjs";
 
 const axePath = createRequire(import.meta.url).resolve("axe-core/axe.min.js");
 const suffix = String(Date.now()).slice(-6);
 const clean = async (page, what) => {
+  await settled(page);
   if (!(await page.evaluate(() => Boolean(window.axe)))) await page.addScriptTag({ path: axePath });
   const bad = await page.evaluate(async () => {
     const r = await window.axe.run("main", { runOnly: ["wcag2a", "wcag2aa", "wcag21aa"] });
@@ -161,8 +162,7 @@ try {
 
   // 4. Arabe sur téléphone.
   const phone = await login(browser, "dev-admin", "ar", { width: 390, height: 844 });
-  await phone.evaluate(() => sessionStorage.setItem("screen", "patients"));
-  await phone.reload();
+  await phone.locator("nav[aria-label] button:has-text('سجل المرضى')").first().click();
   await phone.locator("[data-manual]").waitFor();
   await clean(phone, "doublons en arabe");
   await shot(phone, "pat-5-ar-doublons");

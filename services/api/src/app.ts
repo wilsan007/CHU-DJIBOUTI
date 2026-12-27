@@ -13,6 +13,7 @@ import { registerPatientFileRoutes } from "./patient-files.ts";
 import { registerClinicalRoutes } from "./modules/clinical/routes.ts";
 import { registerFormRoutes } from "./modules/clinical/form-routes.ts";
 import type { UserDirectory } from "./modules/admin/directory.ts";
+import { registerAssetRoutes } from "./modules/assets/routes.ts";
 import { registerNursingRoutes } from "./modules/nursing/routes.ts";
 import { registerEmergencyRoutes } from "./modules/emergency/routes.ts";
 import { registerMaternityRoutes } from "./modules/maternity/routes.ts";
@@ -189,6 +190,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   await registerPrescriptionRoutes(app, deps.db);
   await registerPharmacyRoutes(app, deps.db);
   await registerStockRoutes(app, deps.db);
+  await registerAssetRoutes(app, deps.db);
   await registerLabRoutes(app, deps.db);
   await registerImagingRoutes(app, deps.db, deps.pacs ?? null);
   if (deps.portal) await registerPortalRoutes(app, deps.db, deps.portal);

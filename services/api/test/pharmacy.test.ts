@@ -407,3 +407,52 @@ test("F6-6 : liste des patients concernés par un lot en moins de 10 secondes, c
   );
   assert.equal((await call("doctor", "GET", `/api/stock/lots/${lotId}/patients`)).status, 403);
 });
+
+test("stock montré au médecin : dépôts de pharmacie et lots non périmés seulement, jamais aux rôles qui ne prescrivent pas", async () => {
+  await call(
+    "admin",
+    "POST",
+    "/api/catalog/drugs/import",
+    [
+      "code,dci,forme,dosage,libelle_ar,classe_allergie,classe_interaction,responsable,date_maj",
+      "DISPO-1,Disponible,Comprimé,1 mg,متوفر,,,Pharmacien test,2026-11-01",
+      "DISPO-0,Epuisé,Comprimé,1 mg,نافد,,,Pharmacien test,2026-11-01",
+    ].join("\n"),
+  );
+  const read = async (codes: string) =>
+    call("doctor", "GET", `/api/pharmacy/availability?codes=${codes}`, undefined, DR1);
+  await stockIn("DISPO-1", "D-CENTRAL", day(300), 30);
+  await stockIn("DISPO-1", "D-URG", day(300), 12, "PU");
+  await stockIn("DISPO-1", "D-SERVICE", day(300), 500, "HOSP");
+  await stockIn("DISPO-1", "D-JOUR", day(0), 5);
+  await stockIn("DISPO-1", "D-PERIME", day(10), 70);
+  await db.owner.query("update stock.lots set expires_on = $1 where lot_number = 'D-PERIME'", [
+    day(-1),
+  ]);
+  const seen = await read("DISPO-1,DISPO-0,INCONNU");
+  assert.equal(seen.status, 200, seen.raw);
+  assert.deepEqual(
+    seen.body.available,
+    { "DISPO-1": 47, "DISPO-0": 0 },
+    "30 + 12 + 5 ; ni la réserve du service, ni le lot périmé ; un code inconnu n'est pas une rupture",
+  );
+
+  const rx = await prescription("DISPO-1", 1, 2, 10);
+  const served = await call("pharmacy", "POST", "/api/pharmacy/dispensations", {
+    prescriptionId: rx.id,
+    depot: "PC",
+  });
+  assert.equal(served.status, 201, served.raw);
+  assert.equal((await read("DISPO-1")).body.available["DISPO-1"], 27, "20 servis");
+
+  // Une rupture informe, elle n'empêche pas de prescrire.
+  await prescription("DISPO-0", 1, 1, 5);
+
+  assert.equal((await read("")).status, 400);
+  for (const role of ["nurse", "cashier", "direction"] as const)
+    assert.equal(
+      (await call(role, "GET", "/api/pharmacy/availability?codes=DISPO-1")).status,
+      403,
+      role,
+    );
+});

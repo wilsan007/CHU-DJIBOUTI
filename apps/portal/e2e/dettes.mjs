@@ -4,12 +4,23 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
-import { ACTS_CSV, api, chromium, confirmed, importCatalogs, login, shot, sleep } from "./lib.mjs";
+import {
+  ACTS_CSV,
+  api,
+  chromium,
+  confirmed,
+  importCatalogs,
+  login,
+  shot,
+  sleep,
+  settled,
+} from "./lib.mjs";
 
 const axePath = createRequire(import.meta.url).resolve("axe-core/axe.min.js");
 const suffix = String(Date.now()).slice(-6);
 const REASON = `Engagement écrit ${suffix}`;
 const clean = async (page, what) => {
+  await settled(page);
   if (!(await page.evaluate(() => Boolean(window.axe)))) await page.addScriptTag({ path: axePath });
   const bad = await page.evaluate(async () => {
     const r = await window.axe.run("main", { runOnly: ["wcag2a", "wcag2aa", "wcag21aa"] });
@@ -156,7 +167,10 @@ try {
     cash.locator("[data-debts] input[type=search]").fill(`Dette${suffix}`),
   ]);
   // La recherche de patients tolère les fautes : d'autres noms proches peuvent suivre.
-  const row = cash.locator("[data-debt]", { hasText: a.patient.identifier });
+  // Le numéro du patient, et non la fin d'un numéro de facture (« F-000049 ») qui aurait les mêmes chiffres.
+  const row = cash.locator("[data-debt]", {
+    hasText: new RegExp(`(?<!-)${a.patient.identifier}`),
+  });
   await row.waitFor();
   const text = await row.innerText();
   assert.ok(text.includes(REASON) && text.includes(stay.number), text);

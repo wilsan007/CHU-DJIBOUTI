@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { api, ApiError, can } from "../api.ts";
 import { Attachments, PatientDocuments, ReportDialog, type Attachment } from "../Documents.tsx";
 import { label, t } from "../i18n.ts";
@@ -60,6 +61,7 @@ function CurrentConsultation({
   encounterId,
   departmentCode,
   settled = true,
+  startIn,
 }: {
   patientId: string;
   encounterId: string;
@@ -67,6 +69,8 @@ function CurrentConsultation({
   departmentCode?: string | undefined;
   /** Admission payée à la caisse : sinon la consultation ne peut pas commencer. */
   settled?: boolean;
+  /** Bande du patient, où se pose « Commencer la consultation » ; absent : à sa place dans le dossier. */
+  startIn?: HTMLElement | null | undefined;
 }): ReactNode {
   const [consultation, setConsultation] = useState<Consultation | null | undefined>(undefined);
   const [error, setError] = useState<unknown>(null);
@@ -102,6 +106,7 @@ function CurrentConsultation({
         encounterId={encounterId}
         departmentCode={departmentCode}
         settled={settled}
+        startIn={startIn}
         onStarted={load}
       />
     );
@@ -184,12 +189,14 @@ function StartConsultation({
   encounterId,
   departmentCode,
   settled,
+  startIn,
   onStarted,
 }: {
   patientId: string;
   encounterId: string;
   departmentCode?: string | undefined;
   settled: boolean;
+  startIn: HTMLElement | null | undefined;
   onStarted: () => Promise<void>;
 }): ReactNode {
   const [templates, setTemplates] = useState<Template[]>([]);
@@ -213,12 +220,11 @@ function StartConsultation({
       setError(e);
     }
   };
-  return (
-    <div className="block form">
-      <h3>{t("consult.title")}</h3>
+  const fields = (
+    <>
       {templates.length > 0 && (
         <label>
-          {t("consult.template")}
+          <span className={startIn ? "visually-hidden" : undefined}>{t("consult.template")}</span>
           <select value={templateId} onChange={(e) => setTemplateId(e.target.value)}>
             <option value="">{t("consult.none")}</option>
             {templates.map((x) => (
@@ -233,6 +239,13 @@ function StartConsultation({
       <Btn className="primary" why={settled ? null : t("why.unpaid")} onClick={() => void start()}>
         {t("consult.start")}
       </Btn>
+    </>
+  );
+  if (startIn) return createPortal(fields, startIn);
+  return (
+    <div className="block form">
+      <h3>{t("consult.title")}</h3>
+      {fields}
     </div>
   );
 }

@@ -1,6 +1,7 @@
 import { esc } from "../../common/html.ts";
 import { formatLocal, localDate } from "../../common/time.ts";
 import type { vaccinationCard } from "../vaccination/service.ts";
+import { birthText } from "../identity/interface.ts";
 import { ageOn, type ChildRecord } from "./service.ts";
 
 type Pair = readonly [fr: string, ar: string];
@@ -72,7 +73,7 @@ table{border-collapse:collapse;width:100%}th,td{border:1px solid #999;padding:4p
 tr{break-inside:avoid}bdi{margin-inline-start:6px}</style></head><body>
 <h1>${both(["CHU Djibouti — Carnet de santé de l'enfant", "مستشفى جيبوتي الجامعي — الدفتر الصحي للطفل"])}</h1>
 <p><strong>${esc(patient.name)}</strong> (${esc(patient.identifier)})<br>
-${both(["Né(e) le", "تاريخ الميلاد"])} : ${day(patient.birthDate)}${born ? ` ${esc(born.time)}` : ""}<br>
+${both(["Né(e) le", "تاريخ الميلاد"])} : ${esc(birthText(patient)) || "—"}${born ? ` ${esc(born.time)}` : ""}<br>
 ${both(["Mère", "الأم"])} : ${mother ? `${esc(mother.name)} (${esc(mother.identifier)})` : "—"}<br>
 ${both(["Imprimé le", "تاريخ الطباعة"])} : ${day(localDate(new Date()))}</p>
 ${
