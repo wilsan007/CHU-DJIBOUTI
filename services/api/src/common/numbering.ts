@@ -17,6 +17,7 @@ export async function nextNumber(
     | "imaging"
     | "stock"
     | "staff"
+    | "assets"
     | "biomedical"
     | "ambulance"
     | "quality",

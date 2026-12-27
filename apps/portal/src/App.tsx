@@ -12,10 +12,11 @@ import { api, rememberMe, type Me } from "./api.ts";
 import { manager } from "./auth.ts";
 import { setLang, t, useLang } from "./i18n.ts";
 import { onOpenScreen } from "./nav.ts";
-import { Icon, Isobaths, Mark, type IconName } from "./icons.tsx";
+import { Icon, Mark, type IconName } from "./icons.tsx";
 import { ALT, isMac, MOD, Palette, Shortcuts, type Command } from "./shell/Palette.tsx";
 import { SessionDialog } from "./shell/SessionDialog.tsx";
 import { EnvBanner, LanguageButton, OfflineBanner, ThemeButton } from "./shell/parts.tsx";
+import { LAYOUTS, LayoutSwitch, tint, useWindows, WindowFrame } from "./shell/windows.tsx";
 import { setTheme, THEMES } from "./theme.ts";
 import { ConfirmHost, ErrorBox, Guard, ProgressBar, Skeleton } from "./ui.tsx";
 
@@ -130,6 +131,12 @@ const SCREENS: Screen[] = [
     load: () => import("./screens/MySpace.tsx").then((m) => ({ default: m.MySpace })),
   },
   {
+    // Après « Mon espace » : tout agent l'a, il ne doit devenir la page d'accueil de personne.
+    id: "assets",
+    permission: "asset:read",
+    load: () => import("./screens/Assets.tsx").then((m) => ({ default: m.Assets })),
+  },
+  {
     id: "direction",
     permission: "dashboard:read",
     load: () => import("./screens/Direction.tsx").then((m) => ({ default: m.Direction })),
@@ -167,24 +174,6 @@ const QueueDisplay = lazy(() =>
 );
 const VIEWS = new Map(SCREENS.map((s) => [s.id, lazy(s.load)]));
 
-/** Petites préférences d'affichage : sans stockage, la valeur par défaut s'applique. */
-const recall = (store: () => Storage, key: string): string | null => {
-  try {
-    return store().getItem(key);
-  } catch {
-    return null;
-  }
-};
-const keep = (store: () => Storage, key: string, value: string): void => {
-  try {
-    store().setItem(key, value);
-  } catch {
-    // sans importance
-  }
-};
-const local = (): Storage => localStorage;
-const session = (): Storage => sessionStorage;
-
 export function App(): ReactNode {
   const department = new URLSearchParams(window.location.search).get("affichage");
   if (!department) return <Portal />;
@@ -203,8 +192,6 @@ function Portal(): ReactNode {
   const [me, setMe] = useState<Me | null>(null);
   const [error, setError] = useState<unknown>(null);
   const [attempt, setAttempt] = useState(0);
-  const [current, setCurrent] = useState<string | null>(() => recall(session, "screen"));
-  const [narrow, setNarrow] = useState(() => recall(local, "rail") === "narrow");
   const [panel, setPanel] = useState<"palette" | "shortcuts" | null>(null);
 
   useEffect(() => {
@@ -224,7 +211,8 @@ function Portal(): ReactNode {
         : [],
     [me],
   );
-  const screen = allowed.find((s) => s.id === current) ?? allowed[0];
+  const windows = useWindows(allowed.map((s) => s.id));
+  const screen = allowed.find((s) => s.id === windows.current);
   useEffect(() => {
     document.title = screen ? `${t(`nav.${screen.id}`)} · ${t("app.name")}` : t("app.name");
   }, [screen, lang]);
@@ -237,19 +225,18 @@ function Portal(): ReactNode {
   }, [allowed]);
 
   const go = (id: string): void => {
-    setCurrent(id);
-    keep(session, "screen", id);
+    windows.show(id);
     // Le clavier et les lecteurs d'écran reprennent au début du nouvel écran.
     setTimeout(() => {
       window.scrollTo(0, 0);
       document.getElementById("contenu")?.focus();
     }, 0);
   };
-  useEffect(() => onOpenScreen(go), []);
-  const toggleRail = (): void => {
-    keep(local, "rail", narrow ? "wide" : "narrow");
-    setNarrow(!narrow);
-  };
+  const goTo = useRef(go);
+  useEffect(() => {
+    goTo.current = go;
+  });
+  useEffect(() => onOpenScreen((id) => goTo.current(id)), []);
 
   const commands: Command[] = [
     ...allowed.map((s, i): Command => ({
@@ -274,13 +261,15 @@ function Portal(): ReactNode {
       group: "actions",
       run: () => setLang(lang === "fr" ? "ar" : "fr"),
     },
-    {
-      id: "rail",
-      label: t(narrow ? "nav.expand" : "nav.collapse"),
-      icon: "panel",
-      group: "actions",
-      run: toggleRail,
-    },
+    ...(windows.wide
+      ? LAYOUTS.map((l): Command => ({
+          id: `layout-${l}`,
+          label: `${t("window.layout")} : ${t(`window.layout.${l}`)}`,
+          icon: "panel",
+          group: "actions",
+          run: () => windows.arrange(l),
+        }))
+      : []),
     {
       id: "shortcuts",
       label: t("keys.title"),
@@ -335,103 +324,132 @@ function Portal(): ReactNode {
   }, []);
 
   const role = me?.roles.map((r) => [r, t(`role.${r}`)]).find(([r, l]) => l !== `role.${r}`)?.[1];
-  const View = screen && VIEWS.get(screen.id);
+  const menu = useRef<HTMLElement>(null);
+  const place = screen ? allowed.indexOf(screen) : -1;
+  useEffect(() => {
+    // Le dock défile quand il est plein : l'écran en cours y reste visible.
+    menu.current
+      ?.querySelector("[aria-current]")
+      ?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, [place]);
 
   return (
-    <div className={narrow ? "shell narrow" : "shell"} data-lang={lang}>
+    <div className="shell" data-lang={lang}>
       <a className="skip" href="#contenu">
         {t("common.skip")}
       </a>
-      <ProgressBar />
-      <aside className="rail" aria-label={t("nav.label")}>
-        <Isobaths />
-        <div className="brand">
+      <EnvBanner />
+      <OfflineBanner />
+      <header className="bar">
+        <span className="brand">
           <Mark />
-          <span className="rail-label">
-            <strong>{t("app.name")}</strong>
-            <small>{t("app.tagline")}</small>
-          </span>
-        </div>
-        <nav aria-label="principal">
-          {allowed.map((s, i) => (
-            <button
-              key={s.id}
-              className={s.id === screen?.id ? "tab active" : "tab"}
-              aria-current={s.id === screen?.id ? "page" : undefined}
-              title={i < 9 ? `${t(`nav.${s.id}`)} (${ALT} ${i + 1})` : t(`nav.${s.id}`)}
-              onClick={() => go(s.id)}
-            >
-              <Icon name={s.id} size={22} />
-              <span className="rail-label">{t(`nav.${s.id}`)}</span>
-            </button>
-          ))}
-          {!me && !error && <Skeleton rows={3} />}
-        </nav>
+          <strong>{t("app.name")}</strong>
+        </span>
+        <span className="spacer" />
         <button
-          className="rail-toggle"
-          aria-expanded={!narrow}
-          aria-label={t(narrow ? "nav.expand" : "nav.collapse")}
-          title={t(narrow ? "nav.expand" : "nav.collapse")}
-          onClick={toggleRail}
+          className="palette-open"
+          aria-label={t("palette.title")}
+          aria-keyshortcuts={isMac ? "Meta+K" : "Control+K"}
+          onClick={() => setPanel("palette")}
         >
-          <Icon name="panel" size={20} />
+          <Icon name="search" size={18} />
+          <span className="palette-open-text">{t("palette.open")}</span>
+          <kbd>{MOD} K</kbd>
         </button>
-      </aside>
-      <div className="stage">
-        <EnvBanner />
-        <OfflineBanner />
-        <header className="bar">
-          <span className="bar-brand">
-            <Mark size={30} />
-          </span>
-          {me && (
-            <span className="who">
+        {windows.wide && allowed.length > 1 && (
+          <LayoutSwitch layout={windows.layout} onPick={windows.arrange} />
+        )}
+        <span className="spacer" />
+        <Clock />
+        <LanguageButton />
+        <ThemeButton />
+        {me && (
+          <span className="who">
+            <span className="avatar" aria-hidden="true">
+              {initials(me.name)}
+            </span>
+            <span className="who-name">
               <span className="visually-hidden">{t("common.signedInAs", { name: "" })}</span>
               <strong>{me.name}</strong>
               {role && <small>{role}</small>}
             </span>
-          )}
-          <span className="spacer" />
-          <button
-            className="palette-open"
-            aria-label={t("palette.title")}
-            aria-keyshortcuts={isMac ? "Meta+K" : "Control+K"}
-            onClick={() => setPanel("palette")}
-          >
-            <Icon name="search" size={18} />
-            <span className="palette-open-text">{t("palette.open")}</span>
-            <kbd>{MOD} K</kbd>
-          </button>
-          <Clock />
-          <LanguageButton />
-          <ThemeButton />
-          <button
-            className="icon-btn"
-            aria-label={t("nav.logout")}
-            title={t("nav.logout")}
-            onClick={() => void manager.signoutRedirect()}
-          >
-            <Icon name="logout" />
-          </button>
-        </header>
-        <main id="contenu" tabIndex={-1}>
-          <ErrorBox error={error} />
-          {error !== null && !me && (
-            <button className="primary" onClick={() => setAttempt(attempt + 1)}>
-              {t("common.retry")}
-            </button>
-          )}
-          {!me && !error && <Skeleton rows={6} />}
-          {me && !screen && <p>{t("common.noAccess")}</p>}
-          {me && screen && View && (
-            <Guard key={screen.id}>
-              <Suspense fallback={<Skeleton rows={6} />}>
-                <View me={me} />
-              </Suspense>
-            </Guard>
-          )}
-        </main>
-      </div>
+          </span>
+        )}
+        <button
+          className="icon-btn"
+          aria-label={t("nav.logout")}
+          title={t("nav.logout")}
+          onClick={() => void manager.signoutRedirect()}
+        >
+          <Icon name="logout" />
+        </button>
+        <ProgressBar />
+      </header>
+      <aside className="dock" aria-label={t("nav.label")}>
+        <nav aria-label="principal" ref={menu}>
+          {allowed.map((s, i) => {
+            const open = windows.open.includes(s.id);
+            const name = i < 9 ? `${t(`nav.${s.id}`)} (${ALT} ${i + 1})` : t(`nav.${s.id}`);
+            return (
+              <button
+                key={s.id}
+                className={s.id === screen?.id ? "tab tinted active" : "tab tinted"}
+                style={tint(s.id)}
+                aria-current={s.id === screen?.id ? "page" : undefined}
+                data-open={open ? (windows.visible.includes(s.id) ? "shown" : "kept") : undefined}
+                title={open ? `${name} · ${t("window.open")}` : name}
+                onClick={() => go(s.id)}
+              >
+                <span className="tile-icon">
+                  <Icon name={s.id} />
+                </span>
+                <span className="dock-label">{t(`nav.${s.id}`)}</span>
+              </button>
+            );
+          })}
+          {!me && !error && <Skeleton rows={1} />}
+        </nav>
+      </aside>
+      <main
+        id="contenu"
+        tabIndex={-1}
+        className={windows.visible.length > 1 ? `desk ${windows.layout}` : "desk"}
+        data-windows={windows.visible.length}
+      >
+        {(!screen || (error !== null && !me)) && (
+          <div className="desk-note">
+            <ErrorBox error={error} />
+            {error !== null && !me && (
+              <button className="primary" onClick={() => setAttempt(attempt + 1)}>
+                {t("common.retry")}
+              </button>
+            )}
+            {!me && !error && <Skeleton rows={6} />}
+            {me && !screen && <p>{t("common.noAccess")}</p>}
+          </div>
+        )}
+        {me &&
+          windows.visible.map((id) => {
+            const View = VIEWS.get(id as IconName);
+            return (
+              View && (
+                <WindowFrame
+                  key={id}
+                  id={id as IconName}
+                  active={id === screen?.id}
+                  onFocus={() => windows.show(id)}
+                  onClose={windows.open.length > 1 ? () => windows.close(id) : undefined}
+                >
+                  <Guard>
+                    <Suspense fallback={<Skeleton rows={6} />}>
+                      <View me={me} />
+                    </Suspense>
+                  </Guard>
+                </WindowFrame>
+              )
+            );
+          })}
+      </main>
       {panel === "palette" && <Palette commands={commands} onClose={() => setPanel(null)} />}
       {panel === "shortcuts" && <Shortcuts onClose={() => setPanel(null)} />}
       <ConfirmHost />
@@ -440,30 +458,31 @@ function Portal(): ReactNode {
   );
 }
 
+/** « Amina Exemple » → « AE ». */
+const initials = (name: string): string =>
+  name
+    .split(/[\s-]+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((w) => [...w][0]?.toLocaleUpperCase("fr") ?? "")
+    .join("");
+
 const TIME = new Intl.DateTimeFormat("fr-FR", {
   timeZone: "Africa/Djibouti",
   hour: "2-digit",
   minute: "2-digit",
 });
 
-/** Heure de l'hôpital (Djibouti, quel que soit le réglage du poste) sur la journée de 24 heures. */
+/** Heure de l'hôpital (Djibouti, quel que soit le réglage du poste). */
 function Clock(): ReactNode {
   const [now, setNow] = useState(() => TIME.format(new Date()));
   useEffect(() => {
     const timer = setInterval(() => setNow(TIME.format(new Date())), 5000);
     return () => clearInterval(timer);
   }, []);
-  const [h = 0, m = 0] = now.split(":").map(Number);
-  const x = 2 + ((h * 60 + m) / 1440) * 96;
   return (
-    <span className="clock" title={t("common.localTime")}>
-      <time>{now}</time>
-      <svg viewBox="0 0 100 12" aria-hidden="true" focusable="false">
-        {Array.from({ length: 25 }, (_, i) => (
-          <line key={i} x1={2 + i * 4} x2={2 + i * 4} y1={i % 6 === 0 ? 3 : 7} y2="12" />
-        ))}
-        <line className="now" x1={x} x2={x} y1="0" y2="12" />
-      </svg>
-    </span>
+    <time className="clock" title={t("common.localTime")}>
+      {now}
+    </time>
   );
 }

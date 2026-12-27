@@ -125,6 +125,7 @@ try {
 
   // Lits : le lit est occupé.
   await nurse.click("[data-tab='beds']");
+  await nurse.click("[data-unfold-all]");
   await nurse.locator(`[data-bed][data-occupied='true']:has-text('Essai${suffix}')`).waitFor();
   await shot(nurse, "hosp-3-beds");
   await nurse.click("[data-tab='stays']");

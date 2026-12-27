@@ -6,6 +6,7 @@ import {
   RecordForm,
   RecordTable,
   VoidDialog,
+  showBirth,
   showDate,
   showTime,
   todayLocal,
@@ -280,7 +281,7 @@ function Dossier({
         id={child.patient.identifier}
         meta={
           child.age
-            ? `${ageText(child.age.days)} · ${showDate(child.patient.birthDate)}`
+            ? `${ageText(child.age.days)} · ${showBirth(child.patient)}`
             : t("child.noBirthDate")
         }
       >

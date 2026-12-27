@@ -1,9 +1,9 @@
-/* global window, innerWidth, sessionStorage */
+/* global window, innerWidth */
 // Ambulances (P5-07) : véhicule, appel par la réception, départ avec équipage, étapes, message, arrivée préremplie aux urgences,
 // transfert demandé depuis les urgences, relève, registre, direction ; arabe et téléphone. Personnes et lieux fictifs.
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
-import { api, chromium, login, shot } from "./lib.mjs";
+import { api, chromium, login, settled, shot } from "./lib.mjs";
 
 const axePath = createRequire(import.meta.url).resolve("axe-core/axe.min.js");
 const suffix = String(Date.now()).slice(-6);
@@ -11,6 +11,7 @@ const [ONE, TWO] = [`Ambulance A${suffix}`, `Ambulance B${suffix}`];
 const PLACE = `Carrefour ${suffix}`;
 const REASON = `Chute fictive ${suffix}`;
 const clean = async (page, what) => {
+  await settled(page);
   if (!(await page.evaluate(() => Boolean(window.axe)))) await page.addScriptTag({ path: axePath });
   const bad = await page.evaluate(async () => {
     const r = await window.axe.run("main", { runOnly: ["wcag2a", "wcag2aa", "wcag21aa"] });
@@ -242,8 +243,7 @@ try {
 
   step = "arabe et téléphone";
   const ar = await login(browser, "dev-nurse", "ar", { width: 360, height: 780 });
-  await ar.evaluate(() => sessionStorage.setItem("screen", "ambulance"));
-  await ar.reload();
+  await nav(ar, "سيارات الإسعاف");
   await ar.waitForSelector("[data-new-call]");
   for (const tab of ["missions", "vehicles", "register"]) {
     await ar.click(`[data-tab='${tab}']`);

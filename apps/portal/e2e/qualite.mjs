@@ -1,13 +1,23 @@
-/* global window, innerWidth, sessionStorage */
+/* global window, innerWidth */
 // Événements indésirables et hygiène (P5-02) : déclaration avec et sans nom, analyse, mesure confiée à un agent, clôture, réponse lue
 // avec le code, infection et isolement dans un séjour, registre, direction ; arabe et téléphone. Personnes et faits fictifs.
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
-import { ACTS_CSV, api, chromium, importCatalogs, login, payPending, shot } from "./lib.mjs";
+import {
+  ACTS_CSV,
+  api,
+  chromium,
+  importCatalogs,
+  login,
+  payPending,
+  settled,
+  shot,
+} from "./lib.mjs";
 
 const axePath = createRequire(import.meta.url).resolve("axe-core/axe.min.js");
 const suffix = String(Date.now()).slice(-6);
 const clean = async (page, what) => {
+  await settled(page);
   if (!(await page.evaluate(() => Boolean(window.axe)))) await page.addScriptTag({ path: axePath });
   const bad = await page.evaluate(async () => {
     const r = await window.axe.run("main", { runOnly: ["wcag2a", "wcag2aa", "wcag21aa"] });
@@ -206,6 +216,13 @@ try {
     .first()
     .locator("[data-isolation='contact']")
     .waitFor();
+  // Le plan des lits le montre aussi, sur le lit du patient.
+  await nurse.click("[data-tab='beds']");
+  await nurse.click("[data-unfold-all]");
+  await nurse.locator(`[data-bed='${free.code}'] [data-isolation='contact']`).waitFor();
+  await shot(nurse, "qualite-lits");
+  await clean(nurse, "plan des lits");
+  await nurse.click("[data-tab='stays']");
   console.log("OK infection notée dans le séjour, isolement visible dans la liste");
 
   step = "infections, registre et chiffres";
@@ -242,8 +259,7 @@ try {
   step = "arabe et téléphone";
   const phone = { width: 360, height: 780 };
   const ar = await login(browser, "dev-quality", "ar", phone);
-  await ar.evaluate(() => sessionStorage.setItem("screen", "quality"));
-  await ar.reload();
+  await nav(ar, "الجودة");
   for (const tab of ["open", "actions", "infections", "register", "counts"]) {
     await ar.click(`[data-tab='${tab}']`);
     await ar.waitForLoadState("networkidle").catch(() => {});
@@ -256,8 +272,7 @@ try {
   await clean(ar, "déclaration en arabe");
   await shot(ar, "qualite-ar-declaration");
   const space = await login(browser, "dev-lab", "ar", phone);
-  await space.evaluate(() => sessionStorage.setItem("screen", "mySpace"));
-  await space.reload();
+  await nav(space, "فضائي");
   await space.locator("[data-incident-report]").scrollIntoViewIfNeeded();
   await clean(space, "déclarer en arabe");
   await shot(space, "qualite-ar-declarer");

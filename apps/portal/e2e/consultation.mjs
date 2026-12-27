@@ -26,6 +26,9 @@ const until = async (fn, what, tries = 40) => {
 const suffix = String(Date.now()).slice(-6);
 const AMO = `ZA${suffix}`;
 const PAR = `ZP${suffix}`;
+// Produits propres à ce passage : leur stock ne dépend pas des autres parcours.
+const STOCKED = `ZS${suffix}`;
+const EMPTY = `ZR${suffix}`;
 
 const browser = await chromium.launch();
 try {
@@ -33,8 +36,18 @@ try {
   await clearCriticalNotifications("dev-doctor");
   await api("dev-admin", "/api/catalog/drugs/import", {
     method: "POST",
-    csv: `code,dci,forme,dosage,libelle_ar,classe_allergie,classe_interaction,responsable,date_maj\n${AMO},Amoxicilline,Gélule,500 mg,أموكسيسيلين,penicillin,,Pharmacien test,2026-11-01\n${PAR},Paracétamol,Comprimé,500 mg,باراسيتامول,,,Pharmacien test,2026-11-01\n`,
+    csv: `code,dci,forme,dosage,libelle_ar,classe_allergie,classe_interaction,responsable,date_maj\n${AMO},Amoxicilline,Gélule,500 mg,أموكسيسيلين,penicillin,,Pharmacien test,2026-11-01\n${PAR},Paracétamol,Comprimé,500 mg,باراسيتامول,,,Pharmacien test,2026-11-01\n${STOCKED},Essai${suffix},Comprimé,1 mg,تجربة,,,Pharmacien test,2026-11-01\n${EMPTY},Essai${suffix},Comprimé,2 mg,تجربة,,,Pharmacien test,2026-11-01\n`,
     expect: 200,
+  });
+  await api("dev-pharmacy", "/api/stock/receipts", {
+    method: "POST",
+    body: {
+      depot: "PC",
+      lines: [
+        { itemCode: STOCKED, lotNumber: `L${suffix}`, expiresOn: "2030-01-31", quantity: 40 },
+      ],
+    },
+    expect: 201,
   });
   await api("dev-cashier", "/api/billing/cash-sessions/open", { method: "POST" });
   await api("dev-biologist", "/api/lab/tests/GLY/ranges", {
@@ -189,6 +202,21 @@ try {
 
   // Ordonnance : alerte d'allergie bloquante tant que le médecin ne la justifie pas par écrit.
   const rx = panel.locator("[data-prescription]");
+  // Le stock de la pharmacie se lit dans la recherche puis sur la ligne ; une rupture n'empêche rien.
+  const drugSearch = rx.locator("input[aria-label='Chercher un médicament (DCI)']");
+  await drugSearch.fill(EMPTY);
+  await rx.locator("button.row:has-text('Rupture en pharmacie')").waitFor();
+  await drugSearch.fill(STOCKED);
+  await rx.locator("button.row:has-text('En pharmacie : 40')").click();
+  const line = rx.locator(`[data-rx-line="${STOCKED}"]`);
+  await line.locator("text=En pharmacie : 40").waitFor();
+  await shot(doc, "20-consultation-stock");
+  // Lecture du stock impossible : l'écran le dit et la saisie continue.
+  await doc.route("**/api/pharmacy/availability*", (r) => r.abort());
+  await drugSearch.fill("amoxicilline");
+  await line.locator("text=Stock de la pharmacie non connu").waitFor();
+  await doc.unroute("**/api/pharmacy/availability*");
+  await line.locator("button:has-text('Retirer')").click();
   await rx.locator("input[aria-label='Chercher un médicament (DCI)']").fill("amoxicilline");
   await rx
     .locator("button.row", { hasText: AMO.length ? "Amoxicilline" : "" })
@@ -236,6 +264,7 @@ try {
   const first = mine.locator(`[data-rx="${full.number}"]`);
   await first.locator("button:has-text('Renouveler')").click();
   const renew = doc.locator("[data-renew]");
+  await renew.locator(".rx-stock[data-available]:not([data-available=''])").waitFor();
   await renew.locator("[data-sign-rx]").click();
   await renew.locator("[role=alert]:has-text('justifiez par écrit')").waitFor();
   assert.equal((await rxOf()).length, 1, "rien n'est signé sans justification");

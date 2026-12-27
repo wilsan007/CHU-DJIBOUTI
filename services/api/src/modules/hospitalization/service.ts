@@ -95,11 +95,13 @@ export async function listBeds(db: Db) {
     ward: string;
     label: string;
     active: boolean;
+    floor: number | null;
+    room: string | null;
     stay_id: string | null;
     number: string | null;
     patient_id: string | null;
   }>(
-    `select b.code, b.ward, b.label, b.active, s.id as stay_id, s.number, s.patient_id
+    `select b.code, b.ward, b.label, b.active, b.floor, b.room, s.id as stay_id, s.number, s.patient_id
        from hosp.beds b left join hosp.stays s on s.bed_code = b.code and s.status in ('admitted', 'discharge_pending')
       order by b.ward, b.code`,
   );
@@ -112,6 +114,8 @@ export async function listBeds(db: Db) {
     ward: r.ward,
     label: r.label,
     active: r.active,
+    floor: r.floor,
+    room: r.room,
     occupied: r.stay_id !== null,
     stay: r.stay_id
       ? { id: r.stay_id, number: r.number, patient: people.get(r.patient_id as string) ?? null }
@@ -122,22 +126,34 @@ export async function listBeds(db: Db) {
 export async function createBed(
   db: Db,
   ctx: RequestContext,
-  input: { code: string; ward: string; label: string },
+  input: {
+    code: string;
+    ward: string;
+    label: string;
+    floor?: number | null | undefined;
+    room?: string | null | undefined;
+  },
 ) {
   return withTransaction(db, async (tx) => {
     const dup = await tx.query("select 1 from hosp.beds where code = $1", [input.code]);
     if (dup.rowCount) throw new DomainError("bed_exists", "Ce lit existe déjà.", 409);
-    await tx.query("insert into hosp.beds (code, ward, label) values ($1, $2, $3)", [
-      input.code,
-      input.ward,
-      input.label,
-    ]);
+    const bed = {
+      code: input.code,
+      ward: input.ward,
+      label: input.label,
+      floor: input.floor ?? null,
+      room: input.room ?? null,
+    };
+    await tx.query(
+      "insert into hosp.beds (code, ward, label, floor, room) values ($1, $2, $3, $4, $5)",
+      [bed.code, bed.ward, bed.label, bed.floor, bed.room],
+    );
     await writeAudit(tx, ctx, {
       action: "hosp.bed.create",
       entityType: "bed",
       entityId: input.code,
     });
-    return { ...input, active: true };
+    return { ...bed, active: true };
   });
 }
 
@@ -146,19 +162,31 @@ export async function updateBed(
   db: Db,
   ctx: RequestContext,
   code: string,
-  input: { ward?: string | undefined; label?: string | undefined; active?: boolean | undefined },
+  input: {
+    ward?: string | undefined;
+    label?: string | undefined;
+    active?: boolean | undefined;
+    floor?: number | null | undefined;
+    room?: string | null | undefined;
+  },
 ) {
   return withTransaction(db, async (tx) => {
-    const res = await tx.query<{ ward: string; label: string; active: boolean }>(
-      "select ward, label, active from hosp.beds where code = $1 for update",
-      [code],
-    );
+    const res = await tx.query<{
+      ward: string;
+      label: string;
+      active: boolean;
+      floor: number | null;
+      room: string | null;
+    }>("select ward, label, active, floor, room from hosp.beds where code = $1 for update", [code]);
     const before = res.rows[0];
     if (!before) throw notFound(`Lit ${code}`);
     const next = {
       ward: input.ward ?? before.ward,
       label: input.label ?? before.label,
       active: input.active ?? before.active,
+      // `null` efface la valeur ; absent, elle ne change pas.
+      floor: input.floor === undefined ? before.floor : input.floor,
+      room: input.room === undefined ? before.room : input.room,
     };
     if (before.active && !next.active) {
       const taken = await tx.query(
@@ -172,12 +200,10 @@ export async function updateBed(
           409,
         );
     }
-    await tx.query("update hosp.beds set ward = $2, label = $3, active = $4 where code = $1", [
-      code,
-      next.ward,
-      next.label,
-      next.active,
-    ]);
+    await tx.query(
+      "update hosp.beds set ward = $2, label = $3, active = $4, floor = $5, room = $6 where code = $1",
+      [code, next.ward, next.label, next.active, next.floor, next.room],
+    );
     await writeAudit(tx, ctx, {
       action: "hosp.bed.update",
       entityType: "bed",

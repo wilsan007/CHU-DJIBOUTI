@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { ApiError } from "../api.ts";
 import { label, t, useLang } from "../i18n.ts";
-import { Icon, Isobaths, Mark } from "../icons.tsx";
+import { Icon, Mark, type IconName } from "../icons.tsx";
+import { tint } from "../shell/windows.tsx";
 import { EnvBanner, LanguageButton, OfflineBanner, ThemeButton } from "../shell/parts.tsx";
 import {
   Btn,
@@ -65,10 +66,9 @@ export function PatientApp(): ReactNode {
       <a className="skip" href="#contenu">
         {t("common.skip")}
       </a>
-      <ProgressBar />
       <EnvBanner />
       <OfflineBanner />
-      <header className="bar abyss">
+      <header className="bar">
         <Mark size={34} />
         <strong className="patient-brand">{t("patient.brand")}</strong>
         <span className="spacer" />
@@ -87,6 +87,7 @@ export function PatientApp(): ReactNode {
             <span className="logout-label">{t("nav.logout")}</span>
           </button>
         )}
+        <ProgressBar />
       </header>
       <main id="contenu" tabIndex={-1}>
         <Guard>
@@ -94,7 +95,6 @@ export function PatientApp(): ReactNode {
             <Home onExpired={signOut} />
           ) : (
             <div className="login">
-              <Isobaths />
               <Login onDone={() => setSignedIn(true)} />
             </div>
           )}
@@ -104,6 +104,13 @@ export function PatientApp(): ReactNode {
     </div>
   );
 }
+
+const TABS: Tab[] = ["appointments", "results", "invoices"];
+const TAB_ICONS: Record<Tab, IconName> = {
+  appointments: "appointments",
+  results: "lab",
+  invoices: "cashier",
+};
 
 function Login({ onDone }: { onDone: () => void }): ReactNode {
   const [identifier, setIdentifier] = useState("");
@@ -125,6 +132,7 @@ function Login({ onDone }: { onDone: () => void }): ReactNode {
   };
   return (
     <section className="card form" data-patient-login>
+      <Mark size={56} />
       <h1>{t("patient.login.title")}</h1>
       <ErrorBox error={error} />
       {step === "id" ? (
@@ -201,11 +209,20 @@ function Login({ onDone }: { onDone: () => void }): ReactNode {
           </div>
         </form>
       )}
+      {/* Ce que l'on trouve une fois connecté. */}
+      <ul className="login-tabs">
+        {TABS.map((x) => (
+          <li key={x}>
+            <span className="tile-icon tinted" style={tint(TAB_ICONS[x])}>
+              <Icon name={TAB_ICONS[x]} />
+            </span>
+            {t(`patient.tab.${x}`)}
+          </li>
+        ))}
+      </ul>
     </section>
   );
 }
-
-const TABS: Tab[] = ["appointments", "results", "invoices"];
 
 function Home({ onExpired }: { onExpired: () => void }): ReactNode {
   const [tab, setTab] = useState<Tab>("appointments");

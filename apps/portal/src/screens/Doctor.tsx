@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { api, can } from "../api.ts";
 import { AllergyTools, type Allergy } from "../AllergyTools.tsx";
-import { showTime } from "../care.tsx";
+import { duration, showAge, showTime } from "../care.tsx";
 import { DepartmentPicker, useDepartment } from "../department.tsx";
 import { label, t } from "../i18n.ts";
 import { Icon } from "../icons.tsx";
+import { Outline } from "../outline.tsx";
 import { SpecialtyHistory } from "../SpecialtyForms.tsx";
 import {
   Allergies,
@@ -23,6 +24,7 @@ import {
   useLive,
   useLiveFor,
 } from "../ui.tsx";
+import { useChoice } from "../shell/windows.tsx";
 import { FindDocuments } from "../Documents.tsx";
 import { ConsultationPanel } from "./Consultation.tsx";
 import { DicomStudies, openImage, type Study } from "./Imaging.tsx";
@@ -52,6 +54,7 @@ interface Banner {
   name: string;
   identifier: string;
   age: number | null;
+  ageEstimated?: boolean;
   allergies: Allergy[];
 }
 interface LabResult {
@@ -74,7 +77,7 @@ interface Notification {
 const ACTIVE = ["waiting", "called", "in_consultation"];
 
 export function Doctor(): ReactNode {
-  const [selected, setSelected] = useState<Entry | null>(null);
+  const [selected, setSelected] = useChoice<Entry>("doctor");
   const [error, setError] = useState<unknown>(null);
   const [notice, setNotice] = useState("");
   const department = useDepartment("consultation", "CONS");
@@ -146,7 +149,7 @@ export function Doctor(): ReactNode {
                       </span>
                       <span className="row-flags">
                         <span className="muted">
-                          {t("doctor.waiting", { minutes: e.waitingMinutes })}
+                          {t("doctor.waiting", { time: duration(e.waitingMinutes) })}
                         </span>
                         {e.priority === 0 && (
                           <span className="flag critical">{t("doctor.priority.urgent")}</span>
@@ -251,6 +254,7 @@ function PatientPanel({
   onSent: (m: string) => void;
 }): ReactNode {
   const [banner, setBanner] = useState<Banner | null>(null);
+  const [action, setAction] = useState<HTMLElement | null>(null);
   const [error, setError] = useState<unknown>(null);
 
   const loadBanner = useCallback(async () => {
@@ -269,23 +273,15 @@ function PatientPanel({
       <PatientBand
         name={banner?.name ?? entry.patient?.name}
         id={banner?.identifier ?? entry.patient?.identifier}
-        meta={
-          banner?.age !== null && banner?.age !== undefined
-            ? t("patient.age", { n: banner.age })
-            : null
-        }
+        meta={showAge(banner)}
       >
         <Allergies list={banner?.allergies} />
+        <div className="band-action" ref={setAction} />
+        <Outline />
       </PatientBand>
       <ErrorBox error={error} />
       <div className="quick">
         <AllergyTools patientId={entry.patientId} list={banner?.allergies} onChanged={loadBanner} />
-        <span className="spacer" />
-        {can("order:place") && (
-          <a className="jump" href="#demandes">
-            {t("doctor.jumpOrder")}
-          </a>
-        )}
       </div>
       {can("lab:read") && <Results patientId={entry.patientId} />}
       {can("imaging:read") && <ImagingReports patientId={entry.patientId} />}
@@ -296,6 +292,7 @@ function PatientPanel({
           encounterId={entry.encounterId}
           departmentCode={departmentCode}
           settled={entry.settled !== false}
+          startIn={action}
         />
       )}
       {can("order:place") && <OrderForm entry={entry} onSent={onSent} />}
@@ -480,9 +477,8 @@ export function OrderForm({
   };
 
   const needle = filter.trim().toLowerCase();
-  const total = (acts ?? [])
-    .filter((a) => picked.includes(a.code))
-    .reduce((sum, a) => sum + a.tariff, 0);
+  const chosen = (acts ?? []).filter((a) => picked.includes(a.code));
+  const total = chosen.reduce((sum, a) => sum + a.tariff, 0);
   return (
     <div className="block form" id="demandes">
       <h3>{t("doctor.order")}</h3>
@@ -553,7 +549,24 @@ export function OrderForm({
         )}
       </div>
       <ErrorBox error={error} />
-      <div className="actions">
+      {/* Dès qu'une prestation est cochée, le panier et l'envoi restent sous la main pendant qu'on parcourt la liste. */}
+      <div className={picked.length > 0 ? "sticky-actions order-tray" : "actions"}>
+        {chosen.length > 0 && (
+          <ul className="chips" data-order-tray>
+            {chosen.map((a) => (
+              <li key={a.code}>
+                <button
+                  className="chip"
+                  aria-label={t("doctor.order.remove", { name: label(a.labelFr, a.labelAr) })}
+                  onClick={() => set({ picked: picked.filter((c) => c !== a.code) })}
+                >
+                  {label(a.labelFr, a.labelAr)}
+                  <Icon name="close" size={14} />
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
         {picked.length > 0 && (
           <strong className="grow">
             {t("doctor.orderTotal", { n: picked.length, total: fdj(total) })}

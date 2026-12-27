@@ -12,6 +12,7 @@ import {
   SearchBox,
   Skeleton,
   useDraft,
+  useLive,
   useLiveFor,
 } from "./ui.tsx";
 
@@ -85,6 +86,37 @@ const editable = (p: Prescription): RxLine[] =>
 export async function printPrescription(id: string): Promise<void> {
   const printed = await api<{ html: string }>(`/api/prescriptions/${id}/print`);
   window.open(URL.createObjectURL(new Blob([printed.html], { type: "text/html" })), "_blank");
+}
+
+/* ------------------------------------------------------------------ stock de la pharmacie */
+
+/** Quantités que la pharmacie peut délivrer. C'est une information : elle ne bloque jamais la prescription. */
+function useAvailability(codes: string[]): (code: string) => ReactNode {
+  const key = [...new Set(codes)].sort().join(",");
+  const live = useLive(
+    useCallback(
+      async () =>
+        key
+          ? (
+              await api<{ available: Record<string, number> }>(
+                `/api/pharmacy/availability?codes=${encodeURIComponent(key)}`,
+              )
+            ).available
+          : {},
+      [key],
+    ),
+  );
+  return (code) => {
+    const n = live.data?.[code];
+    // Lecture impossible : le dire, plutôt que laisser croire à une rupture ou montrer un ancien chiffre.
+    const state = live.error ? "unknown" : n === undefined ? null : n > 0 ? "some" : "none";
+    if (!state) return null;
+    return (
+      <span className="rx-stock" data-available={state === "unknown" ? "" : n}>
+        {t(`rx.stock.${state}`, { n: n ?? 0 })}
+      </span>
+    );
+  };
 }
 
 /* ------------------------------------------------------------------ alertes */
@@ -169,6 +201,7 @@ function RxForm({
   const [error, setError] = useState<unknown>(null);
   const [busy, setBusy] = useState(false);
   const alerts = useAlerts(patientId);
+  const stock = useAvailability([...lines.map((l) => l.drug.code), ...hits.map((d) => d.code)]);
 
   useEffect(() => {
     if (q.trim().length < 2) {
@@ -236,6 +269,7 @@ function RxForm({
               }}
             >
               {d.dci} {d.strength} <span className="muted">{d.form}</span> · {t("rx.add")}
+              {stock(d.code)}
             </button>
           </li>
         ))}
@@ -258,6 +292,7 @@ function RxForm({
                 <tr key={`${l.drug.code}-${i}`} data-rx-line={l.drug.code}>
                   <td>
                     {l.drug.dci} {l.drug.strength}
+                    {stock(l.drug.code)}
                   </td>
                   <td>
                     <input
@@ -455,6 +490,7 @@ function Renew({
   onDone: (number: string) => Promise<void>;
 }): ReactNode {
   const alerts = useAlerts(patientId);
+  const stock = useAvailability(rx.lines.map((l) => l.drugCode));
   const [error, setError] = useState<unknown>(null);
   const [busy, setBusy] = useState(false);
   const sign = async (): Promise<void> => {
@@ -481,7 +517,7 @@ function Renew({
       onClose={onClose}
     >
       <div className="form" data-renew={rx.number}>
-        <Lines rx={rx} />
+        <Lines rx={rx} stock={stock} />
         {alerts.view}
         <ErrorBox error={error} />
         <div className="actions end">
@@ -502,7 +538,13 @@ function Renew({
 
 /* ------------------------------------------------------------------ ordonnances du patient */
 
-function Lines({ rx }: { rx: Prescription }): ReactNode {
+function Lines({
+  rx,
+  stock,
+}: {
+  rx: Prescription;
+  stock?: (code: string) => ReactNode;
+}): ReactNode {
   return (
     <ul className="plain">
       {rx.lines.map((l) => (
@@ -517,6 +559,7 @@ function Lines({ rx }: { rx: Prescription }): ReactNode {
             days: l.days,
             route: t(`rx.route.${l.route}`),
           })}
+          {stock?.(l.drugCode)}
         </li>
       ))}
     </ul>
