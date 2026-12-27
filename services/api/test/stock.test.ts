@@ -304,9 +304,15 @@ test("utilisation de matériel hors acte : tracée par patient et par lot, refus
     undefined,
     KEEPER,
   );
-  assert.equal(trace.body.uses.length, 1);
-  assert.equal(trace.body.uses[0].patient.identifier, p.identifier);
-  assert.equal(trace.body.uses[0].quantity, 3);
+  // Le magasinier n'a pas le droit de lire des patients : il a le nombre, pas les noms.
+  assert.equal(trace.body.patientCount, 1);
+  assert.equal(trace.body.namesShown, false);
+  assert.deepEqual(trace.body.uses, []);
+  assert.ok(!trace.raw.includes(p.identifier));
+  const named = await call("pharmacy", "GET", `/api/stock/lots/${lot}/patients`);
+  assert.equal(named.body.uses.length, 1);
+  assert.equal(named.body.uses[0].patient.identifier, p.identifier);
+  assert.equal(named.body.uses[0].quantity, 3);
 });
 
 async function labRequest() {

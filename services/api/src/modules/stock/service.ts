@@ -5,7 +5,7 @@ import { addDays, isCalendarDate, localDate } from "../../common/time.ts";
 import { withTransaction, type Db, type Tx } from "../../db.ts";
 import { DomainError, notFound } from "../../errors.ts";
 import { appendEvent } from "../../events/outbox.ts";
-import { patientSummaries } from "../identity/interface.ts";
+import { requireDepartment } from "../catalog/service.ts";
 
 /** Alerte de péremption à 6 mois : la chaleur et les retards d'approvisionnement imposent de l'avance (décision bêta, Q16). */
 export const EXPIRY_WARNING_DAYS = 180;
@@ -47,6 +47,7 @@ export async function createDepot(
     const dup = await tx.query("select 1 from stock.depots where code = $1", [input.code]);
     if (dup.rowCount) throw new DomainError("depot_exists", "Ce dépôt existe déjà.", 409);
     if (input.servesDepartment) {
+      await requireDepartment(tx, input.servesDepartment);
       const taken = await tx.query("select 1 from stock.depots where serves_department = $1", [
         input.servesDepartment,
       ]);
@@ -73,6 +74,65 @@ export async function createDepot(
       kind: input.kind ?? "store",
       servesDepartment: input.servesDepartment ?? null,
     };
+  });
+}
+
+/** Un dépôt qui contient encore du stock, ou qui approvisionne un service, ne se ferme pas : ses sorties seraient perdues. */
+export async function updateDepot(
+  db: Db,
+  ctx: RequestContext,
+  code: string,
+  input: { name: string; kind: string; servesDepartment: string | null; active: boolean },
+) {
+  return withTransaction(db, async (tx) => {
+    const found = await tx.query<{ serves_department: string | null }>(
+      "select serves_department from stock.depots where code = $1 for update",
+      [code],
+    );
+    const old = found.rows[0];
+    if (!old) throw notFound("Dépôt");
+    if (input.servesDepartment && input.servesDepartment !== old.serves_department) {
+      await requireDepartment(tx, input.servesDepartment);
+      const taken = await tx.query(
+        "select 1 from stock.depots where serves_department = $1 and code <> $2",
+        [input.servesDepartment, code],
+      );
+      if (taken.rowCount)
+        throw new DomainError(
+          "department_has_depot",
+          "Ce service a déjà un dépôt de consommation.",
+          409,
+        );
+    }
+    if (!input.active) {
+      if (input.servesDepartment)
+        throw new DomainError(
+          "depot_serves_department",
+          "Ce dépôt approvisionne un service : retirez d'abord le service.",
+          409,
+        );
+      const left = await tx.query(
+        "select 1 from stock.stock_levels where depot_code = $1 and quantity > 0 limit 1",
+        [code],
+      );
+      if (left.rowCount)
+        throw new DomainError(
+          "depot_not_empty",
+          "Ce dépôt contient encore du stock : transférez-le d'abord.",
+          409,
+        );
+    }
+    await tx.query(
+      "update stock.depots set name = $2, kind = $3, serves_department = $4, active = $5 where code = $1",
+      [code, input.name, input.kind, input.servesDepartment, input.active],
+    );
+    await writeAudit(tx, ctx, {
+      action: "stock.depot.update",
+      entityType: "depot",
+      entityId: code,
+      detail: { ...input, previousDepartment: old.serves_department },
+    });
+    return { code, ...input };
   });
 }
 
@@ -234,204 +294,6 @@ export async function move(
   );
 }
 
-/* ------------------------------------------------------------------ commandes et réceptions (F6-4) */
-
-export interface OrderInput {
-  supplier: string;
-  lines: { itemCode: string; quantity: number }[];
-}
-
-export async function createPurchaseOrder(db: Db, ctx: RequestContext, input: OrderInput) {
-  return withTransaction(db, async (tx) => {
-    const codes = input.lines.map((l) => l.itemCode);
-    if (new Set(codes).size !== codes.length)
-      throw new DomainError(
-        "duplicate_drug",
-        "Un médicament figure deux fois dans la commande.",
-        400,
-      );
-    for (const l of input.lines) assertCanManage(ctx, (await requireItem(tx, l.itemCode)).kind);
-    const number = await nextNumber(tx, "stock", "purchase_order", "CMD");
-    const order = await tx.query<{ id: string }>(
-      `insert into stock.purchase_orders (number, supplier, created_by, created_by_name)
-       values ($1, $2, $3, $4) returning id`,
-      [number, input.supplier, ctx.user.id, ctx.user.name],
-    );
-    const id = order.rows[0]?.id as string;
-    for (const l of input.lines) {
-      await tx.query(
-        "insert into stock.purchase_order_lines (order_id, item_code, ordered) values ($1, $2, $3)",
-        [id, l.itemCode, l.quantity],
-      );
-    }
-    await writeAudit(tx, ctx, {
-      action: "stock.order",
-      entityType: "purchase_order",
-      entityId: id,
-      detail: { number, supplier: input.supplier, lines: input.lines.length },
-    });
-    return getPurchaseOrderIn(tx, id);
-  });
-}
-
-async function getPurchaseOrderIn(tx: Tx | Db, id: string) {
-  const o = await tx.query<{
-    id: string;
-    number: string;
-    supplier: string;
-    status: string;
-    created_by: string;
-    created_at: Date;
-  }>(
-    "select id, number, supplier, status, created_by, created_at from stock.purchase_orders where id = $1",
-    [id],
-  );
-  const row = o.rows[0];
-  if (!row) throw notFound("Commande");
-  const lines = await tx.query<{
-    id: string;
-    item_code: string;
-    ordered: number;
-    received: number;
-  }>(
-    "select id, item_code, ordered, received from stock.purchase_order_lines where order_id = $1 order by id",
-    [id],
-  );
-  return {
-    id: row.id,
-    number: row.number,
-    supplier: row.supplier,
-    status: row.status,
-    createdBy: row.created_by,
-    createdAt: row.created_at.toISOString(),
-    lines: lines.rows.map((l) => ({
-      lineId: l.id,
-      itemCode: l.item_code,
-      ordered: l.ordered,
-      received: l.received,
-    })),
-  };
-}
-
-export async function getPurchaseOrder(db: Db, id: string) {
-  return getPurchaseOrderIn(db, id);
-}
-
-export async function listPurchaseOrders(db: Db, status?: string) {
-  const res = await db.query<{ id: string }>(
-    "select id from stock.purchase_orders where ($1::text is null or status = $1) order by created_at desc limit 100",
-    [status ?? null],
-  );
-  return Promise.all(res.rows.map((r) => getPurchaseOrderIn(db, r.id)));
-}
-
-export interface ReceiptInput {
-  depot: string;
-  orderId?: string | undefined;
-  lines: {
-    itemCode: string;
-    lotNumber: string;
-    expiresOn: string;
-    quantity: number;
-  }[];
-}
-
-/**
- * Réception : numéro de lot et date de péremption obligatoires. Avec une commande, la quantité reçue ne peut pas
- * dépasser le reste à recevoir ; sans commande (don, dépannage), la réception est tracée comme telle.
- */
-export async function receiveStock(db: Db, ctx: RequestContext, input: ReceiptInput) {
-  return withTransaction(db, async (tx) => {
-    await requireDepot(tx, input.depot);
-    let order: { id: string; status: string } | null = null;
-    if (input.orderId) {
-      const o = await tx.query<{ id: string; status: string }>(
-        "select id, status from stock.purchase_orders where id = $1 for update",
-        [input.orderId],
-      );
-      order = o.rows[0] ?? null;
-      if (!order) throw notFound("Commande");
-      if (order.status === "cancelled" || order.status === "received")
-        throw new DomainError("order_closed", "Cette commande n'attend plus de livraison.", 409);
-    }
-    const received: { itemCode: string; lotNumber: string; quantity: number }[] = [];
-    for (const l of input.lines) {
-      assertCanManage(ctx, (await requireItem(tx, l.itemCode)).kind);
-      if (l.expiresOn < today())
-        throw new DomainError(
-          "already_expired",
-          `Le lot ${l.lotNumber} est déjà périmé : réception refusée.`,
-          400,
-        );
-      if (order) {
-        const line = await tx.query<{ id: string; ordered: number; received: number }>(
-          "select id, ordered, received from stock.purchase_order_lines where order_id = $1 and item_code = $2 for update",
-          [order.id, l.itemCode],
-        );
-        const ol = line.rows[0];
-        if (!ol)
-          throw new DomainError(
-            "not_ordered",
-            `${l.itemCode} ne figure pas dans la commande.`,
-            400,
-          );
-        if (ol.received + l.quantity > ol.ordered)
-          throw new DomainError(
-            "over_receipt",
-            `Quantité reçue supérieure au reste à recevoir pour ${l.itemCode} (reste ${ol.ordered - ol.received}).`,
-            409,
-          );
-        await tx.query(
-          "update stock.purchase_order_lines set received = received + $2 where id = $1",
-          [ol.id, l.quantity],
-        );
-      }
-      await tx.query(
-        `insert into stock.lots (item_code, lot_number, expires_on) values ($1, $2, $3)
-           on conflict (item_code, lot_number) do nothing`,
-        [l.itemCode, l.lotNumber, l.expiresOn],
-      );
-      const lot = await tx.query<{ id: string; expires_on: string }>(
-        "select id, expires_on::text as expires_on from stock.lots where item_code = $1 and lot_number = $2",
-        [l.itemCode, l.lotNumber],
-      );
-      const lotRow = lot.rows[0] as { id: string; expires_on: string };
-      if (lotRow.expires_on !== l.expiresOn)
-        throw new DomainError(
-          "lot_expiry_mismatch",
-          `Le lot ${l.lotNumber} existe déjà avec une autre date de péremption (${lotRow.expires_on}).`,
-          409,
-        );
-      await move(tx, ctx, {
-        depot: input.depot,
-        lotId: lotRow.id,
-        quantity: l.quantity,
-        kind: "receipt",
-        refType: order ? "purchase_order" : "direct_receipt",
-        ...(order ? { refId: order.id } : {}),
-      });
-      received.push({ itemCode: l.itemCode, lotNumber: l.lotNumber, quantity: l.quantity });
-    }
-    if (order) {
-      const open = await tx.query<{ n: string }>(
-        "select count(*) as n from stock.purchase_order_lines where order_id = $1 and received < ordered",
-        [order.id],
-      );
-      await tx.query("update stock.purchase_orders set status = $2 where id = $1", [
-        order.id,
-        Number(open.rows[0]?.n) === 0 ? "received" : "partially_received",
-      ]);
-    }
-    await writeAudit(tx, ctx, {
-      action: "stock.receive",
-      entityType: order ? "purchase_order" : "depot",
-      entityId: order?.id ?? input.depot,
-      detail: { depot: input.depot, orderId: order?.id ?? null, lines: received },
-    });
-    return { received, order: order ? await getPurchaseOrderIn(tx, order.id) : null };
-  });
-}
-
 /* ------------------------------------------------------------------ alertes (F6-3) */
 
 export async function alerts(db: Db) {
@@ -439,10 +301,16 @@ export async function alerts(db: Db) {
     item_code: string;
     minimum: number;
     total: number;
+    on_order: number;
     label_fr: string;
     label_ar: string | null;
+    kind: ItemKind;
+    unit: string;
   }>(
-    `select t.item_code, t.minimum, i.label_fr, i.label_ar, u.total
+    `select t.item_code, t.minimum, i.label_fr, i.label_ar, i.kind, i.unit, u.total,
+            (select coalesce(sum(pl.ordered - pl.received), 0)::int
+               from stock.purchase_order_lines pl join stock.purchase_orders po on po.id = pl.order_id
+              where pl.item_code = t.item_code and po.status in ('ordered', 'partially_received')) as on_order
        from stock.thresholds t join stock.items i on i.code = t.item_code
       cross join lateral (
         select coalesce(sum(s.quantity), 0)::int as total from stock.stock_levels s join stock.lots l on l.id = s.lot_id
@@ -469,8 +337,11 @@ export async function alerts(db: Db) {
       itemCode: t.item_code,
       labelFr: t.label_fr,
       labelAr: t.label_ar,
+      kind: t.kind,
+      unit: t.unit,
       total: t.total,
       minimum: t.minimum,
+      onOrder: t.on_order,
     })),
     expiry: exp.rows.map((r) => ({
       lotId: r.lot_id,
@@ -483,128 +354,6 @@ export async function alerts(db: Db) {
     })),
     warningDays: EXPIRY_WARNING_DAYS,
   };
-}
-
-/* ------------------------------------------------------------------ inventaire (F6-5) */
-
-export interface InventoryInput {
-  depot: string;
-  counts: { lotId: string; counted: number }[];
-  reason?: string | undefined;
-  /** Faux : calcule les écarts sans rien modifier. */
-  apply: boolean;
-}
-
-export async function inventory(db: Db, ctx: RequestContext, input: InventoryInput) {
-  return withTransaction(db, async (tx) => {
-    await requireDepot(tx, input.depot);
-    const reason = input.reason?.trim() ?? "";
-    if (input.apply && reason.length < 5)
-      throw new DomainError(
-        "reason_required",
-        "Un motif écrit est obligatoire pour ajuster le stock.",
-        400,
-      );
-    const gaps = [];
-    const before = new Map<string, number>();
-    for (const c of input.counts) {
-      const row = await tx.query<{
-        quantity: number;
-        item_code: string;
-        lot_number: string;
-        kind: ItemKind;
-      }>(
-        `select coalesce(s.quantity, 0) as quantity, l.item_code, l.lot_number, i.kind
-           from stock.lots l join stock.items i on i.code = l.item_code
-           left join stock.stock_levels s on s.lot_id = l.id and s.depot_code = $1
-          where l.id = $2 `,
-        [input.depot, c.lotId],
-      );
-      const r = row.rows[0];
-      if (!r) throw notFound("Lot");
-      assertCanManage(ctx, r.kind);
-      const gap = c.counted - r.quantity;
-      gaps.push({
-        lotId: c.lotId,
-        itemCode: r.item_code,
-        lotNumber: r.lot_number,
-        expected: r.quantity,
-        counted: c.counted,
-        gap,
-      });
-      if (input.apply && gap !== 0) {
-        if (!before.has(r.item_code)) before.set(r.item_code, await usableTotal(tx, r.item_code));
-        await move(tx, ctx, {
-          depot: input.depot,
-          lotId: c.lotId,
-          quantity: gap,
-          kind: "adjustment",
-          reason,
-          refType: "inventory",
-        });
-      }
-    }
-    if (input.apply) {
-      await writeAudit(tx, ctx, {
-        action: "stock.adjust",
-        entityType: "depot",
-        entityId: input.depot,
-        detail: { reason, gaps: gaps.filter((g) => g.gap !== 0) },
-      });
-      for (const [itemCode, was] of before) await checkThreshold(tx, ctx, itemCode, was);
-    }
-    return { applied: input.apply, gaps };
-  });
-}
-
-/* ------------------------------------------------------------------ traçabilité (F6-6) */
-
-/**
- * Patients concernés par un lot (rappel de lot) : délivrances sur ordonnance et consommations pour un patient.
- * La consultation est tracée dans l'audit.
- */
-export async function lotTrace(db: Db, ctx: RequestContext, lotId: string) {
-  return withTransaction(db, async (tx) => {
-    const lot = await tx.query<{ item_code: string; lot_number: string; expires_on: string }>(
-      "select item_code, lot_number, expires_on::text as expires_on from stock.lots where id = $1",
-      [lotId],
-    );
-    const l = lot.rows[0];
-    if (!l) throw notFound("Lot");
-    const res = await tx.query<{
-      patient_id: string;
-      created_at: Date;
-      quantity: number;
-      kind: string;
-      ref_type: string | null;
-      ref_id: string | null;
-      depot_code: string;
-    }>(
-      `select patient_id, created_at, -quantity as quantity, kind, ref_type, ref_id, depot_code
-         from stock.movements where lot_id = $1 and patient_id is not null and kind in ('dispense', 'consume')
-        order by created_at, id`,
-      [lotId],
-    );
-    const people = await patientSummaries(tx, [...new Set(res.rows.map((r) => r.patient_id))]);
-    await writeAudit(tx, ctx, {
-      action: "stock.lot-trace",
-      entityType: "lot",
-      entityId: lotId,
-      detail: { itemCode: l.item_code, lotNumber: l.lot_number, patients: res.rows.length },
-    });
-    return {
-      lot: { id: lotId, itemCode: l.item_code, lotNumber: l.lot_number, expiresOn: l.expires_on },
-      uses: res.rows.map((r) => ({
-        at: r.created_at.toISOString(),
-        kind: r.kind,
-        quantity: r.quantity,
-        refType: r.ref_type,
-        refId: r.ref_id,
-        depot: r.depot_code,
-        patient: people.get(r.patient_id) ?? null,
-      })),
-    };
-  });
 }
 
 /* ------------------------------------------------------------------ articles */

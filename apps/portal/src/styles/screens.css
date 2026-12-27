@@ -890,3 +890,10 @@ input.short {
   stroke: var(--crit-fill);
   stroke-width: 3;
 }
+
+/* Quantité saisie au bout d'une ligne (commande, comptage) */
+input.short {
+  flex: none;
+  width: 6.5rem;
+  min-width: 6.5rem;
+}
