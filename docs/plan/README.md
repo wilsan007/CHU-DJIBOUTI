@@ -38,7 +38,7 @@ Statuts : à faire, en cours, en relecture, fait, bloqué. « Taille » : S (un 
 | P1-04                                      | File d'attente et écran d'appel                       | P0-01        |            | S      | fait                                   |
 | P1-05                                      | Doublons, import, préférences                         | P0-00        | 0061       | M      | fait                                   |
 | P1-06                                      | Compléments de la consultation                        | P0-06        | 0054, 0055 | M      | fait                                   |
-| P1-07                                      | Compléments des catalogues                            | P0-00        | 0026       | M      | à faire                                |
+| P1-07                                      | Compléments des catalogues                            | P0-00        | 0062       | M      | fait                                   |
 | P1-08                                      | Laboratoire : qualité et automates                    | P0-00        | 0059       | M      | fait                                   |
 | P1-09                                      | Caisse : devis, duplicata, rapports                   | P0-00        | 0058       | M      | fait                                   |
 | P1-10                                      | Stocks : commandes, inventaire                        | P0-00        | 0060       | M      | fait                                   |

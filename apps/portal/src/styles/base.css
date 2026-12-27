@@ -254,6 +254,16 @@ details > summary:hover {
   text-decoration: underline;
   text-underline-offset: 4px;
 }
+/* Réglages : nom, détail et état se suivent et reviennent à la ligne sur un écran étroit ou un texte agrandi. */
+details.setting > summary {
+  display: block;
+  padding-block: 10px;
+  line-height: 1.6;
+}
+details.setting > summary::before {
+  display: inline-block;
+  margin-inline-end: 10px;
+}
 /* En-têtes de fichier CSV sans espace : reviennent à la ligne au lieu d'élargir la page sur téléphone. */
 details label {
   overflow-wrap: anywhere;

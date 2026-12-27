@@ -140,6 +140,53 @@ export async function createBed(
   });
 }
 
+/** Un lit occupé ne se désactive pas : le patient n'apparaîtrait plus nulle part à sa place. */
+export async function updateBed(
+  db: Db,
+  ctx: RequestContext,
+  code: string,
+  input: { ward?: string | undefined; label?: string | undefined; active?: boolean | undefined },
+) {
+  return withTransaction(db, async (tx) => {
+    const res = await tx.query<{ ward: string; label: string; active: boolean }>(
+      "select ward, label, active from hosp.beds where code = $1 for update",
+      [code],
+    );
+    const before = res.rows[0];
+    if (!before) throw notFound(`Lit ${code}`);
+    const next = {
+      ward: input.ward ?? before.ward,
+      label: input.label ?? before.label,
+      active: input.active ?? before.active,
+    };
+    if (before.active && !next.active) {
+      const taken = await tx.query(
+        "select 1 from hosp.stays where bed_code = $1 and status in ('admitted', 'discharge_pending')",
+        [code],
+      );
+      if (taken.rowCount)
+        throw new DomainError(
+          "bed_occupied",
+          "Ce lit est occupé : attendez la sortie du patient pour le désactiver.",
+          409,
+        );
+    }
+    await tx.query("update hosp.beds set ward = $2, label = $3, active = $4 where code = $1", [
+      code,
+      next.ward,
+      next.label,
+      next.active,
+    ]);
+    await writeAudit(tx, ctx, {
+      action: "hosp.bed.update",
+      entityType: "bed",
+      entityId: code,
+      detail: { before, after: next },
+    });
+    return { code, ...next };
+  });
+}
+
 /* ------------------------------------------------------------------ séjour : forfait initial */
 
 export interface CreateStayInput {
@@ -276,7 +323,8 @@ export async function admitToBed(db: Db, ctx: RequestContext, stayId: string, be
         409,
       );
     const bed = await tx.query<{ active: boolean }>(
-      "select active from hosp.beds where code = $1",
+      // Verrou partagé : le lit ne peut pas être désactivé pendant l'entrée du patient.
+      "select active from hosp.beds where code = $1 for share",
       [bedCode],
     );
     if (!bed.rows[0]?.active) throw new DomainError("unknown_bed", "Lit inconnu ou inactif.", 400);

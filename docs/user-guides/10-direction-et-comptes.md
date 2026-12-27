@@ -24,6 +24,13 @@
   date, ou retirez-le. Une modification de contenu crée une nouvelle version à valider (fiche 12).
 - **Catalogues → onglet « Services »** : cochez **« Rendez-vous en ligne »** pour les services où les patients peuvent réserver
   eux-mêmes depuis leur espace.
+- **Catalogues → onglet « Lits »** : ajouter, renommer, désactiver un lit. Un lit occupé ne se désactive pas.
+- **Catalogues → onglet « Modèles de consultation »** : textes proposés au début d'une consultation, pour un service ou pour tous. Un modèle
+  retiré n'est plus proposé ; les consultations déjà faites ne changent pas.
+- **Catalogues → onglets « Interactions », « Posologies », « Seuils des constantes »** : saisissez seulement des valeurs **validées**, avec le
+  nom de la personne et la date.
+  - Une interaction arrête la signature de l'ordonnance jusqu'à une justification. « Sans effet » : aucun médicament ne porte cette classe.
+  - « Exemple, à valider » : seuil livré avec le logiciel, que personne n'a encore validé. Un seuil modifié s'applique dès la mesure suivante.
 
 **À retenir** : donner à chacun **le rôle minimal** ; jamais de compte partagé ; retirer l'accès d'un agent qui part le jour même.
 
@@ -60,6 +67,12 @@
 - **الفهارس ← تبويب «النماذج»**: اعتمد استمارة فحص تخصصي باسم **الطبيب المرجعي** والتاريخ، أو اسحبها. كل تعديل في المحتوى ينشئ
   إصدارًا جديدًا يحتاج إلى اعتماد (البطاقة ١٢).
 - **الفهارس ← تبويب «المصالح»**: فعّل **«مواعيد عبر الإنترنت»** للمصالح التي يستطيع المرضى الحجز فيها بأنفسهم.
+- **الفهارس ← تبويب «الأسرّة»**: إضافة سرير أو تغيير اسمه أو تعطيله. لا يمكن تعطيل سرير مشغول.
+- **الفهارس ← تبويب «نماذج الاستشارة»**: نصوص تُقترح عند بدء الاستشارة، لخدمة واحدة أو لكل الخدمات. النموذج المسحوب لا يُقترح بعد ذلك،
+  ولا تتغير الاستشارات السابقة.
+- **الفهارس ← تبويبات «التداخلات الدوائية» و«الجرعات المعتمدة» و«حدود العلامات الحيوية»**: أدخل فقط قيما **معتمدة**، مع اسم الشخص والتاريخ.
+  - يوقف التداخل توقيع الوصفة حتى كتابة مبرر. «بلا أثر»: لا يحمل أي دواء هذه الفئة.
+  - «مثال، بانتظار الاعتماد»: حد مرفق بالبرنامج لم يعتمده أحد بعد. يُطبَّق الحد المعدَّل ابتداءً من القياس التالي.
 
 **للتذكير**: امنح كل شخص **أدنى دور لازم**؛ لا حساب مشترك؛ اسحب صلاحية الموظف المغادر في اليوم نفسه.
 
