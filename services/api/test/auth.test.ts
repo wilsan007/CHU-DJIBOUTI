@@ -208,7 +208,7 @@ test("/api/me renvoie l'identité, les rôles et les droits de la personne conne
 
 test("magasin et ressources humaines : aucun accès aux dossiers de patients, chacun son domaine", () => {
   const has = (role: Role, p: (typeof PERMISSIONS)[number]) => ROLE_PERMISSIONS[role].includes(p);
-  for (const role of ["storekeeper", "hr"] as const) {
+  for (const role of ["storekeeper", "biomedical", "hr"] as const) {
     for (const p of [
       "patient:read",
       "clinical:read",
@@ -229,6 +229,12 @@ test("magasin et ressources humaines : aucun accès aux dossiers de patients, ch
       `${role} stock:recipes`,
     );
     assert.equal(has(role, "staff:directory"), role !== "direction", `${role} staff:directory`);
+    assert.equal(has(role, "biomedical:report"), role !== "direction", `${role} biomedical:report`);
+    assert.equal(
+      has(role, "biomedical:manage"),
+      role === "biomedical",
+      `${role} biomedical:manage`,
+    );
   }
   // Les médicaments : pharmacie ; consommables et réactifs : magasin ; les services consomment sans gérer.
   assert.equal(has("pharmacy", "stock:manage") && has("storekeeper", "stock:manage"), true);

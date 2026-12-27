@@ -6,6 +6,7 @@ import { Icon, Isobaths } from "../icons.tsx";
 import { Revenue } from "../Revenue.tsx";
 import { Callout, ErrorBox, PageHead, ScrollTable, Skeleton, fdj, useLive } from "../ui.tsx";
 import { DebtSummary, HeldExits } from "./DirectionDebts.tsx";
+import { EquipmentSummary } from "./EquipmentFaults.tsx";
 
 interface Dashboard {
   date: string;
@@ -366,6 +367,7 @@ export function Direction(): ReactNode {
         </div>
       )}
       <DebtSummary />
+      <EquipmentSummary />
       <DepartmentStats />
       {can("billing:report") && <Revenue />}
     </section>

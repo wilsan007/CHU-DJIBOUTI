@@ -15,6 +15,7 @@ import {
   useDraft,
   useLive,
 } from "../ui.tsx";
+import { EquipmentAlert } from "./EquipmentFaults.tsx";
 
 interface Request {
   id: string;
@@ -129,6 +130,7 @@ export function Imaging(): ReactNode {
       <div className="stack">
         <ErrorBox error={live.error} />
         <Notice>{notice}</Notice>
+        <EquipmentAlert department="IMG" />
         {!live.data && !live.error && <Skeleton />}
         {live.data?.truncated && <Callout tone="warn">{t("common.truncated")}</Callout>}
         {live.data && (

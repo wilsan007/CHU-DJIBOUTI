@@ -110,6 +110,11 @@ const SCREENS: Screen[] = [
     load: () => import("./screens/Staff.tsx").then((m) => ({ default: m.Staff })),
   },
   {
+    id: "biomedical",
+    permission: "biomedical:manage",
+    load: () => import("./screens/Biomedical.tsx").then((m) => ({ default: m.Biomedical })),
+  },
+  {
     id: "mySpace",
     permission: "staff:directory",
     load: () => import("./screens/MySpace.tsx").then((m) => ({ default: m.MySpace })),

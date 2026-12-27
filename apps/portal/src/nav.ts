@@ -15,6 +15,8 @@ export function openPatient(screen: "maternity" | "child", patientId: string): v
   target = { screen, patientId };
   listener?.(screen);
 }
+/** Ouvre un autre écran du portail, sans patient. */
+export const openScreen = (screen: string): void => listener?.(screen);
 /** Patient demandé pour cet écran (à lire au premier affichage ; une nouvelle demande le remplace). */
 export const requestedPatient = (screen: string): string | null =>
   target?.screen === screen ? target.patientId : null;
