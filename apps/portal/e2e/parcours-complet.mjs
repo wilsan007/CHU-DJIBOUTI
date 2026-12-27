@@ -665,6 +665,7 @@ try {
       await np.locator("button:has-text('Admettre au lit')").click();
       await np.locator("[data-projected]").waitFor();
       await nurse.click("[data-tab='beds']");
+      await nurse.click("[data-unfold-all]");
       await nurse.locator(`[data-bed][data-occupied='true']:has-text('${NAME}')`).waitFor();
       await nurse.click("[data-tab='stays']");
       await nurse.click(`[data-stay='${stayNumber}']`);

@@ -1,6 +1,6 @@
 import { useSyncExternalStore, type ReactNode } from "react";
 import { setLang, t, useLang } from "../i18n.ts";
-import { Icon, Isobaths, Mark } from "../icons.tsx";
+import { Icon, Mark } from "../icons.tsx";
 import { setTheme, THEMES, useTheme, type Theme } from "../theme.ts";
 
 /** Bandeau d'environnement (ex. « FORMATION : données fictives ») : défini à la construction par VITE_ENV_BANNER ; absent en production. */
@@ -68,8 +68,7 @@ export function ThemeButton(): ReactNode {
 export function Boot({ failed }: { failed?: boolean }): ReactNode {
   useLang();
   return (
-    <main className="boot abyss">
-      <Isobaths />
+    <main className="boot">
       <Mark size={72} />
       <h1>{t("app.name")}</h1>
       {failed ? (

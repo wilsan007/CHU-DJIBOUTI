@@ -34,80 +34,87 @@ const orthanc = async (path, init = {}) => {
 
 await importCatalogs();
 await api("dev-cashier", "/api/billing/cash-sessions/open", { method: "POST" });
-const patient = (
-  await api("dev-reception", "/api/patients", {
+/** Patient fictif avec une radio payée : l'examen existe et attend l'appareil. */
+const examOf = async (person) => {
+  const patient = (
+    await api("dev-reception", "/api/patients", {
+      method: "POST",
+      body: { sex: "female", confirmNotDuplicate: true, ...person },
+      expect: 201,
+    })
+  ).data;
+  const adm = (
+    await api("dev-reception", "/api/admissions", {
+      method: "POST",
+      body: {
+        patientId: patient.id,
+        departmentCode: "CONS",
+        payerCode: "DIRECT",
+        actCode: "CONS-GEN",
+      },
+      expect: 201,
+    })
+  ).data;
+  const order = (
+    await api("dev-doctor", "/api/service-orders", {
+      method: "POST",
+      body: {
+        patientId: patient.id,
+        encounterId: adm.encounter.id,
+        items: [{ actCode: "IMG-RX", quantity: 1 }],
+      },
+      expect: 201,
+    })
+  ).data;
+  const inv = await until(
+    async () =>
+      (await api("dev-cashier", `/api/billing/invoices?status=pending&orderNumber=${order.number}`))
+        .data.invoices[0],
+    "facture",
+  );
+  await api("dev-cashier", `/api/billing/invoices/${inv.id}/pay`, {
     method: "POST",
-    body: {
-      givenName: "Dicom",
-      familyName: `Éssai${suffix}`,
-      sex: "female",
-      birthDate: "1975-08-09",
-      phone: `0077${suffix}1`,
-      confirmNotDuplicate: true,
-    },
-    expect: 201,
-  })
-).data;
-const adm = (
-  await api("dev-reception", "/api/admissions", {
-    method: "POST",
-    body: {
-      patientId: patient.id,
-      departmentCode: "CONS",
-      payerCode: "DIRECT",
-      actCode: "CONS-GEN",
-    },
-    expect: 201,
-  })
-).data;
-const order = (
-  await api("dev-doctor", "/api/service-orders", {
-    method: "POST",
-    body: {
-      patientId: patient.id,
-      encounterId: adm.encounter.id,
-      items: [{ actCode: "IMG-RX", quantity: 1 }],
-    },
-    expect: 201,
-  })
-).data;
-const inv = await until(
-  async () =>
-    (await api("dev-cashier", `/api/billing/invoices?status=pending&orderNumber=${order.number}`))
-      .data.invoices[0],
-  "facture",
-);
-await api("dev-cashier", `/api/billing/invoices/${inv.id}/pay`, {
-  method: "POST",
-  body: { method: "cash", receivedAmount: 1_000_000 },
-  expect: 200,
+    body: { method: "cash", receivedAmount: 1_000_000 },
+    expect: 200,
+  });
+  const request = await until(
+    async () =>
+      (await api("dev-imaging", `/api/imaging/requests?patientId=${patient.id}`)).data.requests[0],
+    "examen créé",
+  );
+  return { patient, request };
+};
+const { patient, request } = await examOf({
+  givenName: "Dicom",
+  familyName: `Éssai${suffix}`,
+  birthDate: "1975-08-09",
+  phone: `0077${suffix}1`,
 });
-const request = await until(
-  async () =>
-    (await api("dev-imaging", `/api/imaging/requests?patientId=${patient.id}`)).data.requests[0],
-  "examen créé",
-);
 assert.match(request.accession, /^ACC-\d{8}$/);
 console.log(
   `  ✔ examen ${request.number} créé avec l'accession ${request.accession} dès la libération par la caisse`,
 );
 
 // 1. Liste de travail : fichier écrit par le noyau, puis lu par Orthanc comme le ferait un appareil (requête DICOM C-FIND).
-await until(() => existsSync(join(WL, `${request.accession}.wl`)), "fichier de liste de travail");
-const wl = await (
-  await orthanc("/modalities/self/find-worklist", {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({
-      AccessionNumber: request.accession,
-      PatientName: "*",
-      PatientID: "*",
-      PatientBirthDate: "",
-      PatientSex: "*",
-      ScheduledProcedureStepSequence: [{ Modality: "CR" }],
-    }),
-  })
-).json();
+/** Ce que lit l'appareil : une requête DICOM C-FIND sur la liste de travail, par numéro d'accession. */
+const worklistOf = async (accession) => {
+  await until(() => existsSync(join(WL, `${accession}.wl`)), "fichier de liste de travail");
+  return (
+    await orthanc("/modalities/self/find-worklist", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        AccessionNumber: accession,
+        PatientName: "*",
+        PatientID: "*",
+        PatientBirthDate: "",
+        PatientSex: "*",
+        ScheduledProcedureStepSequence: [{ Modality: "CR" }],
+      }),
+    })
+  ).json();
+};
+const wl = await worklistOf(request.accession);
 assert.equal(wl.length, 1, "Orthanc trouve l'élément de liste de travail");
 const identifier = patient.identifier;
 assert.equal(wl[0].PatientID, identifier);
@@ -118,6 +125,19 @@ assert.equal(wl[0].ScheduledProcedureStepSequence[0].Modality, "CR");
 console.log(
   "  ✔ Orthanc lit la liste de travail (requête DICOM C-FIND) : patient, naissance, sexe, modalité",
 );
+
+// Âge seulement déclaré : l'appareil trouve bien le patient, avec une date de naissance vide et non un 1er juillet fictif.
+const declared = await examOf({
+  givenName: "Age",
+  familyName: `Déclaré${suffix}`,
+  estimatedAge: 40,
+  phone: `0077${suffix}3`,
+});
+const [unknown, ...others] = await worklistOf(declared.request.accession);
+assert.equal(others.length, 0);
+assert.equal(unknown.PatientID, declared.patient.identifier);
+assert.equal(unknown.PatientBirthDate, "", "date de naissance inconnue");
+console.log("  ✔ âge estimé : Orthanc trouve le patient, sa date de naissance est vide");
 
 // 2. L'appareil envoie son image (C-STORE simulé par l'API REST d'Orthanc) avec le bon patient, puis une autre avec un autre patient.
 await api("dev-imaging", `/api/imaging/requests/${request.id}/perform`, {

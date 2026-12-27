@@ -2,7 +2,14 @@
 .block {
   padding-block-start: 14px;
   border-block-start: 1px solid var(--line);
-  scroll-margin-top: calc(var(--bar) + 90px);
+}
+/* Une section amenée à l'écran s'arrête sous la bande du patient (`--band`, mesurée par le sommaire). */
+:is(.block, .card) > :is(h3, summary),
+[data-consultation] h4 {
+  scroll-margin-top: calc(var(--bar) + var(--band, 90px) + 16px);
+}
+:is(h3, h4)[tabindex="-1"]:focus {
+  outline: none;
 }
 .block > * + * {
   margin-block-start: var(--s3);
@@ -21,7 +28,7 @@
   margin-block-start: var(--s3);
 }
 .reading {
-  font: 700 1.35rem / 1.2 var(--font-display);
+  font: 700 1.35rem / 1.2 var(--font-data);
   font-variant-numeric: tabular-nums;
 }
 .row-flags {
@@ -160,14 +167,6 @@ hr {
 .add-allergy[open] {
   flex-basis: 100%;
 }
-.jump {
-  display: inline-flex;
-  align-items: center;
-  min-height: var(--tap);
-  color: var(--brand);
-  font-weight: 600;
-  text-underline-offset: 4px;
-}
 .texts {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr));
@@ -188,6 +187,9 @@ hr {
   list-style: none;
   margin-block-end: 0;
 }
+.readouts:first-child {
+  margin-block-start: 0;
+}
 .readouts:empty {
   display: none;
 }
@@ -196,7 +198,7 @@ hr {
   justify-items: start;
   align-content: start;
   padding: 8px 12px;
-  border-radius: var(--r2);
+  border-radius: 14px;
   background: var(--sunken);
   border: 1px solid var(--line);
 }
@@ -248,12 +250,58 @@ hr {
   padding: 2px 12px 12px;
 }
 
+/* Panier de prestations */
+.order-tray .chips {
+  flex-basis: 100%;
+  margin: 0;
+  max-height: 6.5rem;
+  overflow-y: auto;
+}
+button.chip {
+  min-height: var(--tap);
+  padding: 2px 12px;
+  border-color: transparent;
+  border-radius: 99px;
+  background: var(--brand-soft);
+  color: var(--brand);
+  font-weight: 600;
+  text-align: start;
+}
+
+/* Résultats : chaque analyse est une tuile, la valeur se lit de loin. */
+.results {
+  grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr));
+  gap: 8px;
+}
+.results > li {
+  align-content: center;
+  padding: 10px 14px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--sunken);
+}
+.results > li:last-child {
+  border-block-end: 1px solid var(--line);
+}
+.results > li:has(.flag.abnormal) {
+  border-color: var(--warn-line);
+}
+.results > li:has(.flag.critical) {
+  border-color: var(--crit-line);
+  background: var(--crit-soft);
+}
+.results > li > .grow {
+  font-weight: 600;
+}
+
 /* Laboratoire, imagerie : colonnes du parcours */
 .lanes {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr));
-  gap: var(--s5) var(--s4);
-  align-items: start;
+  gap: var(--s4);
+}
+.lane {
+  align-content: start;
 }
 .lanes.two {
   grid-template-columns: repeat(auto-fit, minmax(min(420px, 100%), 1fr));
@@ -263,17 +311,17 @@ hr {
   grid-template-columns: minmax(0, 1fr);
   gap: var(--s3);
   min-width: 0;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: calc(var(--r3) + 4px);
+  background: color-mix(in srgb, var(--sunken) 70%, transparent);
 }
 .lane > h2 {
   display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: 8px;
-  padding-block-end: 8px;
-  border-block-end: 2px solid var(--line-strong);
-}
-.lane > .empty {
-  border: 1px dashed var(--line-strong);
-  border-radius: var(--r3);
+  padding-inline: 4px;
 }
 .steps {
   display: grid;
@@ -330,11 +378,222 @@ hr {
 }
 
 /* Hospitalisation */
-.wards {
+/* Lits par service, étage, chambre : chaque ligne donne son nombre de lits occupés et se déplie. */
+.bed-tree {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(420px, 100%), 1fr));
-  gap: var(--s4);
-  align-items: start;
+  gap: 8px;
+}
+.bed-tree-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 var(--s4);
+}
+.bed-tree-tools > p {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 10px;
+  margin: 0;
+}
+.fold.ward {
+  border: 1px solid var(--line);
+  border-radius: var(--r2);
+  overflow: clip;
+}
+.fold.ward[data-open="true"] {
+  border-color: var(--line-strong);
+}
+.fold > :is(h3, h4) {
+  margin: 0;
+  font-size: inherit;
+}
+.fold > :is(h3, h4) > button {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr) 176px 14rem;
+  align-items: center;
+  gap: 4px 12px;
+  width: 100%;
+  min-height: var(--tap);
+  padding: 8px 14px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  color: var(--ink);
+  font-weight: 600;
+  text-align: start;
+}
+.fold > :is(h3, h4) > button:hover {
+  background: var(--brand-soft);
+}
+.fold > :is(h3, h4) > button:focus-visible {
+  outline-offset: -3px;
+}
+.fold.ward > h3 > button {
+  min-height: 52px;
+}
+.fold.floor > h4 > button {
+  color: var(--muted);
+  font-size: var(--t-sm);
+}
+.fold-mark {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  margin-inline: 2px 4px;
+  border-block-end: 2px solid var(--brand);
+  border-inline-end: 2px solid var(--brand);
+  transform: rotate(-45deg);
+  transition: transform var(--fast);
+}
+:dir(rtl) > .fold-mark {
+  transform: rotate(45deg);
+}
+[aria-expanded="true"] > .fold-mark {
+  transform: rotate(45deg) translate(-2px, -2px);
+}
+:dir(rtl)[aria-expanded="true"] > .fold-mark {
+  transform: rotate(-45deg) translate(2px, -2px);
+}
+.fold-name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.fold .bed-units,
+.fold .bed-bar {
+  width: 100%;
+  margin-block-start: 0;
+}
+.fold > :is(h3, h4) .bed-figures {
+  grid-column: 4;
+}
+.bed-figures {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 14px;
+  color: var(--muted);
+  font-size: var(--t-sm);
+  font-weight: 500;
+}
+.bed-figures strong {
+  color: var(--ink);
+  font-size: var(--t-md);
+}
+.fold > :is(h3, h4) .bed-figures > span {
+  flex: 0 0 6.5rem;
+}
+/* Fenêtre étroite : le nom, puis les carrés, puis les nombres, alignés sous le nom. */
+@container page (max-width: 760px) {
+  .fold > :is(h3, h4) > button {
+    grid-template-columns: 16px minmax(0, 1fr);
+  }
+  .fold > :is(h3, h4) :is(.bed-units, .bed-bar, .bed-figures) {
+    grid-column: 2;
+  }
+}
+.fold.ward > .fold-body {
+  padding-block-end: 14px;
+}
+/* Les lignes d'étage gardent toute la largeur, donc les mêmes colonnes que leur service. */
+.fold.ward > .fold-body > :not(.fold),
+.fold.floor > .fold-body {
+  margin-inline: 14px;
+}
+.rooms {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(15rem, 100%), 1fr));
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.room {
+  min-width: 0;
+  padding: 10px 12px 12px;
+  border-radius: var(--r2);
+  background: var(--sunken, var(--brand-soft));
+}
+.room > h5 {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 0 0 8px;
+  font-size: var(--t-sm);
+}
+.room > h5 .reading {
+  font-size: var(--t-md);
+}
+.room .bed-units {
+  margin-block-start: 0;
+}
+.spots {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.fold-body > .spots {
+  grid-template-columns: repeat(auto-fill, minmax(min(12rem, 100%), 1fr));
+  margin-block-start: 8px;
+}
+.spot {
+  min-width: 0;
+  border: 1px dashed var(--line-strong);
+  border-radius: var(--r1);
+  background: var(--card);
+}
+.spot.taken {
+  border: 1px solid var(--brand);
+}
+.spot:not(:has(button)),
+.spot > button {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 10px;
+  width: 100%;
+  min-height: var(--tap);
+  padding: 6px 10px;
+}
+.spot > button {
+  justify-content: start;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  color: var(--ink);
+  text-align: start;
+}
+.spot > button:hover {
+  background: var(--brand-soft);
+}
+.spot strong {
+  flex-basis: 100%;
+  overflow-wrap: anywhere;
+}
+.spot .code {
+  text-align: start;
+}
+.spot-name {
+  display: inline-flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+  font-size: var(--t-sm);
+  overflow-wrap: anywhere;
+}
+.spot.taken .spot-name {
+  color: var(--brand);
+  font-weight: 600;
+}
+.tile > button.tile-link {
+  width: fit-content;
+  justify-content: start;
+  margin-block-start: 4px;
+  padding-inline: 0;
 }
 .bedmap {
   display: grid;
@@ -427,14 +686,12 @@ hr {
   display: grid;
   grid-template-columns: 1.5fr repeat(2, 1fr) 1.5fr;
   gap: var(--s4) var(--s5);
-  padding: 26px 28px;
-  border-radius: var(--r3);
+  padding: 30px 32px;
+  border-radius: calc(var(--r3) + 4px);
+  border: 1px solid var(--line);
+  background: var(--bloom-soft), var(--card);
+  box-shadow: var(--e1);
   overflow: hidden;
-}
-.hero > .isobaths {
-  width: 780px;
-  inset-inline-start: 26%;
-  top: -230px;
 }
 .tile {
   display: grid;
@@ -454,29 +711,38 @@ hr {
 .hero .tile {
   position: relative;
 }
+/* Filets entre les chiffres clés, en grand seulement (sur deux colonnes ils tomberaient de travers). */
+@container page (min-width: 901px) {
+  .hero .tile + .tile {
+    padding-inline-start: var(--s5);
+    border-inline-start: 1px solid var(--line);
+  }
+}
 .hero .tile-value {
-  font-size: clamp(1.7rem, 2.6vw, 2.6rem);
+  font-size: clamp(1.8rem, 3vw, 3rem);
+  line-height: 1.15;
 }
 .tiles {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(150px, 100%), 1fr));
   gap: var(--s4);
 }
+/* Par rangées de dix : on compte les lits d'un regard. */
 .bed-units {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(10, 14px);
   gap: 4px;
   margin-block-start: 8px;
 }
 .bed-units i {
   width: 14px;
   height: 10px;
-  border: 1.5px solid var(--abyss-muted);
+  border: 1.5px solid var(--line-strong);
   border-radius: 3px;
 }
 .bed-units i.taken {
-  background: var(--abyss-accent);
-  border-color: var(--abyss-accent);
+  background: var(--chart);
+  border-color: var(--chart);
 }
 .bed-bar,
 .method-bar {
@@ -484,12 +750,12 @@ hr {
   height: 10px;
   border-radius: 4px;
   overflow: hidden;
-  background: var(--abyss-line);
+  background: var(--line);
 }
 .bed-bar i {
   display: block;
   height: 100%;
-  background: var(--abyss-accent);
+  background: var(--chart);
 }
 .vigilance h2 {
   display: flex;
@@ -531,6 +797,18 @@ hr {
   grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr));
   gap: var(--s4);
 }
+/* Cinq cartes : trois puis deux, sans trou en fin de rangée. */
+@container page (min-width: 1000px) {
+  .dash-cols {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+  .dash-cols > * {
+    grid-column: span 2;
+  }
+  .dash-cols > :nth-child(n + 4) {
+    grid-column: span 3;
+  }
+}
 .methods {
   display: grid;
   gap: 12px;
@@ -561,12 +839,12 @@ hr {
   gap: var(--s5);
 }
 /* Quatre courbes : 1, 2 ou 4 de front, jamais 3 et une orpheline. */
-@media (min-width: 1100px) {
+@container page (min-width: 900px) {
   .trends {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
-@media (min-width: 1700px) {
+@container page (min-width: 1500px) {
   .trends {
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }
@@ -628,7 +906,7 @@ hr {
   stroke: var(--card);
   stroke-width: 2;
 }
-@media (max-width: 900px) {
+@container page (max-width: 900px) {
   .hero {
     grid-template-columns: 1fr 1fr;
     padding: 18px;
@@ -642,16 +920,7 @@ hr {
 /* Espace patient : pensé d'abord pour le téléphone. */
 .patient {
   min-height: 100dvh;
-}
-.patient .bar {
-  background: var(--abyss);
-  border: 0;
-}
-.patient .bar button {
-  color: var(--abyss-ink);
-}
-.patient .bar button:hover {
-  background: var(--abyss-2);
+  background: var(--bg);
 }
 .patient-brand {
   font: 700 1.05rem / 1.2 var(--font-display);
@@ -680,7 +949,10 @@ hr {
   }
 }
 .patient main {
+  container: page / inline-size;
   max-width: 1000px;
+  margin-inline: auto;
+  padding: var(--s4);
 }
 .patient-hello {
   margin-block-end: var(--s4);
@@ -691,14 +963,33 @@ hr {
   place-items: center;
   min-height: calc(100dvh - 160px);
 }
-.login > .isobaths {
-  color: var(--chart);
-  width: min(900px, 100%);
-}
 .login > section {
   position: relative;
   width: min(440px, 100%);
   padding: 26px;
+}
+.patient:has(.login) {
+  background:
+    radial-gradient(560px 420px at 50% 44%, hsl(198 65% 46% / 0.14), transparent),
+    linear-gradient(135deg, var(--bg) 50%, var(--brand-soft));
+}
+.login-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin-block: var(--s4) 0;
+  padding: var(--s4) 0 0;
+  border-block-start: 1px solid var(--line);
+  color: var(--muted);
+  font-size: var(--t-sm);
+  font-weight: 600;
+  text-align: center;
+  list-style: none;
+}
+.login-tabs li {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
 }
 .login .primary {
   width: 100%;
@@ -725,7 +1016,7 @@ hr {
 }
 
 /* Petits écrans : pas de liste qui défile dans une page qui défile déjà. */
-@media (max-width: 900px) {
+@container page (max-width: 900px) {
   .alert-list {
     max-height: none;
   }
@@ -889,4 +1180,15 @@ input.short {
   fill: none;
   stroke: var(--crit-fill);
   stroke-width: 3;
+}
+
+/* Stock de la pharmacie sous un médicament : une information, sans couleur médicale. */
+.rx-stock {
+  display: block;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+.rx-stock[data-available="0"] {
+  color: inherit;
+  font-weight: 650;
 }

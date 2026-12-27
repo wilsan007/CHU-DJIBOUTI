@@ -1,5 +1,6 @@
 import {
   Component,
+  useContext,
   useCallback,
   useEffect,
   useId,
@@ -13,7 +14,8 @@ import {
 import { createPortal } from "react-dom";
 import { ApiError, getPending, subscribePending } from "./api.ts";
 import { t } from "./i18n.ts";
-import { Icon, Isobaths, type IconName } from "./icons.tsx";
+import { Icon, type IconName } from "./icons.tsx";
+import { TitleBar } from "./shell/windows.tsx";
 
 /* ------------------------------------------------------------------ messages */
 
@@ -319,7 +321,6 @@ export function Empty({
 }): ReactNode {
   return (
     <div className={big ? "empty big" : "empty"}>
-      {big && <Isobaths />}
       <span className="empty-icon">
         <Icon name={icon} size={big ? 28 : 22} />
       </span>
@@ -331,6 +332,7 @@ export function Empty({
 
 /* ------------------------------------------------------------------ mise en page */
 
+/** Titre et actions d'un écran, posés dans la barre de titre de sa fenêtre (dans la page quand il n'y en a pas). */
 export function PageHead({
   title,
   sub,
@@ -340,7 +342,9 @@ export function PageHead({
   sub?: ReactNode;
   children?: ReactNode;
 }): ReactNode {
-  return (
+  const bar = useContext(TitleBar);
+  if (bar === null) return null;
+  const head = (
     <header className="page-head">
       <div>
         <h1>{title}</h1>
@@ -349,6 +353,39 @@ export function PageHead({
       {children && <div className="page-tools">{children}</div>}
     </header>
   );
+  return bar ? createPortal(head, bar) : head;
+}
+
+/**
+ * Halo de sélection (`::before` de la barre) qui glisse jusqu'à l'élément `.active`, et garde celui-ci visible dans une barre
+ * qui défile. Purement visuel : l'état est porté par `aria-current`.
+ */
+export function useGlider(bar: RefObject<HTMLElement | null>, ...when: unknown[]): void {
+  useEffect(() => {
+    const el = bar.current;
+    const tab = el?.querySelector<HTMLElement>(".active");
+    if (!el || !tab) return undefined;
+    const place = (): void => {
+      el.style.setProperty("--gx", `${tab.offsetLeft}px`);
+      el.style.setProperty("--gy", `${tab.offsetTop}px`);
+      el.style.setProperty("--gw", `${tab.offsetWidth}px`);
+      el.style.setProperty("--gh", `${tab.offsetHeight}px`);
+      const a = el.getBoundingClientRect();
+      const b = tab.getBoundingClientRect();
+      el.scrollBy({ left: b.left + b.width / 2 - (a.left + a.width / 2) });
+    };
+    place();
+    // Première pose sans mouvement ; les suivantes glissent.
+    const frame = requestAnimationFrame(() => (el.dataset.glide = "on"));
+    // Rotation, texte agrandi ou autre langue : la barre ou ses éléments changent de taille.
+    const watch = new ResizeObserver(place);
+    watch.observe(el);
+    for (const child of el.children) watch.observe(child);
+    return () => {
+      cancelAnimationFrame(frame);
+      watch.disconnect();
+    };
+  }, when);
 }
 
 /** Onglets d'un écran. `count` : ce qui attend une action, visible sans ouvrir l'onglet. */
@@ -366,25 +403,9 @@ export function Tabs<T extends string>({
   label: (tab: T) => string;
 }): ReactNode {
   const bar = useRef<HTMLElement>(null);
-  // Téléphone : l'onglet actif reste visible dans la barre qui défile.
-  useEffect(() => {
-    const el = bar.current;
-    if (!el) return undefined;
-    const center = (): void => {
-      const tab = el.querySelector<HTMLElement>(".active");
-      if (!tab) return;
-      const a = el.getBoundingClientRect();
-      const b = tab.getBoundingClientRect();
-      el.scrollBy({ left: b.left + b.width / 2 - (a.left + a.width / 2) });
-    };
-    center();
-    // Rotation de l'appareil ou texte agrandi : la barre change de largeur.
-    const watch = new ResizeObserver(center);
-    watch.observe(el);
-    return () => watch.disconnect();
-  }, [current]);
+  useGlider(bar, current, tabs.length);
   return (
-    <nav ref={bar} aria-label={name} className="subtabs">
+    <nav ref={bar} aria-label={name} className="subtabs glide">
       {tabs.map((x) => (
         <button
           key={x}
@@ -417,7 +438,9 @@ export function Split({
   const [view, setView] = useState<"list" | "detail">("detail");
   const show = (next: "list" | "detail"): void => {
     setView(next);
-    if (window.matchMedia("(max-width: 900px)").matches)
+    // Une seule des deux à la fois : la fenêtre est étroite (téléphone, ou fenêtres côte à côte).
+    const back = root.current?.querySelector(".back-to-list, .open-detail");
+    if (back && getComputedStyle(back).getPropertyValue("--single"))
       setTimeout(() => {
         root.current?.scrollIntoView({ block: "start" });
         root.current
@@ -472,7 +495,7 @@ export function Lane({
   );
 }
 
-/** Bande abysse du patient en cours : reste visible pendant qu'on agit, avec ses allergies. */
+/** Bande du patient en cours : reste visible pendant qu'on agit, avec ses allergies. */
 export function PatientBand({
   name,
   id,
@@ -485,8 +508,7 @@ export function PatientBand({
   children?: ReactNode;
 }): ReactNode {
   return (
-    <div className="patient-band abyss">
-      <Isobaths />
+    <div className="patient-band">
       <h2>
         {name} {id && <span className="code">{id}</span>}
       </h2>

@@ -4,7 +4,7 @@
 // décès), annulation d'une décision, registre ; rattachement d'identité, file d'attente et écran d'appel ; arabe et téléphone.
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
-import { api, chromium, confirmed, importCatalogs, login, shot } from "./lib.mjs";
+import { api, chromium, confirmed, importCatalogs, login, shot, settled } from "./lib.mjs";
 
 const axePath = createRequire(import.meta.url).resolve("axe-core/axe.min.js");
 const suffix = String(Date.now()).slice(-6);
@@ -16,17 +16,18 @@ for (let i = 2; new Date(`${day}T00:00:00Z`).getUTCDay() !== 0; i += 1) day = lo
 
 await importCatalogs();
 await api("dev-doctor", "/api/me", { expect: 200 }); // un compte est connu du portail après sa première connexion
-for (const [kind, csv] of [
-  [
-    "departments",
-    "code,libelle_fr,libelle_ar,type,responsable,date_maj\nBLOC,Bloc opératoire,غرفة العمليات,clinical,Test,2026-11-01\n",
-  ],
-  [
-    "acts",
-    "code,libelle_fr,libelle_ar,tarif_fdj,service,categorie,responsable,date_maj\nURG-ACC,Consultation aux urgences,استشارة الطوارئ,3000,URG,consultation,Test,2026-11-01\nBLOC-ESSAI,Intervention d'essai,عملية تجريبية,50000,BLOC,autre,Test,2026-11-01\nHOSP-NUIT,Nuit d'hospitalisation,ليلة,4000,HOSP,hospitalisation,Test,2026-11-01\n",
-  ],
-])
-  await api("dev-admin", `/api/catalog/${kind}/import`, { method: "POST", csv });
+// Le bloc n'existe pas sur une base neuve ; 409 = déjà créé par un passage précédent.
+const bloc = await api("dev-admin", "/api/catalog/departments", {
+  method: "POST",
+  body: { code: "BLOC", nameFr: "Bloc opératoire", nameAr: "غرفة العمليات" },
+});
+assert.ok([200, 201, 409].includes(bloc.status), `service BLOC : ${bloc.status}`);
+const acts = await api("dev-admin", "/api/catalog/acts/import", {
+  method: "POST",
+  csv: "code,libelle_fr,libelle_ar,tarif_fdj,service,categorie,responsable,date_maj\nURG-ACC,Consultation aux urgences,استشارة الطوارئ,3000,URG,consultation,Test,2026-11-01\nBLOC-ESSAI,Intervention d'essai,عملية تجريبية,50000,BLOC,autre,Test,2026-11-01\nHOSP-1J,Nuit d'hospitalisation,ليلة,4000,HOSP,hospitalisation,Test,2026-11-01\n",
+  expect: 200,
+});
+assert.deepEqual(acts.data.rejected, [], "actes d'essai refusés");
 
 const newPatient = async (givenName) =>
   (
@@ -87,6 +88,7 @@ const pick = async (scope, q) => {
 const clean = async (page, what) => {
   await page.waitForFunction(() => !document.querySelector("main .skeleton"));
   if (!(await page.evaluate(() => Boolean(window.axe)))) await page.addScriptTag({ path: axePath });
+  await settled(page);
   const bad = await page.evaluate(async () => {
     const r = await window.axe.run("main", { runOnly: ["wcag2a", "wcag2aa", "wcag21aa"] });
     return r.violations.map((v) => `${v.id} : ${v.nodes[0]?.html.slice(0, 160)}`);

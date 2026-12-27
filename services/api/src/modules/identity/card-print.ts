@@ -1,6 +1,7 @@
 import { esc } from "../../common/html.ts";
 import { qrSvg } from "../../common/qr.ts";
 import { cardPayload } from "./card.ts";
+import { birthText } from "./interface.ts";
 import type { Patient } from "./types.ts";
 
 /**
@@ -16,6 +17,6 @@ export function renderCardHtml(p: Patient): string {
 .id{flex:1;font-size:11px}.brand{font-weight:700;color:#0b6b53;font-size:12px}h1{font-size:14px;margin:3mm 0 1mm}
 code{font-size:10px}</style></head><body>
 <div class="card"><div class="id"><div class="brand">CHU de Djibouti · مستشفى جيبوتي الجامعي</div>
-<h1>${esc(name)}</h1>N° ${esc(p.identifier)}<br>${esc(p.birthDate ?? "")}<br><code>${esc(payload)}</code></div>
+<h1>${esc(name)}</h1>N° ${esc(p.identifier)}<br>${esc(birthText(p))}<br><code>${esc(payload)}</code></div>
 <div data-qr="card">${qrSvg(payload, 110)}</div></div></body></html>`;
 }

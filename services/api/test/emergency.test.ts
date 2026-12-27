@@ -257,6 +257,10 @@ test("box : un seul patient par box, libéré à la sortie ; un box occupé ne s
   assert.equal((await put(a.id, "BOX-1")).status, 200);
   assert.equal(code(await put(b.id, "BOX-1")), "box_occupied");
   assert.equal(code(await put(b.id, "BOX-9")), "unknown_box");
+  const seen = (await call("direction", "GET", "/api/dashboard")).body.emergency;
+  assert.equal(seen.boxes.find((x: { code: string }) => x.code === "BOX-1").occupied, true);
+  assert.equal(seen.boxes.find((x: { code: string }) => x.code === "BOX-2").occupied, false);
+  assert.equal(seen.patientsPresent, (await board()).patients.length);
   const box = { labelFr: "Box 1", labelAr: "غرفة 1" };
   const close = await call("admin", "PUT", "/api/emergency/boxes/BOX-1", { ...box, active: false });
   assert.equal(code(close), "box_occupied");

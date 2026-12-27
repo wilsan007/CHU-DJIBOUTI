@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
-import { api, chromium, confirmed, importCatalogs, login, shot, sleep } from "./lib.mjs";
+import { api, chromium, confirmed, importCatalogs, login, shot, sleep, settled } from "./lib.mjs";
 
 const axePath = createRequire(import.meta.url).resolve("axe-core/axe.min.js");
 const suffix = String(Date.now()).slice(-6);
@@ -19,6 +19,7 @@ const until = async (fn, what) => {
 };
 const clean = async (page, what) => {
   if (!(await page.evaluate(() => Boolean(window.axe)))) await page.addScriptTag({ path: axePath });
+  await settled(page);
   const bad = await page.evaluate(async () => {
     const r = await window.axe.run("main", { runOnly: ["wcag2a", "wcag2aa", "wcag21aa"] });
     return r.violations.map((v) => `${v.id} : ${v.nodes[0]?.html.slice(0, 160)}`);

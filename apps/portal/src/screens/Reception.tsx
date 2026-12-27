@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { api, ApiError, can, invalidFields } from "../api.ts";
-import { PatientSearch, showDate } from "../care.tsx";
+import { PatientSearch, duration, showBirth } from "../care.tsx";
 import { DepartmentPicker, useDepartment } from "../department.tsx";
 import { label, t } from "../i18n.ts";
 import { Icon } from "../icons.tsx";
@@ -166,7 +166,7 @@ function Desk(): ReactNode {
                       <span className="flag abnormal">{t("patient.unconfirmed")}</span>
                     )}
                     <span className="muted">
-                      {[p.birthDate, p.phone].filter(Boolean).join(" · ")}
+                      {[p.birthDate && showBirth(p), p.phone].filter(Boolean).join(" · ")}
                     </span>
                   </button>
                 </li>
@@ -357,10 +357,7 @@ function LinkIdentity({
   const facts: [string, (p: Patient) => string][] = [
     ["reception.familyName", nameOf],
     ["reception.sex", (p) => (p.sex ? t(`reception.sex.${p.sex}`) : "—")],
-    [
-      "reception.birthDate",
-      (p) => (p.ageEstimated ? `≈ ${(p.birthDate ?? "").slice(0, 4)}` : showDate(p.birthDate)),
-    ],
+    ["reception.birthDate", showBirth],
     ["reception.phone", (p) => p.phone ?? "—"],
   ];
   return (
@@ -482,7 +479,9 @@ function Waiting(): ReactNode {
             </span>
             <span className="row-flags">
               <span className="badge">{t(`queue.status.${e.status}`)}</span>
-              <span className="muted">{t("doctor.waiting", { minutes: e.waitingMinutes })}</span>
+              <span className="muted">
+                {t("doctor.waiting", { time: duration(e.waitingMinutes) })}
+              </span>
               {e.settled === false && <span className="badge unpaid">{t("doctor.unpaid")}</span>}
             </span>
             {can("queue:manage") && (
@@ -676,7 +675,7 @@ export function NewPatient({
                     <span className="code">{c.patient.identifier}</span>
                   </span>
                   <span className="muted">
-                    {c.patient.birthDate} · {t("reception.sameOne")}
+                    {showBirth(c.patient)} · {t("reception.sameOne")}
                   </span>
                 </button>
               </li>
@@ -763,7 +762,7 @@ function Admission({
       <PatientBand
         name={nameOf(patient)}
         id={patient.identifier}
-        meta={[patient.birthDate, patient.phone].filter(Boolean).join(" · ")}
+        meta={[patient.birthDate && showBirth(patient), patient.phone].filter(Boolean).join(" · ")}
       />
       <Notice keep>{notice}</Notice>
       {patient.kind === "provisional" && (

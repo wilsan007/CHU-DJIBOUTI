@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { api, can, type Me } from "../api.ts";
+import { BedTree, Spot, placeName } from "../beds.tsx";
 import { DepartmentPicker, useDepartment } from "../department.tsx";
 import { label, t } from "../i18n.ts";
-import { Icon } from "../icons.tsx";
 import {
   Btn,
   Empty,
@@ -38,6 +38,8 @@ interface Bed {
   ward: string;
   label: string;
   active: boolean;
+  floor: number | null;
+  room: string | null;
   occupied: boolean;
   stay: { id: string; number: string; patient: Patient | null } | null;
 }
@@ -181,65 +183,60 @@ const STATUS_CLASS: Record<string, string> = {
   admitted: "badge go",
 };
 
-/** Plan des lits par unité : libre ou occupé se lit au mot et au motif, pas seulement à la couleur. */
+/** Plan des lits par service, étage et chambre. Un lit occupé ouvre le séjour de son patient. */
 function Beds({ onOpen }: { onOpen: (stayId: string) => void }): ReactNode {
   const live = useLive(
-    useCallback(async () => (await api<{ beds: Bed[] }>("/api/beds")).beds, []),
+    useCallback(
+      async () =>
+        (await api<{ beds: Bed[] }>("/api/beds")).beds
+          .filter((b) => b.active || b.occupied)
+          .map((bed) => ({
+            bed,
+            ward: bed.ward,
+            floor: bed.floor,
+            room: bed.room,
+            total: bed.active ? 1 : 0,
+            occupied: bed.occupied ? 1 : 0,
+          })),
+      [],
+    ),
     5000,
   );
-  const wards = [...new Set((live.data ?? []).map((b) => b.ward))];
   return (
-    <div className="stack">
+    <div className="card">
+      <h2 className="visually-hidden">{t("beds.title")}</h2>
       <ErrorBox error={live.error} />
       {!live.data && !live.error && <Skeleton />}
-      {live.data?.length === 0 && (
-        <div className="card">
-          <Empty icon="hosp">{t("hosp.noBeds")}</Empty>
-        </div>
+      {live.data?.length === 0 && <Empty icon="hosp">{t("hosp.noBeds")}</Empty>}
+      {live.data && live.data.length > 0 && (
+        <BedTree
+          name="hosp"
+          places={live.data}
+          room={(rows) => (
+            <ul className="spots">
+              {rows.map(({ bed }) => (
+                <li
+                  key={bed.code}
+                  className={bed.occupied ? "spot taken" : "spot"}
+                  data-bed={bed.code}
+                  data-occupied={bed.occupied}
+                >
+                  {bed.stay ? (
+                    <button type="button" onClick={() => onOpen(bed.stay?.id ?? "")}>
+                      <Spot name={bed.label} taken>
+                        <strong>{bed.stay.patient?.name}</strong>
+                        <span className="code">{bed.stay.number}</span>
+                      </Spot>
+                    </button>
+                  ) : (
+                    <Spot name={bed.label} taken={bed.occupied} />
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+        />
       )}
-      <div className="wards">
-        {wards.map((ward) => {
-          const beds = (live.data ?? []).filter((b) => b.ward === ward);
-          return (
-            <div key={ward} className="card">
-              <h2>
-                {ward}{" "}
-                <span className="badge">
-                  {t("hosp.wardFree", { n: beds.filter((b) => !b.occupied).length })}
-                </span>
-              </h2>
-              <div className="bedmap">
-                {beds.map((b) => (
-                  <article
-                    key={b.code}
-                    className={b.occupied ? "bed taken" : "bed"}
-                    data-bed={b.code}
-                    data-occupied={b.occupied}
-                  >
-                    <h3>
-                      <Icon name="hosp" />
-                      {b.label}
-                    </h3>
-                    {b.occupied ? (
-                      <>
-                        <p>{b.stay?.patient?.name}</p>
-                        {b.stay && (
-                          <button className="ghost" onClick={() => onOpen(b.stay?.id ?? "")}>
-                            <span className="code">{b.stay.number}</span>
-                            <Icon name="forward" size={16} />
-                          </button>
-                        )}
-                      </>
-                    ) : (
-                      <p className="muted">{t("hosp.free")}</p>
-                    )}
-                  </article>
-                ))}
-              </div>
-            </div>
-          );
-        })}
-      </div>
     </div>
   );
 }
@@ -281,7 +278,7 @@ function StayPanel({
       .then(setActs)
       .catch(() => setActs([]));
     api<{ beds: Bed[] }>("/api/beds")
-      .then((r) => setBeds(r.beds.filter((b) => !b.occupied)))
+      .then((r) => setBeds(r.beds))
       .catch(() => setBeds([]));
     return () => clearInterval(timer);
   }, [load]);
@@ -300,6 +297,9 @@ function StayPanel({
   };
 
   if (!d) return stale ? <ErrorBox error={stale} /> : <Skeleton />;
+  const free = beds.filter((b) => b.active && !b.occupied);
+  const freeWards = [...new Set(free.map((b) => b.ward))];
+  const own = beds.find((b) => b.code === d.bedCode);
   const careActs = acts.filter((a) => a.category === "hospitalization" && a.code !== NIGHT_ACT);
   const heavyActs = acts.filter((a) => a.category !== "consultation" && a.code !== NIGHT_ACT);
   return (
@@ -307,7 +307,9 @@ function StayPanel({
       <PatientBand
         name={d.patient?.name}
         id={d.patient?.identifier}
-        meta={[d.number, d.bedCode].filter(Boolean).join(" · ")}
+        meta={[d.number, own ? `${own.ward} · ${placeName(own)}` : d.bedCode]
+          .filter(Boolean)
+          .join(" · ")}
       >
         <span className={STATUS_CLASS[d.status] ?? "badge"}>{t(`hosp.status.${d.status}`)}</span>
       </PatientBand>
@@ -331,10 +333,16 @@ function StayPanel({
           <div className="inline">
             <select aria-label={t("hosp.bed")} value={bed} onChange={(e) => setBed(e.target.value)}>
               <option value="">{t("hosp.bed.choose")}</option>
-              {beds.map((b) => (
-                <option key={b.code} value={b.code}>
-                  {b.label}
-                </option>
+              {freeWards.map((ward) => (
+                <optgroup key={ward} label={ward}>
+                  {free
+                    .filter((b) => b.ward === ward)
+                    .map((b) => (
+                      <option key={b.code} value={b.code}>
+                        {placeName(b)}
+                      </option>
+                    ))}
+                </optgroup>
               ))}
             </select>
             <Btn

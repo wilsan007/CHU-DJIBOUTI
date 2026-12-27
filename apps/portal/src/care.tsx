@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { api, ApiError, invalidFields } from "./api.ts";
 import { t } from "./i18n.ts";
 import { Btn, ErrorBox, Modal, Notice, ScrollTable, SearchBox, useDraft } from "./ui.tsx";
@@ -16,6 +16,12 @@ export interface FieldSpec {
   options?: readonly string[];
   /** Préfixe des clés de texte des options ; par défaut `care.opt.` ; vide : l'option s'affiche telle quelle. */
   optionPrefix?: string;
+  /** Nom d'une option qui vient du catalogue (service, article) et non des textes. */
+  optionLabel?: (option: string) => string;
+  /** Clé du texte affiché quand rien n'est choisi, si ce choix a un sens (« tous les services »). */
+  emptyLabel?: string;
+  /** Valeurs déjà connues, proposées pendant la frappe d'une ligne. */
+  suggest?: readonly string[];
   required?: boolean;
 }
 export type Values = Record<string, unknown>;
@@ -24,6 +30,7 @@ export interface Person {
   identifier: string;
   name: string;
   birthDate: string | null;
+  ageEstimated?: boolean;
   sex: string | null;
 }
 export interface CareRow {
@@ -36,10 +43,28 @@ export interface CareRow {
 
 const DJIBOUTI = 3 * 3_600_000;
 const local = (at: number): string => new Date(at + DJIBOUTI).toISOString();
+/** Durée lisible d'un coup d'œil : « 45 min », puis « 2 h 05 ». */
+export const duration = (minutes: number): string =>
+  minutes < 60
+    ? t("emer.minutes", { n: minutes })
+    : t("emer.hours", { h: Math.floor(minutes / 60), m: String(minutes % 60).padStart(2, "0") });
 export const todayLocal = (): string => local(Date.now()).slice(0, 10);
 export const nowLocal = (): string => local(Date.now()).slice(0, 16);
 export const showDate = (d: string | null | undefined): string =>
   d ? `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)}` : "—";
+/** Naissance d'un patient. Âge déclaré : « ≈ 1986 », jamais le jour fictif qui sert aux calculs. */
+export const showBirth = (p: {
+  birthDate: string | null;
+  ageEstimated?: boolean | undefined;
+}): string =>
+  p.ageEstimated && p.birthDate ? `≈ ${p.birthDate.slice(0, 4)}` : showDate(p.birthDate);
+/** « 32 ans », ou « ≈ 40 ans » quand l'âge a seulement été déclaré. */
+export const showAge = (
+  p: { age: number | null; ageEstimated?: boolean | undefined } | null,
+): string | null =>
+  p === null || p.age === null
+    ? null
+    : `${p.ageEstimated ? "≈ " : ""}${t("patient.age", { n: p.age })}`;
 export const showTime = (iso: string): string => {
   const at = local(Date.parse(iso));
   return `${showDate(at)} ${at.slice(11, 16)}`;
@@ -49,7 +74,11 @@ const number = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 3 });
 export const fieldName = (f: FieldSpec): string =>
   `${t(f.label ?? `care.${f.key}`)}${f.unit ? ` (${f.unit})` : ""}`;
 const optionName = (f: FieldSpec, o: string): string =>
-  f.optionPrefix === "" ? o : t(`${f.optionPrefix ?? "care.opt."}${o}`);
+  f.optionLabel
+    ? f.optionLabel(o)
+    : f.optionPrefix === ""
+      ? o
+      : t(`${f.optionPrefix ?? "care.opt."}${o}`);
 
 /** Valeur enregistrée, en toutes lettres. */
 export function showValue(f: FieldSpec, value: unknown): string {
@@ -109,6 +138,7 @@ export function Fields({
   path?: string;
 }): ReactNode {
   const set = (key: string, v: unknown): void => onChange({ ...values, [key]: v });
+  const listId = useId();
   return (
     <div className="care-fields">
       {fields.map((f) => {
@@ -154,7 +184,7 @@ export function Fields({
             {name}
             {f.type === "choice" || f.type === "bool" ? (
               <select {...common} value={text} onChange={(e) => set(f.key, e.target.value)}>
-                <option value="">{t("forms.unanswered")}</option>
+                <option value="">{t(f.emptyLabel ?? "forms.unanswered")}</option>
                 {(f.type === "bool" ? ["true", "false"] : (f.options ?? [])).map((o) => (
                   <option key={o} value={o}>
                     {f.type === "bool"
@@ -177,9 +207,17 @@ export function Fields({
                   f.type === "date" ? "date" : f.type === "datetime" ? "datetime-local" : "text"
                 }
                 inputMode={f.type === "number" ? "decimal" : undefined}
+                list={f.suggest ? `${listId}-${f.key}` : undefined}
                 value={text}
                 onChange={(e) => set(f.key, e.target.value)}
               />
+            )}
+            {f.suggest && (
+              <datalist id={`${listId}-${f.key}`}>
+                {f.suggest.map((s) => (
+                  <option key={s} value={s} />
+                ))}
+              </datalist>
             )}
             {error && <small className="field-error">{error}</small>}
           </label>
@@ -210,8 +248,9 @@ export function RecordForm({
   const [draft, setDraft] = useDraft<Values>(draftKey);
   const [error, setError] = useState<unknown>(null);
   const [notice, setNotice] = useState("");
-  const first = useRef(initial());
-  const values = draft ?? first.current;
+  // Vidé après un enregistrement : le formulaire repart alors des valeurs relues, pas de celles d'avant.
+  const first = useRef<Values | null>(null);
+  const values = draft ?? (first.current ??= initial());
   const missing = fields.some((f) => f.required && toSend(f, values[f.key]) === undefined);
   const save = async (): Promise<void> => {
     setError(null);
@@ -220,7 +259,7 @@ export function RecordForm({
       const done = await onSubmit(sendValues(fields, values));
       if (done === null) return;
       setDraft(null);
-      first.current = initial();
+      first.current = null;
       setNotice(done);
     } catch (e) {
       setError(e);
@@ -371,6 +410,7 @@ interface Hit {
   givenName: string | null;
   familyName: string | null;
   birthDate: string | null;
+  ageEstimated?: boolean;
 }
 export function PatientSearch({
   label,
@@ -419,7 +459,7 @@ export function PatientSearch({
                 {[p.givenName, p.familyName].filter(Boolean).join(" ") || p.identifier}
               </strong>{" "}
               <span className="muted">
-                {p.identifier} · {showDate(p.birthDate)}
+                {p.identifier} · {showBirth(p)}
               </span>
             </button>
           </li>

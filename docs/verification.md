@@ -157,6 +157,23 @@ Chaque ligne a un test automatique, sauf indication contraire.
 - `parcours-complet`, remis à jour, passe jusqu'à l'espace patient, qui demande une passerelle SMS factice. **Non rejoués** : les autres scénarios.
 - Les ordonnances signées avant cette correction portent toutes « voie orale » et ne se modifient pas.
 
+### Lits par service, Orthanc et HTTPS (27 décembre 2026)
+
+- **Lits** : `hosp.beds` reçoit l'étage et la chambre (migration `0070_bed_places.sql`, facultatifs). Tests de l'API : plan des lits,
+  mêmes totaux au tableau de bord, box des urgences. Navigateur : `lits.mjs` (administrateur, infirmier, direction).
+- **Orthanc réel** : `pacs.mjs` rejoué contre `orthancteam/orthanc` (Orthanc 1.13.1) : liste de travail lue par C-FIND, étude rattachée par
+  accession, étude d'un autre patient refusée. Les images passent par l'API REST d'Orthanc, pas par un appareil.
+- **Défaut corrigé** : quand l'âge est seulement déclaré, l'appareil recevait le 1er juillet comme naissance ; il reçoit maintenant un champ vide.
+- **HTTPS** : `https-auth.mjs` rejoué derrière la configuration Nginx de production (`nginx:1.27-alpine`, certificat de test, Keycloak sous
+  `/auth`) : connexion, écrans du médecin, déconnexion, aucune violation de la CSP, connexions répétées freinées, TLS 1.1 refusé.
+- **Non vérifié** : appareil d'imagerie réel, certificat réel, plan réel des lits du CHU.
+
+### Stock de la pharmacie pendant la prescription (27 décembre 2026)
+
+- Le médecin lit la quantité délivrable sous chaque médicament : recherche, lignes de l'ordonnance, révision et renouvellement. Dépôts de
+  pharmacie et lots non périmés seulement. Une rupture ou une lecture impossible n'empêche pas de prescrire.
+- `pnpm run test` : **352 tests sur 352**. Navigateur : `consultation`, `lab-pharmacy`, `parcours-complet` ; rendu sombre, téléphone et arabe.
+
 ## Toujours non vérifié
 
 - **Workflow GitHub Actions** : YAML valide et étapes rejouées à la main, mais jamais exécuté sur GitHub (pas de dépôt distant).

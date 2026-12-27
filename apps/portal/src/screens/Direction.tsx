@@ -1,8 +1,9 @@
 import { useCallback, useState, type ReactNode } from "react";
 import { api, can } from "../api.ts";
 import { Trend, type Point } from "../charts.tsx";
+import { BedTree, Spot, Units, type Place } from "../beds.tsx";
 import { label, t } from "../i18n.ts";
-import { Icon, Isobaths } from "../icons.tsx";
+import { Icon } from "../icons.tsx";
 import { Revenue } from "../Revenue.tsx";
 import { Callout, ErrorBox, PageHead, ScrollTable, Skeleton, fdj, useLive } from "../ui.tsx";
 
@@ -36,8 +37,15 @@ interface Dashboard {
   hospitalization: {
     totalBeds: number;
     occupiedBeds: number;
+    /** Absent des API antérieures. */
+    places?: Place[];
     admittedToday: number;
     dischargedToday: number;
+  };
+  /** Absent des API antérieures. */
+  emergency?: {
+    boxes: { code: string; labelFr: string; labelAr: string; occupied: boolean }[];
+    patientsPresent: number;
   };
   staff: {
     active: number;
@@ -233,8 +241,7 @@ export function Direction(): ReactNode {
       {!d && !live.error && <Skeleton rows={6} />}
       {d && (
         <div className={d.date === date ? "dash" : "dash stale"}>
-          <div className="hero abyss">
-            <Isobaths />
+          <div className="hero">
             <Tile
               id="collected"
               label={t("direction.revenue.collected")}
@@ -253,9 +260,14 @@ export function Direction(): ReactNode {
                 <bdi dir="ltr">{`${d.hospitalization.occupiedBeds} / ${d.hospitalization.totalBeds}`}</bdi>
               }
             >
-              <Beds taken={d.hospitalization.occupiedBeds} total={d.hospitalization.totalBeds} />
+              <Units taken={d.hospitalization.occupiedBeds} total={d.hospitalization.totalBeds} />
+              <button type="button" className="ghost tile-link" onClick={showBeds}>
+                {t("beds.see")}
+              </button>
             </Tile>
           </div>
+
+          <BedsByWard d={d} />
 
           <Vigilance d={d} />
 
@@ -369,23 +381,55 @@ export function Direction(): ReactNode {
   );
 }
 
-/** Un carré par lit : plein = occupé, vide = libre. Le texte voisin porte les chiffres. */
-function Beds({ taken, total }: { taken: number; total: number }): ReactNode {
-  if (total === 0) return null;
-  if (total > 90)
-    return (
-      <span className="bed-bar" aria-hidden="true">
-        <i style={{ inlineSize: `${(taken / total) * 100}%` }} />
-      </span>
-    );
+/**
+ * Où sont les lits occupés : par service, étage et chambre, plus les box des urgences, comptés à part.
+ * Des nombres seulement : aucun patient.
+ */
+function BedsByWard({ d }: { d: Dashboard }): ReactNode {
+  const boxes = d.emergency?.boxes ?? [];
+  const taken = boxes.filter((b) => b.occupied).length;
   return (
-    <span className="bed-units" aria-hidden="true">
-      {Array.from({ length: total }, (_, i) => (
-        <i key={i} className={i < taken ? "taken" : undefined} />
-      ))}
-    </span>
+    <div className="card" id="beds-by-ward" tabIndex={-1} data-beds-by-ward>
+      <h2>{t("beds.title")}</h2>
+      <BedTree
+        name="direction"
+        places={d.hospitalization.places ?? []}
+        {...(boxes.length > 0 && {
+          extra: {
+            id: "#boxes",
+            name: t("beds.emergency"),
+            taken,
+            total: boxes.length,
+            body: (
+              <>
+                <p className="muted">
+                  {t("beds.emergency.present", { n: d.emergency?.patientsPresent ?? 0 })}
+                </p>
+                <ul className="spots">
+                  {boxes.map((b) => (
+                    <li
+                      key={b.code}
+                      className={b.occupied ? "spot taken" : "spot"}
+                      data-box={b.code}
+                    >
+                      <Spot name={label(b.labelFr, b.labelAr)} taken={b.occupied} />
+                    </li>
+                  ))}
+                </ul>
+              </>
+            ),
+          },
+        })}
+      />
+    </div>
   );
 }
+/** Des lits au détail : la carte est plus bas quand la fenêtre est petite. */
+const showBeds = (): void => {
+  const card = document.getElementById("beds-by-ward");
+  card?.scrollIntoView({ block: "start" });
+  card?.focus({ preventScroll: true });
+};
 
 /** Ce qui demande une décision : les points non nuls d'abord et en évidence, les zéros discrets. */
 function Vigilance({ d }: { d: Dashboard }): ReactNode {

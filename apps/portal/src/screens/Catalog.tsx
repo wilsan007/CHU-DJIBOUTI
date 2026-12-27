@@ -16,6 +16,7 @@ import {
   fdj,
   useLive,
 } from "../ui.tsx";
+import { BedSettings } from "./BedSettings.tsx";
 import { ChildSettings } from "./ChildSettings.tsx";
 import { EmergencySettings } from "./EmergencySettings.tsx";
 
@@ -28,7 +29,8 @@ type Tab =
   | "drugs"
   | "forms"
   | "child"
-  | "emergency";
+  | "emergency"
+  | "beds";
 
 interface Department {
   code: string;
@@ -1231,6 +1233,7 @@ export function Catalog({ me }: { me: Me }): ReactNode {
     "forms",
     "child",
     "emergency",
+    ...(me.permissions.includes("admin:manage") ? (["beds"] as Tab[]) : []),
   ];
   return (
     <section>
@@ -1250,6 +1253,7 @@ export function Catalog({ me }: { me: Me }): ReactNode {
       {tab === "drugs" && <Drugs me={me} />}
       {tab === "forms" && <Forms />}
       {tab === "emergency" && <EmergencySettings />}
+      {tab === "beds" && <BedSettings />}
       {tab === "child" && (
         <ChildSettings
           importer={(onDone) => (

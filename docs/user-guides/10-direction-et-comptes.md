@@ -7,6 +7,9 @@
 - Choisissez le **jour**. Vous voyez **uniquement des chiffres** (aucun nom de patient) : admissions, demandes libérées par la
   caisse, **urgences à régulariser**, encaissé / avoirs / net par mode de paiement, stocks sous le seuil et lots périmés, attente
   moyenne, analyses en cours, lits occupés, agents en activité / de garde / en congé.
+- **Lits par service** : chaque service montre ses lits occupés et libres. Cliquez sur un service pour voir ses **étages** et ses
+  **chambres**. Les **box des urgences** sont sur leur propre ligne et ne sont pas comptés dans les lits d'hospitalisation. Les lits
+  montrent toujours la situation du moment, même si vous choisissez un autre jour.
 - **Statistiques par service** (bas de l'écran) : choisissez la période ; par service : consultations, actes terminés et
   délai moyen entre le paiement et la réalisation. Ce sont des **chiffres agrégés**, sans aucun nom de patient.
 - **Rapport de recettes** : par jour, service, caisse ou mode de paiement, avec les avoirs et le net ; « Télécharger (tableur) »
@@ -24,6 +27,8 @@
   date, ou retirez-le. Une modification de contenu crée une nouvelle version à valider (fiche 12).
 - **Catalogues → onglet « Services »** : cochez **« Rendez-vous en ligne »** pour les services où les patients peuvent réserver
   eux-mêmes depuis leur espace.
+- **Catalogues → onglet « Lits »** : rangez chaque lit dans son **service**, son **étage** et sa **chambre**, ajoutez-en un ou
+  désactivez-le (impossible tant qu'il est occupé). Un lit sans étage apparaît sous « Étage non précisé ».
 
 **À retenir** : donner à chacun **le rôle minimal** ; jamais de compte partagé ; retirer l'accès d'un agent qui part le jour même.
 
@@ -34,6 +39,8 @@
 - اختر **اليوم**. ترى **أرقامًا فقط** (بلا أسماء مرضى): الإدخالات، الطلبات المحرَّرة من الصندوق، **الحالات الحرجة للتسوية**، المحصَّل /
   الإشعارات الدائنة / الصافي حسب طريقة الدفع، المخزون دون الحد والدفعات المنتهية، متوسط الانتظار، التحاليل الجارية، الأسرّة المشغولة،
   الموظفون العاملون / المناوبون / في إجازة.
+- **الأسرّة حسب القسم**: يعرض كل قسم أسرّته المشغولة والشاغرة. اضغط على القسم لرؤية **طوابقه** و**غرفه**. **غرف فحص الطوارئ** في سطر
+  مستقل ولا تُحسب ضمن أسرّة الإيواء. تعرض الأسرّة دائمًا الوضع الحالي حتى لو اخترت يومًا آخر.
 - **إحصائيات حسب المصلحة** (أسفل الشاشة): اختر الفترة؛ لكل مصلحة: الاستشارات، الإجراءات المنجزة، ومتوسط المدة بين الدفع والإنجاز.
   هذه **أرقام مجمعة** دون أي اسم مريض.
 - **تقرير الإيرادات**: حسب اليوم أو القسم أو الصندوق أو طريقة الدفع، مع الإشعارات الدائنة والصافي؛ «تنزيل (جدول بيانات)» يعطي الملف.
@@ -49,5 +56,6 @@
 - **الفهارس ← تبويب «النماذج»**: اعتمد استمارة فحص تخصصي باسم **الطبيب المرجعي** والتاريخ، أو اسحبها. كل تعديل في المحتوى ينشئ
   إصدارًا جديدًا يحتاج إلى اعتماد (البطاقة ١٢).
 - **الفهارس ← تبويب «المصالح»**: فعّل **«مواعيد عبر الإنترنت»** للمصالح التي يستطيع المرضى الحجز فيها بأنفسهم.
+- **الفهارس ← تبويب «الأسرّة»**: رتّب كل سرير في **قسمه** و**طابقه** و**غرفته**، أو أضف سريرًا أو عطّله (غير ممكن ما دام مشغولًا).
 
 **للتذكير**: امنح كل شخص **أدنى دور لازم**؛ لا حساب مشترك؛ اسحب صلاحية الموظف المغادر في اليوم نفسه.
