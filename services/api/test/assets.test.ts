@@ -4,7 +4,7 @@ import { createTestApp, type TestApp } from "./support/app.ts";
 import { createTestDatabase, type TestDatabase } from "./support/db.ts";
 import { importCatalogs, makeCaller, type Caller } from "./support/scenario.ts";
 
-// P5-04 : inventaire des biens, pannes et sorties.
+// Biens durables ordinaires : inventaire, pannes et sorties.
 
 let db: TestDatabase;
 let t: TestApp;
@@ -16,7 +16,7 @@ const add = async (code: string, over: object = {}) => {
   const res = await keep("POST", "/api/assets", {
     code,
     label: `Bien ${code}`,
-    category: "device",
+    category: "it",
     ...over,
   });
   assert.equal(res.status, 201, res.raw);
@@ -45,23 +45,23 @@ after(async () => {
 });
 
 test("création, déplacement et recherche ; code automatique ; code pris", async () => {
-  const auto = await keep("POST", "/api/assets", { label: "Échographe", category: "device" });
+  const auto = await keep("POST", "/api/assets", { label: "Écran", category: "it" });
   assert.equal(auto.status, 201, auto.raw);
   assert.equal(auto.body.code, "BIEN-000001");
   assert.equal(auto.body.departmentCode, null);
 
-  await add("RESP-1", { brand: "Marque test", serialNumber: "SN-77", departmentCode: department });
+  await add("SRV-1", { brand: "Marque test", serialNumber: "SN-77", departmentCode: department });
   const again = await keep("POST", "/api/assets", {
-    code: "resp-1",
+    code: "srv-1",
     label: "Autre",
     category: "it",
   });
   assert.equal(again.status, 409);
   assert.equal(again.body.error.code, "asset_exists");
 
-  const moved = await keep("PUT", item("RESP-1"), {
-    label: "Respirateur",
-    category: "device",
+  const moved = await keep("PUT", item("SRV-1"), {
+    label: "Serveur",
+    category: "it",
     departmentCode: department,
     floor: 2,
     room: "204",
@@ -70,7 +70,7 @@ test("création, déplacement et recherche ; code automatique ; code pris", asyn
   assert.equal(moved.status, 200, moved.raw);
   assert.deepEqual([moved.body.floor, moved.body.room, moved.body.brand], [2, "204", null]);
 
-  const found = await call("nurse", "GET", "/api/assets?q=echographe");
+  const found = await call("nurse", "GET", "/api/assets?q=ecran");
   assert.deepEqual(
     found.body.assets.map((a: { code: string }) => a.code),
     ["BIEN-000001"],
@@ -83,17 +83,18 @@ test("création, déplacement et recherche ; code automatique ; code pris", asyn
 
 test("saisies refusées", async () => {
   const bad = async (over: object, status: number, code: string) => {
-    const res = await keep("POST", "/api/assets", { label: "X", category: "device", ...over });
+    const res = await keep("POST", "/api/assets", { label: "X", category: "it", ...over });
     assert.equal(res.status, status, res.raw);
     assert.equal(res.body.error.code, code);
   };
   await bad({ serialNumber: "S1", quantity: 2 }, 400, "validation_error");
   await bad({ acquiredOn: "2999-01-01" }, 400, "validation_error");
-  await bad({ category: "lit" }, 400, "validation_error");
+  // Un appareil médical va dans le module biomédical : jamais deux inventaires pour un même appareil.
+  await bad({ category: "device" }, 400, "validation_error");
   await bad({ code: "BIEN-000009" }, 400, "validation_error");
   const unknown = await keep("POST", "/api/assets", {
     label: "X",
-    category: "device",
+    category: "it",
     departmentCode: "INCONNU",
   });
   assert.ok(unknown.status >= 400 && unknown.status < 500, unknown.raw);
@@ -103,13 +104,13 @@ test("saisies refusées", async () => {
 });
 
 test("panne : signalée, prise en charge, réparée ; transitions interdites", async () => {
-  await add("ECG-1");
-  const made = await report("ECG-1");
+  await add("PC-1");
+  const made = await report("PC-1");
   assert.equal(made.status, 201, made.raw);
   assert.match(made.body.number, /^PAN-\d{6}$/);
-  assert.equal((await keep("GET", item("ECG-1"))).body.down, 1);
+  assert.equal((await keep("GET", item("PC-1"))).body.down, 1);
 
-  const twice = await report("ECG-1", {}, "doctor");
+  const twice = await report("PC-1", {}, "doctor");
   assert.equal(twice.status, 409);
   assert.equal(twice.body.error.code, "fault_already_reported");
 
@@ -123,7 +124,7 @@ test("panne : signalée, prise en charge, réparée ; transitions interdites", a
   assert.equal((await close(made.body.id, "repaired")).status, 200);
   assert.equal((await close(made.body.id, "repaired")).body.error.code, "fault_closed");
   assert.equal((await keep("POST", start)).body.error.code, "fault_closed");
-  const after = await keep("GET", item("ECG-1"));
+  const after = await keep("GET", item("PC-1"));
   assert.deepEqual([after.body.down, after.body.quantity], [0, 1]);
   assert.equal(after.body.faults[0].outcome, "repaired");
   const history = await call("nurse", "GET", "/api/assets/faults?closed=true");
@@ -131,18 +132,18 @@ test("panne : signalée, prise en charge, réparée ; transitions interdites", a
 });
 
 test("mise au rebut : le bien quitte l'inventaire, son histoire reste", async () => {
-  await add("POMPE-1");
-  await report("POMPE-1", { blocking: false });
-  const down = await report("POMPE-1");
-  const mixed = (await keep("GET", item("POMPE-1"))).body;
+  await add("PC-2");
+  await report("PC-2", { blocking: false });
+  const down = await report("PC-2");
+  const mixed = (await keep("GET", item("PC-2"))).body;
   assert.deepEqual([mixed.down, mixed.faulty], [1, 0], "compté une seule fois, hors service");
   assert.equal((await close(down.body.id, "scrapped", "Irréparable")).status, 200);
-  const gone = (await keep("GET", item("POMPE-1"))).body;
+  const gone = (await keep("GET", item("PC-2"))).body;
   assert.equal(gone.retired, true);
   assert.equal(gone.removals[0].reason, "Irréparable");
   assert.ok(gone.faults.every((f: { status: string }) => f.status === "closed"));
-  assert.equal((await report("POMPE-1")).body.error.code, "asset_retired");
-  const list = await keep("GET", "/api/assets?q=POMPE-1");
+  assert.equal((await report("PC-2")).body.error.code, "asset_retired");
+  const list = await keep("GET", "/api/assets?q=PC-2");
   assert.equal(list.body.assets.length, 0);
 });
 
@@ -168,8 +169,8 @@ test("lot de mobilier : panne partielle, sortie avec motif, jamais moins de bien
 });
 
 test("concurrence : une seule déclaration, une seule clôture, un seul code", async () => {
-  await add("SCOPE-1");
-  const both = await Promise.all([report("SCOPE-1"), report("SCOPE-1", {}, "doctor")]);
+  await add("PC-3");
+  const both = await Promise.all([report("PC-3"), report("PC-3", {}, "doctor")]);
   assert.deepEqual(both.map((r) => r.status).sort(), [201, 409]);
   const id = both.find((r) => r.status === 201)?.body.id as string;
   const closing = await Promise.all([close(id, "repaired"), close(id, "scrapped")]);
@@ -189,8 +190,8 @@ TAB-1,Table,mobilier,${department},1,101,3,,,2024-05-02,
 ,Ambulance,véhicule,,,,,,,,
 ,Imprimante,informatique,,,,,,,,
 TAB-1,Doublon,mobilier,,,,,,,,
-ECG-1,Déjà là,appareil,,,,,,,,
-X-1,Sans famille,lit,NULLE,,,,,,,
+PC-1,Déjà là,mobilier,,,,,,,,
+X-1,Appareil médical,appareil,NULLE,,,,,,,
 `,
   );
   assert.equal(res.status, 200, res.raw);
@@ -212,7 +213,7 @@ X-1,Sans famille,lit,NULLE,,,,,,,
 test("droits : chacun consulte et signale, seul le magasin gère ; la direction n'a que des nombres", async () => {
   await add("DROIT-1");
   assert.equal((await call("nurse", "GET", "/api/assets")).status, 200);
-  const body = { label: "X", category: "device" };
+  const body = { label: "X", category: "it" };
   const id = (await report("DROIT-1")).body.id as string;
   for (const role of ["nurse", "lab", "imaging", "hr"] as const) {
     for (const [method, url, data] of [

@@ -1,4 +1,4 @@
-// Biens et pannes : le magasin ajoute un appareil, l'imagerie signale sa panne et la voit sur son écran de travail, le
+// Biens et pannes : le magasin ajoute un ordinateur, l'imagerie signale sa panne, le
 // magasin répare ; un lot de mobilier est mis au rebut ; la direction lit les nombres sans aucun nom de bien.
 import assert from "node:assert/strict";
 import { api, chromium, login, shot } from "./lib.mjs";
@@ -18,14 +18,14 @@ const find = async (page, code) => {
 
 const browser = await chromium.launch();
 try {
-  // 1. Le magasinier ajoute un appareil au service d'imagerie.
+  // 1. Le magasinier ajoute un ordinateur au service d'imagerie.
   const keeper = await login(browser, "dev-storekeeper");
   await open(keeper);
   await keeper.click("[data-tab='new']");
   const form = keeper.locator("[data-new-asset]");
   await form.locator("[data-field='code']").fill(device);
-  await form.locator("[data-field='label']").fill(`Échographe ${suffix}`);
-  await form.locator("[data-field='category']").selectOption("device");
+  await form.locator("[data-field='label']").fill(`Ordinateur ${suffix}`);
+  await form.locator("[data-field='category']").selectOption("it");
   await form.locator("[data-field='departmentCode']").selectOption("IMG");
   await form.locator("[data-field='floor']").selectOption("0");
   await form.locator("[data-field='room']").fill("Salle 3");
@@ -38,7 +38,7 @@ try {
   await imagingFold.locator("> h3 > button").click();
   await imagingFold.locator(`[data-asset='${device}']`).waitFor();
   await shot(keeper, "biens-liste");
-  console.log("  ✔ magasin : appareil ajouté et rangé dans son service");
+  console.log("  ✔ magasin : bien ajouté et rangé dans son service");
 
   // 2. L'imagerie signale la panne ; elle ne peut pas gérer l'inventaire.
   const imaging = await login(browser, "dev-imaging");
@@ -48,15 +48,16 @@ try {
   assert.equal(await imaging.locator("[data-edit-asset], [data-remove-asset]").count(), 0);
   const report = imaging.locator("[data-report-fault]");
   assert.equal(await report.locator("button.primary").isDisabled(), true, "rien n'est rempli");
-  await report.locator("[data-field='description']").fill("La sonde ne donne plus d'image");
+  await report.locator("[data-field='description']").fill("Ne s'allume plus");
   await report.locator("[data-field='blocking']").selectOption("true");
   await report.locator("button.primary").click();
   await imaging.locator(`[data-asset-file='${device}'] [data-fault][data-status='open']`).waitFor();
   assert.equal(await imaging.locator("[data-start-fault], [data-close-fault]").count(), 0);
   await shot(imaging, "biens-panne");
-  await imaging.click("nav[aria-label='principal'] button:has-text('Imagerie')");
-  await imaging.locator(`[data-down-assets] li:has-text('${device}')`).waitFor();
-  console.log("  ✔ imagerie : panne signalée, rappelée sur l'écran de travail");
+  // Un appareil médical ne se signale pas ici : le lien mène au bon endroit.
+  await imaging.locator("[data-medical-fault]").click();
+  await imaging.locator("[data-equipment-faults]").waitFor();
+  console.log("  ✔ imagerie : panne signalée ; appareil médical renvoyé au service biomédical");
 
   // 3. Le magasin prend en charge puis remet en service.
   await keeper.click("[data-tab='faults']");
@@ -67,7 +68,7 @@ try {
     .waitFor();
   await fault.locator("[data-close-fault] > summary").click();
   await fault.locator("[data-field='outcome']").selectOption("repaired");
-  await fault.locator("[data-field='note']").fill("Sonde remplacée");
+  await fault.locator("[data-field='note']").fill("Alimentation remplacée");
   await shot(keeper, "biens-pannes");
   await fault.locator("[data-close-fault] button.primary").click();
   await fault.waitFor({ state: "hidden" }); // rangée dans les pannes closes, repliées

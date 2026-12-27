@@ -17,6 +17,12 @@ import {
   useLive,
 } from "../ui.tsx";
 import { BedSettings } from "./BedSettings.tsx";
+import {
+  DosageSettings,
+  InteractionSettings,
+  TemplateSettings,
+  VitalLimitSettings,
+} from "./CatalogSettings.tsx";
 import { ChildSettings } from "./ChildSettings.tsx";
 import { EmergencySettings } from "./EmergencySettings.tsx";
 
@@ -28,9 +34,13 @@ type Tab =
   | "diagnoses"
   | "drugs"
   | "forms"
+  | "beds"
+  | "templates"
+  | "interactions"
+  | "dosages"
+  | "limits"
   | "child"
-  | "emergency"
-  | "beds";
+  | "emergency";
 
 interface Department {
   code: string;
@@ -1230,10 +1240,14 @@ export function Catalog({ me }: { me: Me }): ReactNode {
     "payers",
     "diagnoses",
     "drugs",
+    "dosages",
+    "interactions",
+    "limits",
+    "templates",
     "forms",
+    ...(me.permissions.includes("admin:manage") ? (["beds"] as Tab[]) : []),
     "child",
     "emergency",
-    ...(me.permissions.includes("admin:manage") ? (["beds"] as Tab[]) : []),
   ];
   return (
     <section>
@@ -1251,9 +1265,13 @@ export function Catalog({ me }: { me: Me }): ReactNode {
       {tab === "payers" && <Payers me={me} />}
       {tab === "diagnoses" && <Diagnoses />}
       {tab === "drugs" && <Drugs me={me} />}
+      {tab === "dosages" && <DosageSettings />}
+      {tab === "interactions" && <InteractionSettings />}
+      {tab === "limits" && <VitalLimitSettings />}
+      {tab === "templates" && <TemplateSettings />}
+      {tab === "beds" && <BedSettings />}
       {tab === "forms" && <Forms />}
       {tab === "emergency" && <EmergencySettings />}
-      {tab === "beds" && <BedSettings />}
       {tab === "child" && (
         <ChildSettings
           importer={(onDone) => (

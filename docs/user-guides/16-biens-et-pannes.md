@@ -1,10 +1,11 @@
-# Fiche 15 · Biens et pannes
+# Fiche 16 · Biens et pannes
 
 ## Français
 
 **Écran : « Biens et pannes »** (tout agent, sauf la direction qui voit les nombres sur son tableau de bord)
 
-Ici : ce qui **dure** (appareils, mobilier, informatique, véhicules). Ce qui se **consomme** est dans « Stocks » ; les **lits** sont dans
+Ici : ce qui **dure** (mobilier, informatique, véhicules). Les **appareils médicaux** sont dans « Biomédical » ; leur panne se signale dans
+« Mon espace » (fiche 15). Ce qui se **consomme** est dans « Stocks » ; les **lits** sont dans
 « Catalogues → Lits ».
 
 **Tout agent**
@@ -13,8 +14,6 @@ Ici : ce qui **dure** (appareils, mobilier, informatique, véhicules). Ce qui se
 2. Choisissez le bien, puis **« Signaler une panne »** : dites ce qui se passe et si on peut **encore l'utiliser**. Pour un lot (chaises),
    indiquez combien sont concernés.
 3. **« Pannes »** : ce qui est signalé, pris en charge, réparé. Une panne déjà signalée n'est pas enregistrée deux fois.
-
-Au laboratoire et à l'imagerie, les appareils **hors service** du service sont rappelés en haut de l'écran de travail.
 
 **Magasinier et administrateur**
 
@@ -31,15 +30,13 @@ Au laboratoire et à l'imagerie, les appareils **hors service** du service sont 
 
 **الشاشة: «الممتلكات والأعطال»** (كل موظف، باستثناء الإدارة التي ترى الأرقام في لوحة القيادة)
 
-هنا ما **يدوم** (أجهزة، أثاث، معلوماتية، مركبات). ما **يُستهلك** في «المخزون»، و**الأسرّة** في «الفهارس ← الأسرّة».
+هنا ما **يدوم** (أثاث، معلوماتية، مركبات). **الأجهزة الطبية** في «الأجهزة الطبية»، ويُبلَّغ عن عطلها في «فضائي» (البطاقة ١٥). ما **يُستهلك** في «المخزون»، و**الأسرّة** في «الفهارس ← الأسرّة».
 
 **كل موظف**
 
 ١. **«الممتلكات»**: اضغط على قسم لرؤية ممتلكاته، أو ابحث بالاسم أو الرمز أو العلامة أو الرقم التسلسلي أو القاعة.
 ٢. اختر الممتلك ثم **«الإبلاغ عن عطل»**: اذكر المشكلة وهل **يمكن استخدامه بعد**. لمجموعة (كراسٍ مثلًا) اذكر عدد المعني منها.
 ٣. **«الأعطال»**: ما أُبلغ عنه وما هو قيد الإصلاح وما أُصلح. لا يُسجَّل العطل نفسه مرتين.
-
-في المختبر والتصوير، تظهر الأجهزة **خارج الخدمة** التابعة للقسم في أعلى شاشة العمل.
 
 **أمين المخزن ومسؤول النظام**
 

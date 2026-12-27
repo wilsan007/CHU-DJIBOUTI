@@ -672,6 +672,10 @@ button.chip {
 }
 
 /* Direction */
+.direction > .card,
+.direction > .dash {
+  margin-block-end: var(--s4);
+}
 .dash {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -1313,4 +1317,35 @@ fieldset[data-arrival] > legend {
 [data-import-assets] {
   min-width: 0;
   overflow-wrap: anywhere;
+}
+
+/* Bordereau d'un organisme : montants clés côte à côte. */
+.claim-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(9rem, 100%), 1fr));
+  gap: 0.75rem;
+  margin: 0.75rem 0;
+}
+.claim-facts dt {
+  color: var(--muted);
+}
+.claim-facts dd {
+  margin: 0;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.claim-person {
+  display: block;
+}
+.claim-batch > * + * {
+  padding-top: 18px;
+  border-top: 1px solid var(--line);
+}
+.asset-medical {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 8px;
+  margin-block: 8px;
+  color: var(--muted);
 }

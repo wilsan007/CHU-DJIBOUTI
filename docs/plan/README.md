@@ -36,9 +36,9 @@ Statuts : à faire, en cours, en relecture, fait, bloqué. « Taille » : S (un 
 | P1-03                                      | Agendas des praticiens                                | P0-00        |            | M      | fait                                   |
 | P1-02                                      | Rendez-vous et liste d'attente                        | P1-03        |            | M      | fait                                   |
 | P1-04                                      | File d'attente et écran d'appel                       | P0-01        |            | S      | fait                                   |
-| P1-05                                      | Doublons, import, préférences                         | P0-00        |            | M      | à faire                                |
+| P1-05                                      | Doublons, import, préférences                         | P0-00        | 0061       | M      | fait                                   |
 | P1-06                                      | Compléments de la consultation                        | P0-06        | 0054, 0055 | M      | fait                                   |
-| P1-07                                      | Compléments des catalogues                            | P0-00        | 0026       | M      | à faire                                |
+| P1-07                                      | Compléments des catalogues                            | P0-00        | 0062       | M      | fait                                   |
 | P1-08                                      | Laboratoire : qualité et automates                    | P0-00        | 0059       | M      | fait                                   |
 | P1-09                                      | Caisse : devis, duplicata, rapports                   | P0-00        | 0058       | M      | fait                                   |
 | P1-10                                      | Stocks : commandes, inventaire                        | P0-00        | 0060       | M      | fait                                   |
@@ -51,8 +51,8 @@ Statuts : à faire, en cours, en relecture, fait, bloqué. « Taille » : S (un 
 | P2-07                                      | Urgences : tri et suivi                               | P0-03, P1-01 | 0031       | L      | fait (mise en service : D-03)          |
 | P2-08                                      | Tarif de nuit par service                             | P2-05        |            | M      | bloqué (Q24)                           |
 | P2-09                                      | Seuils des constantes par âge                         | P1-07        | 0032       | M      | à faire (valeurs : Q12)                |
-| [P3-01](05-P3-facturation.md)              | Créances des organismes                               | P1-09        | 0033       | L      | à faire                                |
-| P3-02                                      | Dettes des sorties impayées                           | P0-03        |            | M      | à faire                                |
+| [P3-01](05-P3-facturation.md)              | Créances des organismes                               | P1-09        | 0063       | L      | fait (mise en service : D-05)          |
+| P3-02                                      | Dettes des sorties impayées                           | P0-03        |            | M      | fait (relance : Q25)                   |
 | P3-03                                      | Prix des médicaments                                  |              |            | L      | bloqué (Q17)                           |
 | [P4-01](06-P4-plateau-specialise.md)       | Bloc opératoire et anesthésie                         | P0-02        | 0034       | L      | à faire (mise en service : D-06)       |
 | P4-02                                      | Maternité                                             | P0-02        | 0035       | L      | fait (mise en service : D-07)          |
@@ -63,7 +63,7 @@ Statuts : à faire, en cours, en relecture, fait, bloqué. « Taille » : S (un 
 | [P5-01](07-P5-services-support.md)         | Décès et morgue                                       | P2-06        | 0039       | M      | à faire (mise en service : D-11)       |
 | P5-02                                      | Événements indésirables, hygiène                      | P0-04        | 0040       | M      | à faire (mise en service : D-12)       |
 | P5-03                                      | Séances : dialyse, chimiothérapie                     | P4-01        | 0041       | L      | à faire (mise en service : D-13, D-14) |
-| P5-04                                      | Biens et pannes (biomédical, mobilier)                | P0-00        | 0042       | M      | fait, sauf maintenance préventive      |
+| P5-04                                      | Biomédical                                            | P0-00        | 0064       | M      | fait                                   |
 | P5-05                                      | Stérilisation                                         | P4-01        | 0043       | M      | à faire                                |
 | P5-06                                      | Repas                                                 | P2-05        | 0044       | S      | à faire (D-15)                         |
 | P5-07                                      | Ambulances                                            | P2-07        | 0045       | M      | à faire                                |

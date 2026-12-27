@@ -1,7 +1,7 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import type { Db } from "../../db.ts";
-import { contextOf, parseWith, requirePermission } from "../../http.ts";
+import { contextOf, parseWith, requireAnyPermission, requirePermission } from "../../http.ts";
 import { consultationTreatment } from "../prescriptions/service.ts";
 import {
   addAllergy,
@@ -63,10 +63,14 @@ const Template = z.object({
   examText: z.string().max(5000).default(""),
   /** Service auquel le modèle se rattache ; sans service, il est commun à tous. */
   departmentCode: z.string().trim().min(1).max(12).optional(),
+  /** Un modèle retiré n'est plus proposé ; les consultations qui l'ont utilisé gardent leur texte. */
+  active: z.boolean().default(true),
 });
 const TemplateFilter = z.object({
   specialty: z.string().trim().min(1).max(80).optional(),
   department: z.string().trim().min(1).max(12).optional(),
+  /** Avec les modèles retirés, pour l'écran d'administration. */
+  all: z.enum(["true"]).optional(),
 });
 
 export async function registerClinicalRoutes(app: FastifyInstance, db: Db): Promise<void> {
@@ -218,7 +222,7 @@ export async function registerClinicalRoutes(app: FastifyInstance, db: Db): Prom
   // F4-4 : modèles par spécialité.
   app.get(
     "/api/clinical/templates",
-    { preHandler: requirePermission("clinical:read") },
+    { preHandler: requireAnyPermission("clinical:read", "catalog:manage") },
     async (request) => ({
       templates: await listTemplates(db, parseWith(TemplateFilter, request.query)),
     }),

@@ -102,6 +102,7 @@ export async function requireDrug(tx: Tx | Db, code: string): Promise<Drug> {
 }
 
 export interface StandardDosage {
+  id: number;
   dose: number;
   perDay: number;
   days: number;
@@ -113,6 +114,7 @@ export interface StandardDosage {
 /** Posologies standard : seulement celles validées par un pharmacien ou un médecin. */
 export async function standardDosages(tx: Tx | Db, drugCode: string): Promise<StandardDosage[]> {
   const res = await tx.query<{
+    id: string;
     dose: string;
     per_day: number;
     days: number;
@@ -120,11 +122,12 @@ export async function standardDosages(tx: Tx | Db, drugCode: string): Promise<St
     validated_by: string;
     validated_on: string;
   }>(
-    `select dose, per_day, days, route, validated_by, validated_on::text from catalog.dosage_templates
+    `select id, dose, per_day, days, route, validated_by, validated_on::text from catalog.dosage_templates
       where drug_code = $1 order by id`,
     [drugCode],
   );
   return res.rows.map((r) => ({
+    id: Number(r.id),
     dose: Number(r.dose),
     perDay: r.per_day,
     days: r.days,
@@ -149,6 +152,19 @@ export async function saveStandardDosage(
 ): Promise<void> {
   await withTransaction(db, async (tx) => {
     await requireDrug(tx, drugCode);
+    const known = (await standardDosages(tx, drugCode)).some(
+      (d) =>
+        d.dose === input.dose &&
+        d.perDay === input.perDay &&
+        d.days === input.days &&
+        d.route === input.route,
+    );
+    if (known)
+      throw new DomainError(
+        "dosage_exists",
+        "Cette posologie est déjà enregistrée pour ce médicament.",
+        409,
+      );
     await tx.query(
       `insert into catalog.dosage_templates (drug_code, dose, per_day, days, route, validated_by, validated_on)
        values ($1, $2, $3, $4, $5, $6, $7)`,
@@ -171,6 +187,28 @@ export async function saveStandardDosage(
   });
 }
 
+/** Retrait d'une posologie saisie par erreur ou abandonnée ; les ordonnances déjà signées ne changent pas. */
+export async function removeStandardDosage(
+  db: Db,
+  ctx: RequestContext,
+  drugCode: string,
+  id: number,
+): Promise<void> {
+  await withTransaction(db, async (tx) => {
+    const removed = (await standardDosages(tx, drugCode)).find((d) => d.id === id);
+    const res = removed
+      ? await tx.query("delete from catalog.dosage_templates where id = $1", [id])
+      : null;
+    if (!res?.rowCount) throw notFound("Posologie");
+    await writeAudit(tx, ctx, {
+      action: "catalog.dosage.remove",
+      entityType: "drug",
+      entityId: drugCode,
+      detail: { ...removed },
+    });
+  });
+}
+
 export async function saveInteraction(
   db: Db,
   ctx: RequestContext,
@@ -183,22 +221,91 @@ export async function saveInteraction(
     validatedOn: string;
   },
 ): Promise<void> {
-  const [a, b] = [input.classA, input.classB].sort() as [string, string];
-  if (a === b)
+  if (input.classA === input.classB)
     throw new DomainError("invalid_interaction", "Deux classes différentes sont nécessaires.", 400);
   await withTransaction(db, async (tx) => {
-    await tx.query(
+    // La base range la paire elle-même : son ordre alphabétique n'est pas celui de JavaScript (majuscules, « _ »).
+    const res = await tx.query<{ class_a: string; class_b: string }>(
       `insert into catalog.interactions (class_a, class_b, message_fr, message_ar, validated_by, validated_on)
-       values ($1, $2, $3, $4, $5, $6)
+       values (least($1::text, $2), greatest($1::text, $2), $3, $4, $5, $6)
        on conflict (class_a, class_b) do update set message_fr = excluded.message_fr, message_ar = excluded.message_ar,
-         validated_by = excluded.validated_by, validated_on = excluded.validated_on`,
-      [a, b, input.messageFr, input.messageAr, input.validatedBy, input.validatedOn],
+         validated_by = excluded.validated_by, validated_on = excluded.validated_on
+       returning class_a, class_b`,
+      [
+        input.classA,
+        input.classB,
+        input.messageFr,
+        input.messageAr,
+        input.validatedBy,
+        input.validatedOn,
+      ],
     );
+    const pair = res.rows[0] as { class_a: string; class_b: string };
     await writeAudit(tx, ctx, {
       action: "catalog.interaction",
       entityType: "interaction",
-      entityId: `${a}+${b}`,
+      entityId: `${pair.class_a}+${pair.class_b}`,
       detail: input,
+    });
+  });
+}
+
+/** Interactions enregistrées, et classes portées par les médicaments actifs : les autres ne déclenchent rien. */
+export async function listInteractions(db: Db): Promise<{
+  interactions: (Interaction & { id: number; validatedBy: string; validatedOn: string })[];
+  classes: string[];
+}> {
+  const [rows, classes] = await Promise.all([
+    db.query<{
+      id: string;
+      class_a: string;
+      class_b: string;
+      message_fr: string;
+      message_ar: string;
+      validated_by: string;
+      validated_on: string;
+    }>(
+      `select id, class_a, class_b, message_fr, message_ar, validated_by, validated_on::text
+         from catalog.interactions order by class_a, class_b`,
+    ),
+    db.query<{ c: string }>(
+      "select distinct interaction_class as c from catalog.drugs where active and interaction_class is not null order by 1",
+    ),
+  ]);
+  return {
+    interactions: rows.rows.map((r) => ({
+      id: Number(r.id),
+      classA: r.class_a,
+      classB: r.class_b,
+      messageFr: r.message_fr,
+      messageAr: r.message_ar,
+      validatedBy: r.validated_by,
+      validatedOn: r.validated_on,
+    })),
+    classes: classes.rows.map((r) => r.c),
+  };
+}
+
+export async function removeInteraction(db: Db, ctx: RequestContext, id: number): Promise<void> {
+  await withTransaction(db, async (tx) => {
+    const res = await tx.query<{
+      class_a: string;
+      class_b: string;
+      message_fr: string;
+      validated_by: string;
+      validated_on: string;
+    }>(
+      `delete from catalog.interactions where id = $1
+       returning class_a, class_b, message_fr, validated_by, validated_on::text`,
+      [id],
+    );
+    const r = res.rows[0];
+    if (!r) throw notFound("Interaction");
+    await writeAudit(tx, ctx, {
+      action: "catalog.interaction.remove",
+      entityType: "interaction",
+      entityId: `${r.class_a}+${r.class_b}`,
+      detail: r,
     });
   });
 }
@@ -242,6 +349,8 @@ export interface VitalLimit {
   warnMin: number;
   warnMax: number;
   validated: boolean;
+  validatedBy: string | null;
+  validatedOn: string | null;
 }
 
 export async function vitalLimits(tx: Tx | Db): Promise<Map<string, VitalLimit>> {
@@ -253,8 +362,11 @@ export async function vitalLimits(tx: Tx | Db): Promise<Map<string, VitalLimit>>
     warn_min: string;
     warn_max: string;
     validated_by: string | null;
+    validated_on: string | null;
   }>(
-    "select kind, unit, hard_min, hard_max, warn_min, warn_max, validated_by from catalog.vital_limits",
+    `select kind, unit, hard_min, hard_max, warn_min, warn_max, validated_by, validated_on::text
+       from catalog.vital_limits
+      order by array_position(array['temperature', 'pulse', 'systolic', 'diastolic', 'spo2', 'weight', 'height'], kind)`,
   );
   return new Map(
     res.rows.map((r) => [
@@ -267,9 +379,64 @@ export async function vitalLimits(tx: Tx | Db): Promise<Map<string, VitalLimit>>
         warnMin: Number(r.warn_min),
         warnMax: Number(r.warn_max),
         validated: r.validated_by !== null,
+        validatedBy: r.validated_by,
+        validatedOn: r.validated_on,
       },
     ]),
   );
+}
+
+export interface VitalLimitInput {
+  hardMin: number;
+  hardMax: number;
+  warnMin: number;
+  warnMax: number;
+  validatedBy: string;
+  validatedOn: string;
+}
+
+/** Seuils d'une constante existante, avec le nom de la personne qui les a validés. */
+export async function saveVitalLimit(
+  db: Db,
+  ctx: RequestContext,
+  kind: string,
+  input: VitalLimitInput,
+): Promise<VitalLimit> {
+  if (!(
+    input.hardMin <= input.warnMin &&
+    input.warnMin < input.warnMax &&
+    input.warnMax <= input.hardMax
+  ))
+    throw new DomainError(
+      "invalid_limits",
+      "Ordre attendu : minimum possible, minimum habituel, maximum habituel, maximum possible.",
+      400,
+    );
+  return withTransaction(db, async (tx) => {
+    await tx.query("select 1 from catalog.vital_limits where kind = $1 for update", [kind]);
+    const before = (await vitalLimits(tx)).get(kind);
+    if (!before) throw notFound(`Constante ${kind}`);
+    await tx.query(
+      `update catalog.vital_limits set hard_min = $2, hard_max = $3, warn_min = $4, warn_max = $5,
+              validated_by = $6, validated_on = $7 where kind = $1`,
+      [
+        kind,
+        input.hardMin,
+        input.hardMax,
+        input.warnMin,
+        input.warnMax,
+        input.validatedBy,
+        input.validatedOn,
+      ],
+    );
+    await writeAudit(tx, ctx, {
+      action: "catalog.vital-limits",
+      entityType: "vital-limit",
+      entityId: kind,
+      detail: { before, after: input },
+    });
+    return { ...before, ...input, validated: true };
+  });
 }
 
 /* ------------------------------------------------------------------ imports CSV */

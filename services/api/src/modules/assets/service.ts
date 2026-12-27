@@ -6,7 +6,7 @@ import { DomainError, notFound } from "../../errors.ts";
 import { listDepartments, requireDepartment } from "../catalog/service.ts";
 import { AssetCode, AssetFields, type AssetInput, type CATEGORIES } from "./schemas.ts";
 
-/** Biens durables : où ils sont, combien, et ce qui est en panne. */
+/** Biens durables ordinaires (les appareils médicaux sont dans le module biomédical) : où ils sont, combien, et ce qui est en panne. */
 
 type Category = (typeof CATEGORIES)[number];
 const LIST_LIMIT = 300;
@@ -497,7 +497,6 @@ export async function closeFault(
 
 const HEADER = "code,nom,famille,service,etage,chambre,nombre,marque,numero_serie,achat,remarque";
 const FAMILIES: Record<string, Category> = {
-  appareil: "device",
   mobilier: "furniture",
   informatique: "it",
   vehicule: "vehicle",
@@ -505,7 +504,8 @@ const FAMILIES: Record<string, Category> = {
 };
 const FIELD_NAMES: Record<string, string> = {
   label: "nom manquant ou trop long",
-  category: "famille : appareil, mobilier, informatique, vehicule ou autre",
+  category:
+    "famille : mobilier, informatique, vehicule ou autre (un appareil médical s'ajoute dans « Biomédical »)",
   floor: "étage : un nombre entier (0 pour le rez-de-chaussée)",
   room: "chambre trop longue",
   quantity: "nombre invalide (1 seul bien par numéro de série)",

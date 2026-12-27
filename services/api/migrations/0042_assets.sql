@@ -1,17 +1,17 @@
--- Inventaire des biens durables (P5-04) : appareils, mobilier, informatique, véhicules. Les produits qui se consomment
--- restent dans le module Stocks, les lits dans l'hospitalisation. L'état d'un bien n'est jamais saisi : il vient de ses pannes.
+-- Inventaire des biens durables ordinaires : mobilier, informatique, véhicules. Les appareils médicaux sont dans le module
+-- biomédical (0064), les produits qui se consomment dans Stocks, les lits dans l'hospitalisation. L'état d'un bien n'est jamais saisi : il vient de ses pannes.
 create schema assets;
 create table assets.counters (name text primary key, value bigint not null default 0);
 
 create table assets.items (
   code text primary key,
   label text not null,
-  category text not null check (category in ('device', 'furniture', 'it', 'vehicle', 'other')),
+  category text not null check (category in ('furniture', 'it', 'vehicle', 'other')),
   -- Nul : parties communes ou bien pas encore affecté.
   department_code text references catalog.departments (code),
   floor integer check (floor between -5 and 50),
   room text,
-  -- Des chaises identiques forment une ligne ; un appareil avec un numéro de série est toujours seul.
+  -- Des chaises identiques forment une ligne ; un bien avec un numéro de série est toujours seul.
   quantity integer not null check (quantity between 0 and 100000),
   brand text,
   serial_number text,

@@ -24,6 +24,7 @@ import {
   useDraft,
   useLiveFor,
 } from "../ui.tsx";
+import { CorrectIdentity, ReminderChoice } from "./PatientIdentity.tsx";
 
 export interface Patient {
   id: string;
@@ -35,6 +36,7 @@ export interface Patient {
   birthDate: string | null;
   sex: string | null;
   phone: string | null;
+  reminderOptOut?: boolean;
 }
 interface Department {
   code: string;
@@ -198,6 +200,10 @@ function Desk(): ReactNode {
             patient={selected}
             notice={notice}
             onDone={setNotice}
+            onChanged={(p) => {
+              setSelected(p);
+              setResults((list) => list?.map((x) => (x.id === p.id ? p : x)) ?? null);
+            }}
             onLinked={(p) => {
               setSelected(p);
               setNotice(t("reception.linked", { id: p.identifier }));
@@ -702,11 +708,13 @@ function Admission({
   patient,
   notice,
   onDone,
+  onChanged,
   onLinked,
 }: {
   patient: Patient;
   notice: string;
   onDone: (m: string) => void;
+  onChanged: (p: Patient) => void;
   onLinked: (p: Patient) => void;
 }): ReactNode {
   const [departments, setDepartments] = useState<Department[]>([]);
@@ -717,7 +725,21 @@ function Admission({
   const [payer, setPayer] = useState("");
   const [act, setAct] = useState("");
   const [error, setError] = useState<unknown>(null);
+  const [owes, setOwes] = useState(false);
 
+  // Simple information : si elle manque, l'admission continue.
+  useEffect(() => {
+    let stale = false;
+    setOwes(false);
+    api<{ pending: boolean }>(`/api/billing/patients/${patient.id}/debt`)
+      .then((r) => {
+        if (!stale) setOwes(r.pending);
+      })
+      .catch(() => undefined);
+    return () => {
+      stale = true;
+    };
+  }, [patient.id]);
   useEffect(() => {
     void Promise.all([
       api<Department[]>("/api/catalog/departments"),
@@ -765,6 +787,11 @@ function Admission({
         meta={[patient.birthDate && showBirth(patient), patient.phone].filter(Boolean).join(" · ")}
       />
       <Notice keep>{notice}</Notice>
+      {owes && (
+        <div data-owes>
+          <Callout tone="warn">{t("reception.owes")}</Callout>
+        </div>
+      )}
       {patient.kind === "provisional" && (
         <>
           <Callout tone="warn">{t("reception.unconfirmed")}</Callout>
@@ -820,6 +847,10 @@ function Admission({
           {t("reception.printCard")}
         </button>
       </div>
+      <ReminderChoice patient={patient} onChanged={onChanged} />
+      {patient.kind !== "provisional" && (
+        <CorrectIdentity key={patient.id} patient={patient} onChanged={onChanged} />
+      )}
     </div>
   );
 }

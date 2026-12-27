@@ -132,6 +132,17 @@ export async function apiFile(path: string): Promise<Blob> {
   return res.blob();
 }
 
+/** Enregistre un tableau du serveur. La marque en tête fait lire les accents et l'arabe correctement par les tableurs. */
+export async function saveCsv(path: string, name: string): Promise<void> {
+  const file = await apiFile(path);
+  const url = URL.createObjectURL(new Blob(["\ufeff", file], { type: "text/csv" }));
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 10_000);
+}
+
 /** Champs refusés par l'API (`validation_error`) : chemin du champ → message à afficher près de lui. */
 export function invalidFields(error: unknown): Record<string, string> {
   if (!(error instanceof ApiError) || error.code !== "validation_error") return {};

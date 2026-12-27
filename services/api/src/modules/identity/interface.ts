@@ -135,14 +135,17 @@ export async function survivingPatient(tx: Tx | Db, id: string): Promise<Patient
   return requireActivePatient(tx, root ?? id);
 }
 
-/** Coordonnées pour un rappel : le numéro et le refus éventuel du patient. */
+/**
+ * Coordonnées pour un rappel : le numéro et le refus éventuel du patient. Après une fusion, ce sont celles du dossier
+ * conservé : un rendez-vous pris avec l'ancien numéro respecte un refus donné depuis.
+ */
 export async function getReminderContact(
   tx: Tx | Db,
   id: string,
 ): Promise<{ phone: string | null; optOut: boolean } | null> {
   const res = await tx.query<{ phone: string | null; reminder_opt_out: boolean }>(
     "select phone, reminder_opt_out from identity.patients where id = $1",
-    [id],
+    [(await relatedPatientIds(tx, id))[0] ?? id],
   );
   const r = res.rows[0];
   return r ? { phone: r.phone, optOut: r.reminder_opt_out } : null;
@@ -165,4 +168,21 @@ export async function findActiveByIdentifier(
   if (!row) return null;
   if (row.status === "merged" && row.merged_into) return requireActivePatient(tx, row.merged_into);
   return row.status === "active" ? summary(row) : null;
+}
+
+/** Téléphones de plusieurs patients, pour les joindre ; après une fusion, celui du dossier conservé. */
+export async function patientPhones(
+  tx: Tx | Db,
+  ids: readonly string[],
+): Promise<Map<string, string>> {
+  const res = await tx.query<{ asked: string; phone: string }>(
+    `with recursive up(asked, phone, merged_into) as (
+       select id, phone, merged_into from identity.patients where id = any($1::uuid[])
+       union all
+       select up.asked, p.phone, p.merged_into from up join identity.patients p on p.id = up.merged_into
+     )
+     select asked, phone from up where merged_into is null and phone is not null`,
+    [[...new Set(ids)]],
+  );
+  return new Map(res.rows.map((r) => [r.asked, r.phone]));
 }

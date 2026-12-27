@@ -1,8 +1,10 @@
 import { amount, both, money, page, row, when } from "../../common/document.ts";
 import { esc } from "../../common/html.ts";
+import type { ClaimBatchDetail } from "./claims.ts";
+import type { DebtStatement } from "./debts.ts";
 import type { InvoiceLine } from "./service.ts";
 
-/** Reçu, devis et fiche de caisse imprimables. */
+/** Reçu, devis, fiche de caisse et bordereau imprimables. */
 
 export const METHODS: Record<string, { fr: string; ar: string }> = {
   cash: { fr: "Espèces", ar: "نقدًا" },
@@ -147,5 +149,60 @@ ${
     : ""
 }
 <div class="sign"><div>${both("Signature de la caisse", "توقيع أمين الصندوق")}</div><div>${both("Signature du responsable", "توقيع المسؤول")}</div></div>`,
+  );
+}
+
+const day = (iso: string): string => `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
+
+/** Bordereau remis à un organisme. Il ne dit rien des actes : le format attendu par chaque organisme reste à fixer (D-05). */
+export function renderClaimBatch(b: ClaimBatchDetail): string {
+  const named = b.claims.some((c) => c.patient);
+  const n = (value: string): string => `<td class="n">${value}</td>`;
+  return page(
+    `Bordereau ${b.number}`,
+    `كشف المطالبة ${b.number}`,
+    `${b.status === "draft" ? `<p class="mark" data-draft>${both("BROUILLON : non envoyé", "مسودة: لم تُرسل")}</p>` : ""}<table><tbody>
+${row("Organisme", "الجهة الضامنة", both(b.payerFr, b.payerAr))}
+${row("Factures payées par les patients du", "الفواتير التي دفعها المرضى من", `${day(b.from)} – ${day(b.to)}`)}
+${b.sentOn ? row("Date d'envoi", "تاريخ الإرسال", day(b.sentOn)) : ""}
+${row("Nombre de factures", "عدد الفواتير", String(b.lines))}
+${row("Montant réclamé", "المبلغ المطالب به", amount(b.total), true)}
+</tbody></table>
+<table><thead><tr><th>${both("Facture", "الفاتورة")}</th><th>${both("Payée le", "دُفعت في")}</th>${named ? `<th>${both("Patient", "المريض")}</th>` : ""}<th class="n">${both("Total", "المجموع")}</th><th class="n">${both("Part du patient", "حصة المريض")}</th><th class="n">${both("Montant réclamé", "المبلغ المطالب به")}</th></tr></thead><tbody>
+${b.claims
+  .map(
+    (c) =>
+      `<tr><td>${esc(c.invoiceNumber)}${c.creditNote ? both(`Annulée par l'avoir ${c.creditNote}`, `ملغاة بموجب الإشعار الدائن ${c.creditNote}`) : ""}</td><td>${day(c.paidOn)}</td>${named ? `<td>${c.patient ? `${esc(c.patient.name)} (${esc(c.patient.identifier)})` : "—"}</td>` : ""}${n(amount(c.total))}${n(amount(c.patientAmount))}${n(amount(c.amount))}</tr>`,
+  )
+  .join("\n")}
+<tr class="sum"><td colspan="${named ? 5 : 4}">${both("Total réclamé", "إجمالي المطالبة")}</td>${n(amount(b.total))}</tr>
+</tbody></table>
+<div class="sign"><div>${both("Pour le CHU", "عن المستشفى")}</div><div>${both("Reçu par l'organisme", "استلمته الجهة الضامنة")}</div></div>`,
+  );
+}
+
+/** Relevé remis au patient : ce qu'il doit, sans le motif écrit par la direction. */
+export function renderDebtStatement(s: DebtStatement): string {
+  const kinds = {
+    exit: both("Sortie d'hospitalisation", "الخروج من المستشفى"),
+    emergency: both("Prestation faite en urgence", "خدمة أُنجزت على وجه الاستعجال"),
+  };
+  return page(
+    `Relevé des sommes dues, ${s.patient.identifier}`,
+    `كشف المبالغ المستحقة ${s.patient.identifier}`,
+    `<table><tbody>
+${row("Patient", "المريض", `${esc(s.patient.name)} (${esc(s.patient.identifier)})`)}
+${row("Établi le", "حُرر في", day(s.date))}
+</tbody></table>
+<table><thead><tr><th>${both("Facture", "الفاتورة")}</th><th>${both("Depuis le", "منذ")}</th><th>${both("Objet", "الموضوع")}</th><th class="n">${both("Montant dû", "المبلغ المستحق")}</th></tr></thead><tbody>
+${s.debts
+  .map(
+    (d) =>
+      `<tr><td>${esc(d.number)}</td><td>${day(d.debt.since)}</td><td>${kinds[d.debt.kind]}</td><td class="n">${amount(d.amountDue)}</td></tr>`,
+  )
+  .join("\n")}
+<tr class="sum"><td colspan="3">${both("Total dû", "إجمالي المستحق")}</td><td class="n">${amount(s.total)}</td></tr>
+</tbody></table>
+<p>${both("Présentez ce relevé à la caisse pour régler. Il n'est pas un reçu.", "قدّم هذا الكشف إلى الصندوق للدفع. هذا الكشف ليس إيصالًا.")}</p>`,
   );
 }

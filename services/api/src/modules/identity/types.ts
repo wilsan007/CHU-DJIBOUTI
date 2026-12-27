@@ -12,6 +12,8 @@ export interface Patient {
   ageEstimated: boolean;
   phone: string | null;
   note: string | null;
+  /** Le patient refuse les rappels par SMS ou WhatsApp. */
+  reminderOptOut: boolean;
   createdAt: string;
   /** Renseigné quand on a demandé un dossier fusionné : l'identifiant d'origine. */
   redirectedFrom?: string;
@@ -31,6 +33,7 @@ export interface PatientRow {
   age_estimated: boolean;
   phone: string | null;
   note: string | null;
+  reminder_opt_out: boolean;
   created_at: Date;
 }
 
@@ -49,12 +52,13 @@ export function toPatient(row: PatientRow): Patient {
     ageEstimated: row.age_estimated,
     phone: row.phone,
     note: row.note,
+    reminderOptOut: row.reminder_opt_out,
     createdAt: row.created_at.toISOString(),
   };
 }
 
 export const PATIENT_COLUMNS = `id, identifier, kind, status, merged_into, external_id, given_name, family_name,
-  sex, birth_date, age_estimated, phone, note, created_at`;
+  sex, birth_date, age_estimated, phone, note, reminder_opt_out, created_at`;
 
 export interface DuplicateCandidate {
   patient: Patient;

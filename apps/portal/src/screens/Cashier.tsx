@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useId, useState, type ReactNode } from "react";
-import { api, ApiError } from "../api.ts";
+import { api, ApiError, saveCsv } from "../api.ts";
+import { showDate } from "../care.tsx";
 import { t } from "../i18n.ts";
 import { Icon } from "../icons.tsx";
 import { OrderTrace } from "../OrderTrace.tsx";
@@ -39,7 +40,7 @@ interface Paid {
   change: number;
 }
 
-const TABS = ["pay", "invoices", "quote", "reports"] as const;
+const TABS = ["pay", "debts", "invoices", "quote", "reports"] as const;
 
 export function Cashier(): ReactNode {
   const [tab, setTab] = useState<(typeof TABS)[number]>("pay");
@@ -54,6 +55,7 @@ export function Cashier(): ReactNode {
         label={(x) => t(`cashier.tab.${x}`)}
       />
       {tab === "pay" && <Desk />}
+      {tab === "debts" && <Debts />}
       {tab === "invoices" && <Invoices />}
       {tab === "quote" && <Quote />}
       {tab === "reports" && <Revenue />}
@@ -103,6 +105,57 @@ async function loadVoucher(orderId: string): Promise<{ html: string }> {
       await new Promise((done) => setTimeout(done, 1000));
     }
   }
+}
+
+/** Reçu, bon et monnaie à rendre du paiement que l'on vient de faire. */
+function LastPaid({
+  last,
+  print,
+  onClose,
+}: {
+  last: Paid;
+  print: ReturnType<typeof usePrint>["run"];
+  onClose: () => void;
+}): ReactNode {
+  return (
+    <div key={last.receiptNumber} ref={reveal} className="card last-paid" data-last-payment>
+      <p className="item">
+        <strong className="grow">
+          {t("cashier.last", {
+            name: last.invoice.patient?.name ?? "",
+            receipt: last.receiptNumber,
+          })}
+        </strong>
+        {last.change > 0 && (
+          <span className="change" data-change>
+            {t("cashier.change")} <strong>{fdj(last.change)}</strong>
+          </span>
+        )}
+      </p>
+      <div className="actions">
+        <button
+          className="primary"
+          data-print-receipt
+          onClick={() => void print(t("cashier.receipt"), () => loadReceipt(last.invoice.id))}
+        >
+          <Icon name="print" size={18} />
+          {t("cashier.receipt.print")}
+        </button>
+        {last.invoice.orderId && (
+          <button
+            data-print-voucher
+            onClick={() =>
+              void print(t("cashier.voucher"), () => loadVoucher(last.invoice.orderId as string))
+            }
+          >
+            <Icon name="print" size={18} />
+            {t("cashier.voucher.print")}
+          </button>
+        )}
+        <button onClick={onClose}>{t("common.close")}</button>
+      </div>
+    </div>
+  );
 }
 
 function Desk(): ReactNode {
@@ -173,49 +226,7 @@ function Desk(): ReactNode {
           </button>
         </div>
       )}
-      {last && (
-        <div key={last.receiptNumber} ref={reveal} className="card last-paid" data-last-payment>
-          <p className="item">
-            <strong className="grow">
-              {t("cashier.last", {
-                name: last.invoice.patient?.name ?? "",
-                receipt: last.receiptNumber,
-              })}
-            </strong>
-            {last.change > 0 && (
-              <span className="change" data-change>
-                {t("cashier.change")} <strong>{fdj(last.change)}</strong>
-              </span>
-            )}
-          </p>
-          <div className="actions">
-            <button
-              className="primary"
-              data-print-receipt
-              onClick={() =>
-                void print.run(t("cashier.receipt"), () => loadReceipt(last.invoice.id))
-              }
-            >
-              <Icon name="print" size={18} />
-              {t("cashier.receipt.print")}
-            </button>
-            {last.invoice.orderId && (
-              <button
-                data-print-voucher
-                onClick={() =>
-                  void print.run(t("cashier.voucher"), () =>
-                    loadVoucher(last.invoice.orderId as string),
-                  )
-                }
-              >
-                <Icon name="print" size={18} />
-                {t("cashier.voucher.print")}
-              </button>
-            )}
-            <button onClick={() => setLast(null)}>{t("common.close")}</button>
-          </div>
-        </div>
-      )}
+      {last && <LastPaid last={last} print={print.run} onClose={() => setLast(null)} />}
       {print.dialog}
       {session === null && (
         <div className="warn session-closed" data-no-session>
@@ -342,6 +353,167 @@ function CloseSession({
       </div>
       <ErrorBox error={error} />
     </details>
+  );
+}
+
+interface Debt extends Invoice {
+  patientId: string;
+  phone: string | null;
+  debt: {
+    kind: "exit" | "emergency";
+    since: string;
+    days: number;
+    reason: string | null;
+    stayNumber: string | null;
+  };
+}
+
+/** P3-02 : factures impayées d'une prestation déjà rendue. Elles quittent la liste dès l'encaissement. */
+function Debts(): ReactNode {
+  const [text, setText] = useState("");
+  const [q, setQ] = useState("");
+  const [kind, setKind] = useState("");
+  const [picked, setPicked] = useState<string | null>(null);
+  const [last, setLast] = useState<Paid | null>(null);
+  const [error, setError] = useState<unknown>(null);
+  const print = usePrint();
+  useEffect(() => {
+    const timer = setTimeout(() => setQ(text.trim().length >= 2 ? text.trim() : ""), 300);
+    return () => clearTimeout(timer);
+  }, [text]);
+  // Une autre recherche recrée la liste : une carte restée ouverte y perdrait, sans le dire, la somme reçue déjà tapée.
+  useEffect(() => setPicked(null), [q, kind]);
+  const query = new URLSearchParams({ ...(q ? { q } : {}), ...(kind ? { kind } : {}) }).toString();
+  const live = useLiveFor(
+    useCallback(async () => {
+      const [found, cash] = await Promise.all([
+        api<{ count: number; total: number; debts: Debt[] }>(`/api/billing/debts?${query}`),
+        api<{ session: { id: string } | null }>("/api/billing/cash-sessions/current"),
+      ]);
+      return { ...found, open: cash.session !== null };
+    }, [query]),
+    15_000,
+  );
+  const d = live.data;
+  const save = async (): Promise<void> => {
+    setError(null);
+    try {
+      await saveCsv(`/api/billing/debts?format=csv&${query}`, "dettes.csv");
+    } catch (e) {
+      setError(e);
+    }
+  };
+  return (
+    <div className="stack" data-debts>
+      <p className="muted">{t("debts.help")}</p>
+      <ErrorBox error={error ?? print.error ?? live.error} />
+      {last && <LastPaid last={last} print={print.run} onClose={() => setLast(null)} />}
+      {print.dialog}
+      <div className="cash-bar">
+        <SearchBox
+          type="search"
+          aria-label={t("debts.search")}
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+        />
+        <select
+          aria-label={t("debts.kind")}
+          value={kind}
+          onChange={(e) => setKind(e.target.value)}
+          data-debt-kind
+        >
+          <option value="">{t("debts.kind.all")}</option>
+          <option value="exit">{t("debts.kind.exit")}</option>
+          <option value="emergency">{t("debts.kind.emergency")}</option>
+        </select>
+        <Btn why={d?.count ? null : t("debts.empty")} onClick={() => void save()} data-debts-export>
+          <Icon name="table" size={18} />
+          {t("debts.export")}
+        </Btn>
+      </div>
+      {d && d.count > 0 && (
+        <p className="cash-total" data-debts-total>
+          {t("debts.count", { n: d.count, total: fdj(d.total) })}
+        </p>
+      )}
+      {!d && !live.error && <Skeleton rows={4} />}
+      {d?.count === 0 && (
+        <div className="card">
+          <Empty icon={q ? "search" : "cashier"}>
+            {q ? t("common.noMatch", { q }) : t("debts.empty")}
+          </Empty>
+        </div>
+      )}
+      <ul className="list">
+        {d?.debts.map((inv) => (
+          <li key={inv.id} className="card stack" data-debt={inv.number}>
+            <p className="item">
+              <span className="grow">
+                <strong>{inv.patient?.name}</strong>{" "}
+                <span className="code muted">{inv.patient?.identifier}</span>
+              </span>
+              <span className={inv.debt.days > 30 ? "flag critical" : "flag abnormal"}>
+                {inv.debt.days === 0 ? t("debts.today") : t("debts.days", { n: inv.debt.days })}
+              </span>
+              <strong className="nowrap">{fdj(inv.amountDue)}</strong>
+            </p>
+            <p className="muted">
+              {t(`debts.kind.${inv.debt.kind}`)} · {showDate(inv.debt.since)} ·{" "}
+              <span className="code">{inv.number}</span>
+              {inv.debt.stayNumber && (
+                <>
+                  {" · "}
+                  {t("debts.stay")} <span className="code">{inv.debt.stayNumber}</span>
+                </>
+              )}
+              {inv.phone && (
+                <>
+                  {" · "}
+                  {t("reception.phone")} <bdi>{inv.phone}</bdi>
+                </>
+              )}
+            </p>
+            {inv.debt.reason && <p>{t("debts.reason", { reason: inv.debt.reason })}</p>}
+            <div className="actions">
+              <button
+                className={picked === inv.id ? "" : "primary"}
+                aria-expanded={picked === inv.id}
+                onClick={() => setPicked(picked === inv.id ? null : inv.id)}
+                data-debt-pay
+              >
+                {t(picked === inv.id ? "common.close" : "cashier.pay")}
+              </button>
+              <button
+                onClick={() =>
+                  void print.run(t("debts.statement"), () =>
+                    api<{ html: string }>(`/api/billing/patients/${inv.patientId}/debts/print`),
+                  )
+                }
+                data-debt-print
+              >
+                <Icon name="print" size={18} />
+                {t("debts.statement.print")}
+              </button>
+            </div>
+            {picked === inv.id && (
+              <InvoiceCard
+                invoice={inv}
+                canPay={d.open}
+                onChanged={live.reload}
+                onPaid={(r) => {
+                  setLast(r);
+                  setPicked(null);
+                  void live.reload();
+                }}
+              />
+            )}
+          </li>
+        ))}
+      </ul>
+      {d && d.count > d.debts.length && (
+        <p className="muted">{t("debts.cut", { n: d.debts.length })}</p>
+      )}
+    </div>
   );
 }
 

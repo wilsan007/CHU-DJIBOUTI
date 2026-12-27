@@ -239,7 +239,17 @@ function RxForm({
       setBusy(false);
     }
   };
-  const blocked = !valid ? t("why.rx") : lines.some((l) => !l.route) ? t("why.rxRoute") : null;
+  // Le serveur garde deux décimales : une dose plus fine serait refusée, autant le dire tout de suite.
+  const tooFine = lines.some(
+    (l) => Math.abs(num(l.dose) * 100 - Math.round(num(l.dose) * 100)) >= 1e-6,
+  );
+  const blocked = !valid
+    ? t("why.rx")
+    : tooFine
+      ? t("why.rxDose")
+      : lines.some((l) => !l.route)
+        ? t("why.rxRoute")
+        : null;
 
   return (
     <>

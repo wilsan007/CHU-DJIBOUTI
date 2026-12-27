@@ -4,6 +4,7 @@ import { AssetFigures, departmentLabel, type AssetSummary, type Fault } from "..
 import { Fold, FLOORS, floorName } from "../beds.tsx";
 import { RecordForm, inputs, showDate, showTime, type FieldSpec, type Values } from "../care.tsx";
 import { label, t } from "../i18n.ts";
+import { openScreen } from "../nav.ts";
 import {
   Btn,
   Callout,
@@ -51,7 +52,7 @@ interface Department {
   nameAr: string;
 }
 
-const CATEGORIES = ["device", "furniture", "it", "vehicle", "other"];
+const CATEGORIES = ["furniture", "it", "vehicle", "other"];
 const STATES = ["down", "faulty", "ok"];
 const OUTCOMES = ["repaired", "unfounded", "scrapped"];
 const HEADER = "code,nom,famille,service,etage,chambre,nombre,marque,numero_serie,achat,remarque";
@@ -60,9 +61,10 @@ const itemUrl = (code: string): string => `/api/assets/items/${encodeURIComponen
 const place = (a: { floor: number | null; room: string | null }): string =>
   [a.floor === null ? null : floorName(a.floor), a.room].filter(Boolean).join(" · ");
 
-/** Biens durables du CHU : où ils sont, leur état, leurs pannes. Tout agent signale ; le magasin gère. */
+/** Biens durables ordinaires du CHU (les appareils médicaux ont leur écran « Biomédical ») : où ils sont, leur état, leurs pannes. Tout agent signale ; le magasin gère. */
 export function Assets({ me }: { me: Me }): ReactNode {
   const manage = me.permissions.includes("asset:manage");
+  const biomedical = me.permissions.includes("biomedical:manage");
   const [tab, setTab] = useState<"list" | "faults" | "new">("list");
   const [picked, setPicked] = useState<string | null>(null);
   /** Change après chaque écriture : les listes ouvertes se relisent. */
@@ -106,6 +108,16 @@ export function Assets({ me }: { me: Me }): ReactNode {
         onPick={setTab}
         label={(x) => t(`assets.tab.${x}`, { n: summary?.openFaults ?? 0 })}
       />
+      <p className="asset-medical">
+        {t("assets.medical")}{" "}
+        <button
+          className="ghost"
+          data-medical-fault
+          onClick={() => openScreen(biomedical ? "biomedical" : "mySpace")}
+        >
+          {t(biomedical ? "nav.biomedical" : "assets.medical.report")}
+        </button>
+      </p>
       <ErrorBox error={live.error} />
       {!live.data && !live.error && <Skeleton rows={6} />}
       {summary && tab === "list" && (

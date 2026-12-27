@@ -275,10 +275,7 @@ const assetServices = new Set(
   (await call("dev-storekeeper", "/api/assets/departments")).data.departments.map((d) => d.code),
 );
 const assets = [
-  ["DEMO-ECHO", "Échographe", "device", "IMG", 0, "Salle d'échographie", 1],
-  ["DEMO-RADIO", "Table de radiologie", "device", "IMG", 0, "Salle de radiologie", 1],
-  ["DEMO-CENTRI", "Centrifugeuse", "device", "LAB", 0, "Paillasse 1", 1],
-  ["DEMO-SCOPE", "Moniteur multiparamétrique", "device", "URG", 0, "Déchocage", 3],
+  ["DEMO-IMPR", "Imprimante", "it", "LAB", 0, "Accueil", 1],
   ["DEMO-ARMOIRE", "Armoire à pharmacie", "furniture", "HOSP", 1, "Salle de soins", 2],
   ["DEMO-CHAISE", "Chaise de salle d'attente", "furniture", "CONS", 0, "Attente", 40],
   ["DEMO-PC", "Ordinateur de bureau", "it", "CONS", 0, "Bureau 1", 2],
@@ -299,7 +296,6 @@ for (const [code, label, category, department, floor, room, quantity] of assets)
     allow: [409],
   });
 for (const [code, description, blocking, quantity] of [
-  ["DEMO-ECHO", "La sonde ne donne plus d'image (exemple)", true, 1],
   ["DEMO-CHAISE", "Assises déchirées (exemple)", false, 3],
 ]) {
   const { faults } = (await call("dev-storekeeper", `/api/assets/items/${code}`)).data;

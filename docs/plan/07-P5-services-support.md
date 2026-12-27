@@ -73,14 +73,14 @@ Ces quatre tickets ont la même forme : une migration, un module, un écran, un 
 
 | Ticket              | Migration                | Tables principales                                                                              | Droit                  | Points d'attention                                                                                 |
 | ------------------- | ------------------------ | ----------------------------------------------------------------------------------------------- | ---------------------- | -------------------------------------------------------------------------------------------------- |
-| P5-04 Biomédical    | `0042_biomedical.sql`    | `assets` (inventaire, service, état), `maintenance_plans` (périodicité saisie), `interventions` | `biomedical:manage`    | tout agent signale une panne ; un appareil hors service est visible à l'imagerie et au laboratoire |
+| P5-04 Biomédical    | `0064_biomedical.sql`    | `assets` (inventaire, service, état), `maintenance_plans` (périodicité saisie), `interventions` | `biomedical:manage`    | tout agent signale une panne ; un appareil hors service est visible à l'imagerie et au laboratoire |
 | P5-05 Stérilisation | `0043_sterilization.sql` | `trays` (plateaux), `cycles` (machine, numéro, résultat), `cycle_trays`                         | `sterilization:manage` | un cycle non conforme retire tous ses plateaux ; lien plateau et intervention (P4-01)              |
 | P5-06 Repas         | `0044_meals.sql`         | `diets` (régimes), `stay_diets` (historique), `meal_services`                                   | `meals:manage`         | la cuisine voit le lit et le régime, **pas** le diagnostic ; nom selon décision D-15               |
 | P5-07 Ambulances    | `0045_ambulance.sql`     | `vehicles`, `missions` (appel, départ, arrivée, équipe)                                         | `ambulance:manage`     | un véhicule a une seule mission active (index partiel) ; l'arrivée préremplit P2-07                |
 
-**P5-04, réalisé le 27 décembre 2026** (`0042_assets.sql`, module `assets`) : élargi à tous les biens durables (appareils, mobilier, informatique, véhicules).
-Droits : `asset:read` et `asset:report` pour tout agent sauf la direction, `asset:manage` pour le magasinier et l'administrateur. L'état n'est jamais saisi : il
-vient des pannes ouvertes. **Reste à faire** : `maintenance_plans` (maintenance préventive), dont les périodicités doivent être données par le CHU.
+**Biens durables ordinaires** (27 décembre 2026, `0042_assets.sql`, module `assets`, écran « Biens et pannes ») : mobilier, informatique, véhicules, hors ticket.
+Les appareils médicaux restent dans P5-04 : un appareil n'est jamais dans les deux inventaires. Droits : `asset:read` et `asset:report` pour tout agent sauf la
+direction, `asset:manage` pour le magasinier et l'administrateur. **P5-07** : relier `vehicles` à cet inventaire ou en retirer la famille « véhicule », pour ne pas saisir deux fois une ambulance.
 
 Pour chacun : liste, création, changement d'état avec `for update`, audit, tests des droits, de la concurrence et des transitions interdites.
 

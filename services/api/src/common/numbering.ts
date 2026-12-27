@@ -17,7 +17,8 @@ export async function nextNumber(
     | "imaging"
     | "stock"
     | "staff"
-    | "assets",
+    | "assets"
+    | "biomedical",
   counter: string,
   prefix: string,
   width = 6,

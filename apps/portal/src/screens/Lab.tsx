@@ -21,7 +21,7 @@ import {
   useDraft,
   useLive,
 } from "../ui.tsx";
-import { DownAssets } from "../assets.tsx";
+import { EquipmentAlert } from "./EquipmentFaults.tsx";
 
 interface Patient {
   name: string;
@@ -85,9 +85,9 @@ export function Lab({ me }: { me: Me }): ReactNode {
         onPick={setTab}
         label={(x) => t(`lab.tab.${x}`)}
       />
-      <DownAssets department="LAB" />
       <div className="stack">
         <Notifications />
+        <EquipmentAlert department="LAB" />
         {tab === "work" && <Work me={me} />}
         {tab === "reports" && <LabReports />}
         {tab === "qc" && <LabQuality me={me} />}

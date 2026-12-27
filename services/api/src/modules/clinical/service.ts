@@ -943,7 +943,11 @@ export async function patientBanner(db: Db, ctx: RequestContext, ref: string) {
 
 export async function listTemplates(
   db: Db,
-  filter: { specialty?: string | undefined; department?: string | undefined } = {},
+  filter: {
+    specialty?: string | undefined;
+    department?: string | undefined;
+    all?: "true" | undefined;
+  } = {},
 ) {
   const res = await db.query<{
     id: string;
@@ -952,13 +956,14 @@ export async function listTemplates(
     reason_text: string;
     exam_text: string;
     department_code: string | null;
+    active: boolean;
   }>(
-    `select id, specialty, name, reason_text, exam_text, department_code from clinical.templates
-      where active
+    `select id, specialty, name, reason_text, exam_text, department_code, active from clinical.templates
+      where (active or $3)
         and ($1::text is null or specialty = $1)
         and ($2::text is null or department_code is null or department_code = $2)
       order by specialty, name`,
-    [filter.specialty ?? null, filter.department ?? null],
+    [filter.specialty ?? null, filter.department ?? null, filter.all === "true"],
   );
   return res.rows.map((r) => ({
     id: Number(r.id),
@@ -967,6 +972,7 @@ export async function listTemplates(
     reasonText: r.reason_text,
     examText: r.exam_text,
     departmentCode: r.department_code,
+    active: r.active,
   }));
 }
 
@@ -979,17 +985,27 @@ export async function saveTemplate(
     reasonText: string;
     examText: string;
     departmentCode?: string | undefined;
+    active: boolean;
   },
 ): Promise<number> {
   return withTransaction(db, async (tx) => {
-    if (input.departmentCode !== undefined) await requireDepartment(tx, input.departmentCode);
+    // Un modèle se retire même si son service a fermé entre-temps.
+    if (input.active && input.departmentCode !== undefined)
+      await requireDepartment(tx, input.departmentCode);
     const res = await tx.query<{ id: string }>(
-      `insert into clinical.templates (specialty, name, reason_text, exam_text, department_code)
-       values ($1, $2, $3, $4, $5)
+      `insert into clinical.templates (specialty, name, reason_text, exam_text, department_code, active)
+       values ($1, $2, $3, $4, $5, $6)
        on conflict (specialty, name) do update set reason_text = excluded.reason_text,
-         exam_text = excluded.exam_text, department_code = excluded.department_code, active = true
+         exam_text = excluded.exam_text, department_code = excluded.department_code, active = excluded.active
        returning id`,
-      [input.specialty, input.name, input.reasonText, input.examText, input.departmentCode ?? null],
+      [
+        input.specialty,
+        input.name,
+        input.reasonText,
+        input.examText,
+        input.departmentCode ?? null,
+        input.active,
+      ],
     );
     await writeAudit(tx, ctx, {
       action: "clinical.template",
@@ -999,6 +1015,7 @@ export async function saveTemplate(
         specialty: input.specialty,
         name: input.name,
         departmentCode: input.departmentCode,
+        active: input.active,
       },
     });
     return Number((res.rows[0] as { id: string }).id);

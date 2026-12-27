@@ -27,6 +27,7 @@ const USERS = [
   "dev-storekeeper",
   "dev-imaging",
   "dev-hr",
+  "dev-biomedical",
   "dev-direction",
   "dev-admin",
 ];

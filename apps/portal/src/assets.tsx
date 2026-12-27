@@ -1,7 +1,5 @@
-import { useCallback, type ReactNode } from "react";
-import { api } from "./api.ts";
+import type { ReactNode } from "react";
 import { label, t } from "./i18n.ts";
-import { Callout, useLive } from "./ui.tsx";
 
 /** Biens durables : types et pièces communes à plusieurs écrans. */
 
@@ -58,33 +56,3 @@ export function AssetFigures({
 
 export const departmentLabel = (d: AssetSummary["departments"][number]): string =>
   d.code === null ? t("assets.noDepartment") : label(d.nameFr ?? d.code, d.nameAr ?? d.code);
-
-/** Rappel en tête d'un écran de travail : les appareils du service qu'on ne peut pas utiliser. Muet si tout va bien. */
-export function DownAssets({ department }: { department: string }): ReactNode {
-  const live = useLive(
-    useCallback(
-      async () =>
-        (await api<{ faults: Fault[] }>("/api/assets/faults")).faults.filter(
-          (f) => f.blocking && f.departmentCode === department,
-        ),
-      [department],
-    ),
-    60_000,
-  );
-  if (!live.data?.length) return null;
-  return (
-    <div data-down-assets>
-      <Callout>
-        <strong>{t("assets.downHere")}</strong>
-        <ul>
-          {live.data.map((f) => (
-            <li key={f.id}>
-              {f.label} <span className="code">{f.assetCode}</span>
-              {f.quantity > 1 && ` × ${f.quantity}`} · {t(`assets.fault.${f.status}`)}
-            </li>
-          ))}
-        </ul>
-      </Callout>
-    </div>
-  );
-}

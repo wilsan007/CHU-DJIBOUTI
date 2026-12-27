@@ -10,6 +10,7 @@ import {
   createStay,
   exitStay,
   getStay,
+  heldExits,
   listBeds,
   listStays,
   orderDischarge,
@@ -91,6 +92,9 @@ export async function registerHospitalizationRoutes(app: FastifyInstance, db: Db
   );
   app.get("/api/stays", { preHandler: requirePermission("stay:read") }, async (request) => ({
     stays: await listStays(db, (request.query as { status?: string }).status),
+  }));
+  app.get("/api/stays/held", { preHandler: requirePermission("stay:exit-unpaid") }, async () => ({
+    stays: await heldExits(db),
   }));
   app.get("/api/stays/:id", { preHandler: requirePermission("stay:read") }, async (request) =>
     getStay(db, contextOf(request), id(request)),

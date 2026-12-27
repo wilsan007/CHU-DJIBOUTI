@@ -254,7 +254,8 @@ try {
     /Retirer le niveau/,
   );
   await row.locator("button:has-text('Remettre')").waitFor();
-  assert.equal(await bio.locator(`[data-qc='GLY|${level}']`).count(), 0);
+  // L'autre liste se relit juste après : on attend que la ligne en sorte.
+  await bio.locator(`[data-qc='GLY|${level}']`).waitFor({ state: "detached" });
   await row.locator("button:has-text('Voir')").click();
   await bio.locator("[data-qc-level] [data-qc-run]").first().waitFor();
   assert.equal(await bio.locator("[data-qc-value]").count(), 0, "plus de saisie");

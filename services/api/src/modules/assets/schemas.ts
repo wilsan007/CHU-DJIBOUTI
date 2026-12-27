@@ -1,7 +1,8 @@
 import { z } from "zod";
 import { freeText, pastDate, whole } from "../../common/schemas.ts";
 
-export const CATEGORIES = ["device", "furniture", "it", "vehicle", "other"] as const;
+/** Pas d'appareil médical ici : il a sa maintenance et ses interventions dans le module biomédical. */
+export const CATEGORIES = ["furniture", "it", "vehicle", "other"] as const;
 export const STATES = ["down", "faulty", "ok"] as const;
 
 export const AssetCode = z

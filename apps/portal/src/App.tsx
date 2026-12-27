@@ -111,6 +111,11 @@ const SCREENS: Screen[] = [
     load: () => import("./screens/Staff.tsx").then((m) => ({ default: m.Staff })),
   },
   {
+    id: "biomedical",
+    permission: "biomedical:manage",
+    load: () => import("./screens/Biomedical.tsx").then((m) => ({ default: m.Biomedical })),
+  },
+  {
     id: "mySpace",
     permission: "staff:directory",
     load: () => import("./screens/MySpace.tsx").then((m) => ({ default: m.MySpace })),
@@ -125,6 +130,17 @@ const SCREENS: Screen[] = [
     id: "direction",
     permission: "dashboard:read",
     load: () => import("./screens/Direction.tsx").then((m) => ({ default: m.Direction })),
+  },
+  {
+    // Après « Direction » : le premier écran permis est celui de l'ouverture de session.
+    id: "claims",
+    permission: "billing:claims",
+    load: () => import("./screens/Claims.tsx").then((m) => ({ default: m.Claims })),
+  },
+  {
+    id: "patients",
+    permission: "patient:merge",
+    load: () => import("./screens/Patients.tsx").then((m) => ({ default: m.Patients })),
   },
   {
     id: "schedules",
