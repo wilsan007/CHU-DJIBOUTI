@@ -1,8 +1,8 @@
 /**
  * Lecteur CSV minimal : virgules, guillemets (avec guillemets doublés), fins de ligne \n ou \r\n,
- * BOM au début. Renvoie des lignes de cellules ; les lignes totalement vides sont ignorées.
+ * BOM au début. Séparateur au choix : un tableur réglé en français écrit des points-virgules. Renvoie des lignes de cellules ; les lignes totalement vides sont ignorées.
  */
-export function parseCsv(text: string): string[][] {
+export function parseCsv(text: string, separator: "," | ";" = ","): string[][] {
   const input = text.charCodeAt(0) === 0xfeff ? text.slice(1) : text; // BOM éventuel
   const rows: string[][] = [];
   let row: string[] = [];
@@ -19,7 +19,7 @@ export function parseCsv(text: string): string[][] {
       } else cell += ch;
     } else if (ch === '"') {
       quoted = true;
-    } else if (ch === ",") {
+    } else if (ch === separator) {
       row.push(cell);
       cell = "";
     } else if (ch === "\n" || ch === "\r") {
@@ -34,6 +34,10 @@ export function parseCsv(text: string): string[][] {
   if (row.some((c) => c.trim() !== "")) rows.push(row);
   return rows;
 }
+
+/** Séparateur d'après la ligne d'en-tête (nos en-têtes ne contiennent ni virgule ni point-virgule). */
+export const separatorOf = (text: string): "," | ";" =>
+  (text.split(/[\r\n]/, 1)[0] ?? "").includes(";") ? ";" : ",";
 
 /** Écrit une cellule CSV en la protégeant si besoin. */
 export function csvCell(value: string | number): string {

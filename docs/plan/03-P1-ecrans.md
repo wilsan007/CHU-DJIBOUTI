@@ -105,6 +105,10 @@ La case « Ne pas envoyer de rappel » va dans la fiche patient de l'accueil.
 
 **Tests** : navigateur, l'essai n'écrit rien (nombre de patients identique), la fusion redirige l'ancien numéro.
 
+**Ajouts faits** : liste des dossiers qui se ressemblent (`GET /api/patients/duplicates`), décision « deux personnes »
+(`POST /api/patients/distinct`), comparaison (`GET /api/patients/compare`), correction motivée de l'identité
+(`PUT /api/patients/:ref`, droit `patient:correct`), fichiers d'un tableur français. Migration 0061.
+
 ## P1-06 : compléments de la consultation
 
 Dans `Consultation.tsx` et `Record.tsx` (P0-06). Chaque ligne peut être une demande de fusion séparée.

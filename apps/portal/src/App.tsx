@@ -120,6 +120,11 @@ const SCREENS: Screen[] = [
     load: () => import("./screens/Direction.tsx").then((m) => ({ default: m.Direction })),
   },
   {
+    id: "patients",
+    permission: "patient:merge",
+    load: () => import("./screens/Patients.tsx").then((m) => ({ default: m.Patients })),
+  },
+  {
     id: "schedules",
     permission: "schedule:manage",
     load: () => import("./screens/Schedules.tsx").then((m) => ({ default: m.Schedules })),

@@ -27,6 +27,17 @@
 
 **À retenir** : donner à chacun **le rôle minimal** ; jamais de compte partagé ; retirer l'accès d'un agent qui part le jour même.
 
+**Écran : « Registre des patients » (administrateur)**
+
+- **Doublons** : l'écran propose les dossiers qui se ressemblent. « Comparer » montre les deux côte à côte.
+  - Même personne : choisissez le dossier à garder, écrivez le motif, puis « Fusionner ». **Une fusion ne se défait pas.** L'ancien
+    numéro reste valable et ouvre le dossier gardé ; les soins des deux dossiers s'y retrouvent.
+  - Personnes différentes (des jumeaux par exemple) : « Ce sont deux personnes ». La paire n'est plus proposée.
+  - Refusé : une mère et son enfant, ou deux dossiers qui ont chacun un séjour en cours.
+- **Import** : pour reprendre un ancien registre. Téléchargez le modèle, remplissez une ligne par patient, enregistrez en CSV. Les dates
+  s'écrivent JJ/MM/AAAA ou AAAA-MM-JJ. « Essayer le fichier » n'enregistre rien et montre les lignes à corriger et les doublons
+  possibles. « Importer » crée le reste. Le même fichier peut être rejoué : les patients déjà repris sont laissés tels quels.
+
 ## العربية
 
 **الإدارة · شاشة «الإدارة» (لوحة القيادة)**
@@ -51,3 +62,13 @@
 - **الفهارس ← تبويب «المصالح»**: فعّل **«مواعيد عبر الإنترنت»** للمصالح التي يستطيع المرضى الحجز فيها بأنفسهم.
 
 **للتذكير**: امنح كل شخص **أدنى دور لازم**؛ لا حساب مشترك؛ اسحب صلاحية الموظف المغادر في اليوم نفسه.
+
+**الشاشة: «سجل المرضى» (المدير)**
+
+- **الملفات المكررة**: تقترح الشاشة الملفات المتشابهة. «مقارنة» تعرض الملفين جنبًا إلى جنب.
+  - الشخص نفسه: اختر الملف الذي يُحتفظ به واكتب السبب ثم «دمج». **لا يمكن التراجع عن الدمج.** يبقى الرقم القديم صالحًا ويفتح الملف
+    المحتفظ به، وتُجمع فيه رعاية الملفين.
+  - شخصان مختلفان (توأمان مثلًا): «هما شخصان مختلفان»، فلا يُقترح الملفان مجددًا.
+  - مرفوض: دمج أم مع طفلها، أو ملفين لكل منهما إقامة جارية.
+- **الاستيراد**: لنقل سجل قديم. نزّل النموذج واكتب سطرًا لكل مريض واحفظه بصيغة CSV. «تجربة الملف» لا تحفظ شيئًا وتُظهر الأسطر التي يجب
+  تصحيحها والتكرارات المحتملة. «استيراد» ينشئ الباقي. يمكن إعادة الملف نفسه: المرضى المستوردون سابقًا يُتركون كما هم.

@@ -812,3 +812,21 @@ test("urgence vitale : entrée au lit avant paiement ; sortie bloquée tant que 
   assert.equal(out.status, 200, out.raw);
   assert.equal(out.body.exitUnpaidReason, null);
 });
+
+test("fusion refusée quand les deux dossiers ont un séjour en cours", async () => {
+  for (const code of ["FUS-1", "FUS-2"])
+    await call("admin", "POST", "/api/beds", { code, ward: "Test", label: "Lit de test" });
+  const a = await paidStay("FUS-1");
+  const b = await paidStay("FUS-2");
+  const body = { survivorId: a.patient.id, mergedId: b.patient.id, reason: "même personne" };
+  const refused = await call("admin", "POST", "/api/patients/merge", body);
+  assert.equal(refused.status, 409);
+  assert.equal(refused.body.error.code, "both_in_bed");
+  const free = await newPatient(call, "Libre");
+  const ok = await call("admin", "POST", "/api/patients/merge", {
+    survivorId: a.patient.id,
+    mergedId: free.id,
+    reason: "même personne",
+  });
+  assert.equal(ok.status, 200, ok.raw);
+});
