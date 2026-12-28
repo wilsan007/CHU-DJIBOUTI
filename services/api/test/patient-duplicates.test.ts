@@ -187,6 +187,7 @@ test("fusion : le refus des rappels et le téléphone suivent le dossier conserv
   assert.deepEqual(await getReminderContact(db.app, old2.id), {
     phone: "77 20 00 02",
     optOut: false,
+    deceased: false,
   });
   await call("reception", "PUT", `/api/patients/${keep2.id}/preferences`, { reminderOptOut: true });
   assert.equal((await getReminderContact(db.app, old2.id))?.optOut, true);

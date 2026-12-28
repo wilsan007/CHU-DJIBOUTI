@@ -148,6 +148,13 @@ test("matrice des droits : séparation des tâches", () => {
     );
     assert.equal(has(role, "billing:discount-any"), role === "direction", `${role} discount-any`);
     assert.equal(has(role, "stay:discharge"), role === "doctor", `${role} stay:discharge`);
+    assert.equal(has(role, "inpatient:prescribe"), role === "doctor", `${role} prescribe`);
+    const cares = role === "doctor" || role === "nurse";
+    assert.equal(has(role, "inpatient:administer"), cares, `${role} administer`);
+    assert.equal(has(role, "theatre:read"), cares, `${role} theatre:read`);
+    assert.equal(has(role, "theatre:manage"), cares, `${role} theatre:manage`);
+    assert.equal(has(role, "theatre:configure"), role === "admin", `${role} theatre:configure`);
+    assert.equal(has(role, "sterilization:manage"), role === "nurse", `${role} sterilization`);
   }
   // Règle de la caisse : seule la caisse valide un paiement et remet le bon de prestations ;
   // seuls médecin et infirmier demandent des prestations ; seuls les services reçoivent des tickets.
@@ -217,7 +224,14 @@ test("/api/me renvoie l'identité, les rôles et les droits de la personne conne
 
 test("magasin et ressources humaines : aucun accès aux dossiers de patients, chacun son domaine", () => {
   const has = (role: Role, p: (typeof PERMISSIONS)[number]) => ROLE_PERMISSIONS[role].includes(p);
-  for (const role of ["storekeeper", "biomedical", "quality", "hr"] as const) {
+  for (const role of [
+    "storekeeper",
+    "biomedical",
+    "quality",
+    "mortuary",
+    "kitchen",
+    "hr",
+  ] as const) {
     for (const p of [
       "patient:read",
       "clinical:read",
@@ -256,8 +270,28 @@ test("magasin et ressources humaines : aucun accès aux dossiers de patients, ch
       ["reception", "nurse", "doctor"].includes(role),
       `${role} ambulance:manage`,
     );
+    assert.equal(has(role, "meals:manage"), role === "kitchen", `${role} meals:manage`);
+    assert.equal(
+      has(role, "meals:order"),
+      ["nurse", "doctor"].includes(role),
+      `${role} meals:order`,
+    );
+    for (const [permission, roles] of [
+      ["session:read", ["nurse", "doctor"]],
+      ["session:plan", ["nurse", "doctor"]],
+      ["session:prescribe", ["doctor"]],
+      ["session:run", ["nurse"]],
+    ] as const)
+      assert.equal(
+        has(role, permission),
+        (roles as readonly string[]).includes(role),
+        `${role} ${permission}`,
+      );
     assert.equal(has(role, "incident:report"), true, `${role} incident:report`);
     assert.equal(has(role, "quality:manage"), role === "quality", `${role} quality:manage`);
+    assert.equal(has(role, "mortuary:manage"), role === "mortuary", `${role} mortuary:manage`);
+    assert.equal(has(role, "death:cause"), role === "doctor", `${role} death:cause`);
+    assert.equal(has(role, "death:void"), role === "admin", `${role} death:void`);
     assert.equal(
       has(role, "infection:write"),
       ["nurse", "doctor"].includes(role),

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { api, ApiError, can } from "../api.ts";
+import { usualText, type AppliedLimit } from "../ages.ts";
+import { api, ApiError, can, untilLoaded } from "../api.ts";
 import { Attachments, PatientDocuments, ReportDialog, type Attachment } from "../Documents.tsx";
 import { label, t } from "../i18n.ts";
 import { NewPrescription, PatientPrescriptions } from "../Prescriptions.tsx";
@@ -81,22 +82,19 @@ function CurrentConsultation({
   const [unsigned, setUnsigned] = useState(false);
   const [signatures, setSignatures] = useState(0);
 
-  const load = useCallback(async () => {
-    try {
-      // Réponse vide (204) : aucune consultation commencée pour cette admission.
-      setConsultation(
-        (await api<Consultation | null>(`/api/encounters/${encounterId}/consultation`)) ?? null,
-      );
-      setError(null);
-    } catch (e) {
-      setError(e);
-    }
+  const read = useCallback(async () => {
+    // Réponse vide (204) : aucune consultation commencée pour cette admission.
+    setConsultation(
+      (await api<Consultation | null>(`/api/encounters/${encounterId}/consultation`)) ?? null,
+    );
+    setError(null);
   }, [encounterId]);
+  const load = useCallback(() => read().catch(setError), [read]);
   useEffect(() => {
     setConsultation(undefined);
     setNotice("");
-    void load();
-  }, [load]);
+    return untilLoaded(read, setError);
+  }, [read]);
 
   if (consultation === undefined) return error ? <ErrorBox error={error} /> : <Skeleton rows={3} />;
   if (consultation === null)
@@ -204,9 +202,13 @@ function StartConsultation({
   const [error, setError] = useState<unknown>(null);
   useEffect(() => {
     const filter = departmentCode ? `?department=${encodeURIComponent(departmentCode)}` : "";
-    api<{ templates: Template[] }>(`/api/clinical/templates${filter}`)
-      .then((r) => setTemplates(r.templates))
-      .catch(() => setTemplates([]));
+    return untilLoaded(
+      () =>
+        api<{ templates: Template[] }>(`/api/clinical/templates${filter}`).then((r) =>
+          setTemplates(r.templates),
+        ),
+      (e) => e !== null && setTemplates([]),
+    );
   }, [departmentCode]);
   const start = async (): Promise<void> => {
     setError(null);
@@ -381,6 +383,7 @@ function Vitals({
   const [kind, setKind] = useState<string>(VITALS[0]);
   const [value, setValue] = useState("");
   const [needsConfirm, setNeedsConfirm] = useState(false);
+  const [usual, setUsual] = useState("");
   const [error, setError] = useState<unknown>(null);
 
   const add = async (confirm: boolean): Promise<void> => {
@@ -394,8 +397,11 @@ function Vitals({
       setNeedsConfirm(false);
       await onChanged();
     } catch (e) {
-      if (e instanceof ApiError && e.code === "value_needs_confirmation") setNeedsConfirm(true);
-      else setError(e);
+      if (e instanceof ApiError && e.code === "value_needs_confirmation") {
+        const limits = (e.details as { limits?: AppliedLimit } | undefined)?.limits;
+        setUsual(limits ? usualText(limits) : "");
+        setNeedsConfirm(true);
+      } else setError(e);
     }
   };
 
@@ -451,6 +457,7 @@ function Vitals({
       {needsConfirm && (
         <div role="alert" className="warn">
           <p>{t("consult.vital.unusualHint", { value })}</p>
+          {usual && <p data-usual>{usual}</p>}
           <button onClick={() => void add(true)}>{t("consult.vital.confirm")}</button>
         </div>
       )}

@@ -245,3 +245,11 @@ l'heure fixée (table `hosp.bed_moves`). À modifier : `hospitalization/service.
 - Âge inconnu ou estimé : seuils généraux.
 
 **Tests** : nourrisson et adulte, même valeur, réponses différentes ; tranche non validée ignorée ; chevauchement refusé.
+
+**Fait le 28 décembre 2026.** Écran « Catalogues → Seuils des constantes → Seuils selon l'âge » ; routes `POST`, `PUT` et `DELETE /api/catalog/vital-limits/:kind/ages`.
+
+- Un déclencheur remplace la contrainte d'exclusion : même garantie, sans l'extension `btree_gist` à faire installer sur la base hébergée.
+- L'âge est celui du **moment de la mesure**, d'après le dossier conservé après une fusion.
+- S'applique à la consultation, aux urgences et aux relevés d'hospitalisation. Le suivi de l'enfant et la maternité ont leurs propres saisies, qui refusent
+  seulement une valeur impossible : elles n'utilisent pas ces seuils.
+- La table est livrée vide. Tant que le chef de pédiatrie n'a rien validé (Q12), un nourrisson est jugé avec les seuils généraux.

@@ -437,6 +437,45 @@ for (const [user, displayName, departmentCode] of [
   });
 }
 
+// Séances : six postes et un programme de dialyse fictif, déjà placé sur quatre semaines ; rien si des postes existent déjà.
+const localDay = (shift) =>
+  new Date(Date.now() + (3 + shift * 24) * 3_600_000).toISOString().slice(0, 10);
+const { stations } = (await call("dev-nurse", `/api/sessions/board?date=${localDay(0)}`)).data;
+if (stations.length === 0) {
+  for (const [kind, name] of [
+    ["dialysis", "Poste 1"],
+    ["dialysis", "Poste 2"],
+    ["dialysis", "Poste 3"],
+    ["dialysis", "Poste 4"],
+    ["chemotherapy", "Fauteuil 1"],
+    ["chemotherapy", "Fauteuil 2"],
+  ])
+    await nurse("/api/sessions/stations", { kind, name, note: "Exemple" });
+  const patient = (await call("dev-nurse", "/api/patients?q=Idriss%20Moussa")).data.results[0];
+  if (patient) {
+    const programme = (
+      await call("dev-doctor", "/api/sessions/programmes", {
+        method: "POST",
+        body: {
+          patientId: patient.id,
+          kind: "dialysis",
+          actCode: "NEPH-DIAL",
+          indication: "Programme d'exemple",
+          weekdays: [1, 3, 6],
+          startTime: "07:30",
+          durationMinutes: 240,
+          startsOn: localDay(1),
+          instructions: "Exemple : consignes écrites par le médecin.",
+        },
+      })
+    ).data;
+    await nurse(`/api/sessions/programmes/${programme.id}/plan`, {
+      from: localDay(1),
+      to: localDay(28),
+    });
+  }
+}
+
 console.log(
-  "Données d'exemple chargées : services, catalogues, analyses, stock, lits, agendas, 4 patients fictifs et un nouveau-né.",
+  "Données d'exemple chargées : services, catalogues, analyses, stock, lits, agendas, postes de séance, 4 patients fictifs et un nouveau-né.",
 );

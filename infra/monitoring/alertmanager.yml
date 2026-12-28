@@ -1,0 +1,21 @@
+# Qui prévenir (question Q38). Tant que le CHU n'a pas donné de destinataire, les alertes restent visibles dans Alertmanager
+# et Grafana, mais PERSONNE n'est averti. Le mot de passe du courrier se met dans un fichier, jamais ici.
+route:
+  receiver: a-definir
+  group_by: [alertname]
+  group_wait: 30s
+  group_interval: 5m
+  repeat_interval: 4h
+inhibit_rules:
+  # API arrêtée : ses autres alertes en découlent, une seule suffit.
+  - source_matchers: [alertname = "ApiDown"]
+    target_matchers: [alertname =~ "ErreursServeur|BaseSaturee|TacheArretee|RetardEvenements"]
+receivers:
+  - name: a-definir
+    # email_configs:
+    #   - to: astreinte@exemple.invalid
+    #     from: supervision@exemple.invalid
+    #     smarthost: smtp.exemple.invalid:587
+    #     auth_username: supervision@exemple.invalid
+    #     auth_password_file: /run/secrets/smtp_password
+    #     send_resolved: true

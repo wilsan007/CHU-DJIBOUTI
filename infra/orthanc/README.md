@@ -53,4 +53,5 @@ reçoit un champ vide, donc « inconnue ».
   (OHIF) derrière l'authentification du noyau reste à ajouter si les radiologues le demandent.
 - Mode « l'appareil envoie » seulement testé avec l'API REST d'Orthanc comme appareil simulé (pas de vrai C-STORE d'un
   appareil réel) ; la liste de travail a été relue par Orthanc via une vraie requête DICOM C-FIND (`find-worklist`).
-- Sauvegarde : le stockage d'Orthanc (`/var/lib/orthanc/db`) est à sauvegarder comme la base (non couvert par `tools/backup`).
+- Sauvegarde : `tools/backup/images.sh`, chaque nuit, par l'API d'Orthanc ([procédure](../backup/README.md)). N'activez pas `OverwriteInstances` : une image
+  remplacée sous le même identifiant ne serait pas sauvegardée de nouveau.

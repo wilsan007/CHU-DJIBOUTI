@@ -2,6 +2,12 @@
 # Modèle rendu par l'image nginx (envsubst) : SERVER_NAME, API_UPSTREAM, IDP_UPSTREAM, CSP_CONNECT.
 # Le certificat est fourni par le CHU (autorité interne ou Let's Encrypt) dans /etc/nginx/tls/{fullchain,privkey}.pem.
 server_tokens off;
+# Listes et code du portail compressés : nettement moins à envoyer sur un réseau lent.
+gzip on;
+gzip_proxied any;
+gzip_vary on;
+gzip_min_length 1024;
+gzip_types application/json application/javascript text/javascript text/css text/csv image/svg+xml;
 upstream api { server ${API_UPSTREAM}; }
 upstream idp { server ${IDP_UPSTREAM}; }
 # Freinage des tentatives de connexion seulement (formulaire et échange de jeton) : une clé vide n'est pas limitée,

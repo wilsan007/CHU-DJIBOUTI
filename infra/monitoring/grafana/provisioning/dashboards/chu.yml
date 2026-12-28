@@ -1,0 +1,7 @@
+apiVersion: 1
+providers:
+  - name: chu
+    type: file
+    # Le fichier du dépôt fait foi : une modification à l'écran serait perdue au redémarrage.
+    allowUiUpdates: false
+    options: { path: /var/lib/grafana/dashboards }

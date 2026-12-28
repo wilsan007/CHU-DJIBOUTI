@@ -1,5 +1,5 @@
 import { useEffect, useId, useState, type ReactNode } from "react";
-import { api, can } from "./api.ts";
+import { api, can, untilLoaded } from "./api.ts";
 import { VoidDialog } from "./care.tsx";
 import { t } from "./i18n.ts";
 import { Btn, ErrorBox } from "./ui.tsx";
@@ -17,16 +17,19 @@ export function AllergyTools({
   patientId,
   list,
   onChanged,
+  foods,
 }: {
   patientId: string;
   list: Allergy[] | null | undefined;
+  /** Aliments du catalogue des repas, proposés avec les classes de médicaments. */
+  foods?: string[];
   onChanged: () => Promise<void>;
 }): ReactNode {
   const [voiding, setVoiding] = useState<string | null>(null);
   if (!can("clinical:write")) return null;
   return (
     <>
-      <AddAllergy patientId={patientId} onAdded={onChanged} />
+      <AddAllergy patientId={patientId} onAdded={onChanged} foods={foods} />
       {list && list.length > 0 && (
         <details className="add-allergy" data-allergy-list>
           <summary>{t("allergy.correct")}</summary>
@@ -66,9 +69,11 @@ export function AllergyTools({
 function AddAllergy({
   patientId,
   onAdded,
+  foods = [],
 }: {
   patientId: string;
   onAdded: () => Promise<void>;
+  foods?: string[] | undefined;
 }): ReactNode {
   const [open, setOpen] = useState(false);
   const [classes, setClasses] = useState<string[] | null>(null);
@@ -79,9 +84,13 @@ function AddAllergy({
   const listId = useId();
   useEffect(() => {
     if (!open || classes) return;
-    api<{ classes: string[] }>("/api/catalog/allergy-classes")
-      .then((r) => setClasses(r.classes))
-      .catch(setError);
+    return untilLoaded(
+      () =>
+        api<{ classes: string[] }>("/api/catalog/allergy-classes").then((r) =>
+          setClasses(r.classes),
+        ),
+      setError,
+    );
   }, [open, classes]);
   const add = async (): Promise<void> => {
     setError(null);
@@ -98,7 +107,8 @@ function AddAllergy({
       setError(e);
     }
   };
-  const known = classes?.some((c) => c.toLowerCase() === cls.trim().toLowerCase());
+  const known =
+    classes && [...classes, ...foods].some((c) => c.toLowerCase() === cls.trim().toLowerCase());
   return (
     <details className="add-allergy" onToggle={(e) => setOpen(e.currentTarget.open)}>
       <summary>{t("consult.allergy.add")}</summary>
@@ -111,7 +121,7 @@ function AddAllergy({
           onChange={(e) => setCls(e.target.value)}
         />
         <datalist id={listId}>
-          {classes?.map((c) => (
+          {[...(classes ?? []), ...foods].map((c) => (
             <option key={c} value={c} />
           ))}
         </datalist>
@@ -136,7 +146,7 @@ function AddAllergy({
           {t("consult.vital.add")}
         </Btn>
       </div>
-      {cls.trim() !== "" && known === false && (
+      {cls.trim() !== "" && known === false && foods.length === 0 && (
         <p className="warn" data-unknown-class>
           {t("allergy.unknownClass")}
         </p>

@@ -77,6 +77,10 @@ export async function sendDueReminders(
         continue;
       }
       const contact = await getReminderContact(client, r.patient_id);
+      if (contact?.deceased) {
+        await finish("skipped", "patient décédé");
+        continue;
+      }
       if (!contact || contact.optOut) {
         await finish("skipped", "le patient refuse les rappels");
         continue;

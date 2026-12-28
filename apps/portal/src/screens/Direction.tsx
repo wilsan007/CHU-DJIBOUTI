@@ -1,6 +1,7 @@
 import { useCallback, useState, type ReactNode } from "react";
 import { api, can } from "../api.ts";
 import { AssetFigures, departmentLabel, type AssetSummary } from "../assets.tsx";
+import { showDay } from "../inpatient.tsx";
 import { Trend, type Point } from "../charts.tsx";
 import { BedTree, Spot, Units, type Place } from "../beds.tsx";
 import { label, t } from "../i18n.ts";
@@ -9,7 +10,9 @@ import { Revenue } from "../Revenue.tsx";
 import { Callout, ErrorBox, PageHead, ScrollTable, Skeleton, fdj, useLive } from "../ui.tsx";
 import { DebtSummary, HeldExits } from "./DirectionDebts.tsx";
 import { AmbulanceSummary } from "../ambulance.tsx";
+import { DeathSummary } from "../deaths.tsx";
 import { QualitySummary } from "../quality.tsx";
+import { SessionSummary } from "../sessions.tsx";
 import { IncidentReport } from "./IncidentReport.tsx";
 import { EquipmentSummary } from "./EquipmentFaults.tsx";
 
@@ -50,6 +53,8 @@ interface Dashboard {
   };
   /** Absent des API antérieures. */
   assets?: AssetSummary;
+  /** Absent des API antérieures. */
+  blood?: { issuedWithoutCrossmatch: number };
   /** Absent des API antérieures. */
   emergency?: {
     boxes: { code: string; labelFr: string; labelAr: string; occupied: boolean }[];
@@ -389,7 +394,9 @@ export function Direction(): ReactNode {
       <DebtSummary />
       <EquipmentSummary />
       <AmbulanceSummary />
+      <SessionSummary />
       <QualitySummary />
+      <DeathSummary />
       <DepartmentStats />
       {can("billing:report") && <Revenue />}
       <IncidentReport />
@@ -480,6 +487,7 @@ function Vigilance({ d }: { d: Dashboard }): ReactNode {
       ["belowThreshold", "direction.stock.belowThreshold", d.stock.belowThreshold],
       ["expiringLots", "direction.stock.expiringLots", d.stock.expiringLots],
       ["assetsDown", "direction.assets.down", d.assets?.down ?? 0],
+      ["bloodBare", "direction.blood.bare", d.blood?.issuedWithoutCrossmatch ?? 0],
     ] as const
   )
     .slice()
@@ -566,7 +574,7 @@ function Trends({ days, error }: { days: TrendDay[] | null; error: unknown }): R
             <tbody>
               {[...days].reverse().map((x) => (
                 <tr key={x.date}>
-                  <td className="nowrap">{x.date}</td>
+                  <td className="nowrap">{showDay(x.date)}</td>
                   <td className="num">{count(x.admissions)}</td>
                   <td className="num">{count(x.consultationsClosed)}</td>
                   <td className="num">{fdj(x.collected)}</td>

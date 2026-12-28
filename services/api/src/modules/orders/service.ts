@@ -14,6 +14,7 @@ import {
   requireActivePatient,
   type PatientSummary,
 } from "../identity/interface.ts";
+import { unfinishedSessions } from "../sessions/interface.ts";
 import { renderVoucher } from "./print.ts";
 import type { PlaceOrderInput } from "./schemas.ts";
 
@@ -456,6 +457,57 @@ export async function listOrders(
   return orders;
 }
 
+/** Interface pour la ressaisie après une panne : une demande retrouvée par son numéro. */
+export async function findOrder(
+  tx: Tx | Db,
+  number: string,
+): Promise<{ id: string; patientId: string; at: Date } | null> {
+  const res = await tx.query<{ id: string; patient_id: string; placed_at: Date }>(
+    "select id, patient_id, placed_at from orders.service_orders where number = $1",
+    [number],
+  );
+  const r = res.rows[0];
+  return r ? { id: r.id, patientId: r.patient_id, at: r.placed_at } : null;
+}
+
+/** Interface pour le mode hors réseau : demandes encore en cours de ces patients, avec leurs actes. */
+export async function activeOrdersOf(tx: Tx | Db, patientIds: readonly string[]) {
+  const res = await tx.query<OrderRow>(
+    `select ${ORDER_COLUMNS} from orders.service_orders
+      where patient_id = any($1::uuid[]) and status in ('awaiting_payment', 'released')
+      order by placed_at desc limit 1000`,
+    [patientIds],
+  );
+  const items = await itemsByOrder(
+    tx,
+    res.rows.map((r) => r.id),
+  );
+  const out = new Map<
+    string,
+    {
+      number: string;
+      status: string;
+      placedAt: string;
+      items: { labelFr: string; labelAr: string; quantity: number }[];
+    }[]
+  >();
+  for (const r of res.rows)
+    out.set(r.patient_id, [
+      ...(out.get(r.patient_id) ?? []),
+      {
+        number: r.number,
+        status: r.status,
+        placedAt: r.placed_at.toISOString(),
+        items: (items.get(r.id) ?? []).map((i) => ({
+          labelFr: i.labelFr,
+          labelAr: i.labelAr,
+          quantity: i.quantity,
+        })),
+      },
+    ]);
+  return out;
+}
+
 export async function getOrder(db: Db, id: string): Promise<ServiceOrder> {
   const res = await db.query<OrderRow>(
     `select ${ORDER_COLUMNS} from orders.service_orders where id = $1`,
@@ -468,6 +520,18 @@ export async function getOrder(db: Db, id: string): Promise<ServiceOrder> {
   const p = (await patientSummaries(db, [order.patientId])).get(order.patientId);
   if (p) order.patient = p;
   return order;
+}
+
+/** État de plusieurs demandes en une requête. */
+export async function orderStatuses(
+  tx: Tx | Db,
+  ids: readonly string[],
+): Promise<Map<string, ServiceOrder["status"]>> {
+  const res = await tx.query<{ id: string; status: ServiceOrder["status"] }>(
+    "select id, status from orders.service_orders where id = any($1::uuid[])",
+    [ids],
+  );
+  return new Map(res.rows.map((r) => [r.id, r.status]));
 }
 
 export async function ticketsOf(db: Db | Tx, orderId: string): Promise<Ticket[]> {
@@ -713,6 +777,20 @@ export async function completeTicket(
     const { ticket } = await lockTicket(tx, ticketId);
     requireDepartmentAccess(ctx, ticket.department_code);
     if (ticket.status === "in_progress") await refuseWithoutResult(tx, ticketId);
+    const c = await ticketContext(tx, ticketId);
+    const left = await unfinishedSessions(
+      tx,
+      await relatedPatientIds(tx, c.patientId),
+      ticketId,
+      c.items,
+    );
+    if (left > 0)
+      throw new DomainError(
+        "sessions_left",
+        `Il reste ${left} séance(s) payée(s) sur ce ticket : il se terminera tout seul à la dernière. Sinon, terminez d'abord le programme de séances.`,
+        409,
+        { left },
+      );
     return completeTicketIn(tx, ctx, ticketId);
   });
 }
@@ -723,18 +801,33 @@ export async function completeTicket(
  * catalogue, qui ne peut pas recevoir de résultat (son ticket resterait sinon ouvert pour toujours).
  */
 async function refuseWithoutResult(tx: Tx, ticketId: string): Promise<void> {
-  const res = await tx.query<{ lab: boolean; imaging: boolean }>(
+  const res = await tx.query<{ lab: boolean; imaging: boolean; theatre: boolean; rehab: boolean }>(
     `select exists (
               select 1 from lab.requests q join lab.request_tests rt on rt.request_id = q.id
                 left join lab.results r on r.request_test_id = rt.id and r.status = 'validated'
                where q.ticket_id = $1 and rt.test_code is not null and r.id is null) as lab,
-            exists (select 1 from imaging.requests where ticket_id = $1 and status <> 'reported') as imaging`,
+            exists (select 1 from imaging.requests where ticket_id = $1 and status <> 'reported') as imaging,
+            exists (select 1 from theatre.operations where ticket_id = $1 and status <> 'done') as theatre,
+            exists (select 1 from rehab.programs p join orders.department_tickets t on t.order_id = p.order_id
+                     where t.id = $1 and t.department_code = 'REEDU' and p.status = 'active') as rehab`,
     [ticketId],
   );
   if (res.rows[0]?.lab)
     throw new DomainError(
       "result_missing",
       "Des analyses n'ont pas encore de résultat validé. Le ticket se terminera tout seul à la validation biologique.",
+      409,
+    );
+  if (res.rows[0]?.theatre)
+    throw new DomainError(
+      "use_theatre",
+      "Cette intervention se termine depuis l'écran du bloc (liste de contrôle, médicaments et matériel).",
+      409,
+    );
+  if (res.rows[0]?.rehab)
+    throw new DomainError(
+      "use_rehab",
+      "Ce ticket se termine tout seul à la dernière séance de rééducation, depuis le séjour du patient.",
       409,
     );
   if (res.rows[0]?.imaging)
@@ -796,6 +889,78 @@ export async function completeTicketIn(
     });
     return updated;
   }
+}
+
+/** Interface pour les séances : le ticket est commencé, ou l'est maintenant ; un ticket clos est refusé. */
+export async function useTicketIn(tx: Tx, ctx: RequestContext, ticketId: string): Promise<Ticket> {
+  const { ticket } = await lockTicket(tx, ticketId);
+  if (ticket.status === "sent") return startTicketIn(tx, ctx, ticketId);
+  requireDepartmentAccess(ctx, ticket.department_code);
+  if (ticket.status !== "in_progress")
+    throw new DomainError("ticket_not_active", "Ce ticket n'est plus actif.", 409);
+  return toTicket(ticket);
+}
+
+export interface ActUnits {
+  orderId: string;
+  orderNumber: string;
+  orderStatus: ServiceOrder["status"];
+  emergency: boolean;
+  placedAt: string;
+  actCode: string;
+  quantity: number;
+  ticket: { id: string; code: string; status: Ticket["status"] } | null;
+  /** Avoir émis après le début : le reste a été remboursé, il ne se consomme plus. */
+  refunded: boolean;
+}
+
+/** Interface pour les séances : combien d'unités d'un acte ces dossiers ont demandées, et où en est chaque demande. */
+export async function actUnits(
+  tx: Tx | Db,
+  patientIds: readonly string[],
+  actCodes: readonly string[],
+): Promise<(ActUnits & { patientId: string })[]> {
+  if (patientIds.length === 0 || actCodes.length === 0) return [];
+  const res = await tx.query<{
+    order_id: string;
+    number: string;
+    patient_id: string;
+    status: ServiceOrder["status"];
+    emergency: boolean;
+    placed_at: Date;
+    act_code: string;
+    quantity: number;
+    ticket_id: string | null;
+    code: string | null;
+    ticket_status: Ticket["status"] | null;
+    refunded: boolean;
+  }>(
+    `select o.id as order_id, o.number, o.patient_id, o.status, o.emergency, o.placed_at, i.act_code,
+            sum(i.quantity)::int as quantity, t.id as ticket_id, t.code, t.status as ticket_status,
+            exists (select 1 from orders.order_events e
+                     where e.order_id = o.id and e.step = 'credit_note_after_service_started') as refunded
+       from orders.service_orders o
+       join orders.service_order_items i on i.order_id = o.id
+       left join orders.department_tickets t on t.order_id = o.id and t.department_code = i.department_code
+      where o.patient_id = any($1::uuid[]) and i.act_code = any($2::text[]) and o.status <> 'cancelled'
+      group by o.id, i.act_code, t.id
+      order by o.placed_at, o.number`,
+    [[...new Set(patientIds)], [...new Set(actCodes)]],
+  );
+  return res.rows.map((r) => ({
+    patientId: r.patient_id,
+    orderId: r.order_id,
+    orderNumber: r.number,
+    orderStatus: r.status,
+    emergency: r.emergency,
+    placedAt: r.placed_at.toISOString(),
+    actCode: r.act_code,
+    quantity: r.quantity,
+    ticket: r.ticket_id
+      ? { id: r.ticket_id, code: r.code as string, status: r.ticket_status as Ticket["status"] }
+      : null,
+    refunded: r.refunded,
+  }));
 }
 
 /** Ticket, demande et prestations du service, pour les modules de service (laboratoire, imagerie). */

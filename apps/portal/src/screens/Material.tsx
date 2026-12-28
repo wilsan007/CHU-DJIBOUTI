@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { api } from "../api.ts";
+import { api, untilLoaded } from "../api.ts";
 import { itemLabel, t } from "../i18n.ts";
 import { Btn, ErrorBox, Notice, PageHead, SearchBox } from "../ui.tsx";
 import { ItemPicker, type Depot, type Item } from "./StockParts.tsx";
@@ -25,13 +25,17 @@ export function Material(): ReactNode {
   const [notice, setNotice] = useState("");
 
   useEffect(() => {
-    api<{ depots: Depot[] }>("/api/stock/depots")
-      .then((r) => {
-        const open = r.depots.filter((d) => d.active);
-        setDepots(open);
-        setDepot((cur) => cur || open.find((d) => d.servesDepartment)?.code || open[0]?.code || "");
-      })
-      .catch(setError);
+    return untilLoaded(
+      () =>
+        api<{ depots: Depot[] }>("/api/stock/depots").then((r) => {
+          const open = r.depots.filter((d) => d.active);
+          setDepots(open);
+          setDepot(
+            (cur) => cur || open.find((d) => d.servesDepartment)?.code || open[0]?.code || "",
+          );
+        }),
+      setError,
+    );
   }, []);
   useEffect(() => {
     if (q.trim().length < 2) {
@@ -41,7 +45,10 @@ export function Material(): ReactNode {
     const timer = setTimeout(() => {
       api<{ results: PatientHit[] }>(`/api/patients?q=${encodeURIComponent(q.trim())}`)
         .then((r) => setHits(r.results))
-        .catch(() => setHits([]));
+        .catch((e: unknown) => {
+          setHits([]);
+          setError(e);
+        });
     }, 250);
     return () => clearTimeout(timer);
   }, [q]);

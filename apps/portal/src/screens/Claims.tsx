@@ -5,6 +5,7 @@ import { label, t } from "../i18n.ts";
 import { Icon } from "../icons.tsx";
 import { PrintDialog } from "../Print.tsx";
 import {
+  Capped,
   Btn,
   Callout,
   Empty,
@@ -510,6 +511,7 @@ function Batches({
             </select>
           </label>
           <ErrorBox error={list.error} />
+          <Capped list="claims" count={list.data?.length} />
           {!list.data && !list.error && <Skeleton rows={5} />}
           {list.data?.length === 0 && <Empty icon="claims">{t("claims.noBatch")}</Empty>}
           <ul className="list">

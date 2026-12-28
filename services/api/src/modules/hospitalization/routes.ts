@@ -4,6 +4,7 @@ import { z } from "zod";
 import type { Db } from "../../db.ts";
 import { contextOf, parseWith, requireAnyPermission, requirePermission } from "../../http.ts";
 import {
+  BED_LEVELS,
   addCharge,
   admitToBed,
   createBed,
@@ -13,6 +14,7 @@ import {
   heldExits,
   listBeds,
   listStays,
+  moveBed,
   orderDischarge,
   placeExtraOrder,
   updateBed,
@@ -37,6 +39,10 @@ const Create = z.object({
   emergency: Emergency,
 });
 const Admit = z.object({ bedCode: z.string().min(1).max(30) });
+const Move = z.object({
+  bedCode: z.string().min(1).max(30),
+  reason: z.string().trim().min(3).max(300),
+});
 const Extra = z.object({
   items: Items,
   note: z.string().trim().max(500).optional(),
@@ -55,6 +61,7 @@ const Bed = z.object({
   /** 0 = rez-de-chaussée, négatif = sous-sol ; nul = non précisé. */
   floor: z.number().int().min(-5).max(50).nullish(),
   room: z.string().trim().min(1).max(30).nullish(),
+  level: z.enum(BED_LEVELS).optional(),
 });
 
 const BedPatch = Bed.omit({ code: true })
@@ -104,6 +111,11 @@ export async function registerHospitalizationRoutes(app: FastifyInstance, db: Db
     { preHandler: requirePermission("stay:admit") },
     async (request) =>
       admitToBed(db, contextOf(request), id(request), parseWith(Admit, request.body).bedCode),
+  );
+  app.post(
+    "/api/stays/:id/move",
+    { preHandler: requirePermission("stay:admit") },
+    async (request) => moveBed(db, contextOf(request), id(request), parseWith(Move, request.body)),
   );
   app.post(
     "/api/stays/:id/orders",

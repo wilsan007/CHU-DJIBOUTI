@@ -71,3 +71,8 @@
   margin-block: -10px;
   color: inherit;
 }
+
+/* Banque du sang : la phrase du laboratoire passe à la ligne sur téléphone, elle ne se coupe jamais. */
+[data-crossmatch] {
+  white-space: normal;
+}

@@ -2,7 +2,8 @@ import { AllergyTools, type Allergy } from "../AllergyTools.tsx";
 import { personOf, type Mission } from "../ambulance.tsx";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { DayPicker, SlotPicker, hour, type Appointment } from "../agenda.tsx";
-import { api, can } from "../api.ts";
+import { usualText, type AppliedLimit } from "../ages.ts";
+import { api, can, untilLoaded } from "../api.ts";
 import {
   PatientSearch,
   RecordForm,
@@ -541,25 +542,20 @@ function Arrival({
   const [act, setAct] = useState("");
   const [error, setError] = useState<unknown>(null);
   useEffect(() => {
-    let stale = false;
-    Promise.all([
-      api<Payer[]>("/api/catalog/payers"),
-      api<Act[]>("/api/catalog/acts?department=URG&category=consultation"),
-    ])
-      .then(([p, a]) => {
-        if (stale) return;
-        setPayers(p);
-        // Sans couverture connue, le patient paie lui-même : jamais une assurance choisie à sa place.
-        setPayer((p.find((x) => x.patientShare === 1) ?? p[0])?.code ?? "");
-        setActs(a);
-        setAct(a[0]?.code ?? "");
-      })
-      .catch((e: unknown) => {
-        if (!stale) setError(e);
-      });
-    return () => {
-      stale = true;
-    };
+    return untilLoaded(
+      () =>
+        Promise.all([
+          api<Payer[]>("/api/catalog/payers"),
+          api<Act[]>("/api/catalog/acts?department=URG&category=consultation"),
+        ]).then(([p, a]) => {
+          setPayers(p);
+          // Sans couverture connue, le patient paie lui-même : jamais une assurance choisie à sa place.
+          setPayer((p.find((x) => x.patientShare === 1) ?? p[0])?.code ?? "");
+          setActs(a);
+          setAct(a[0]?.code ?? "");
+        }),
+      setError,
+    );
   }, []);
   const pick = async (id: string): Promise<void> => {
     try {
@@ -627,7 +623,7 @@ function Arrival({
           </button>
         </p>
       ) : kind === "known" ? (
-        <PatientSearch label={t("reception.search")} onPick={(id) => void pick(id)} />
+        <PatientSearch label={t("reception.search")} living onPick={(id) => void pick(id)} />
       ) : (
         <NewPatient
           draft={draft}
@@ -744,6 +740,7 @@ function VisitPanel({
       <PatientBand
         name={visit.patient.name}
         id={visit.patient.identifier}
+        deceasedAt={visit.patient.deceasedAt}
         meta={[
           showAge(banner.data),
           t("emer.arrivedAt", { at: showTime(visit.arrivedAt) }),
@@ -759,7 +756,14 @@ function VisitPanel({
       <ErrorBox error={live.error ?? banner.error} />
       {visit.patient.kind === "provisional" && <Callout tone="warn">{t("emer.identity")}</Callout>}
       {visit.closedAt && !current && <Callout tone="warn">{t("emer.closedWithout")}</Callout>}
-      {current && <Outcome d={current} waiting={isOpen} onVoid={setVoiding} />}
+      {current && (
+        <Outcome
+          d={current}
+          waiting={isOpen}
+          declared={Boolean(visit.patient.deceasedAt)}
+          onVoid={setVoiding}
+        />
+      )}
       {current?.outcome === "transfer" && <TransferAmbulance visit={visit} onSaved={done} />}
       {visit.broughtBy && (
         <div className="card" data-brought-by={visit.broughtBy.number}>
@@ -1147,7 +1151,14 @@ function Surveillance({
     } catch (e) {
       const kinds = warningsOf(e, "value_needs_confirmation", "kinds");
       if (!kinds) throw e;
-      const names = kinds.map((k) => t(`consult.vital.${k}`)).join(", ");
+      const limits =
+        (e as { details?: { limits?: AppliedLimit[] } }).details?.limits?.filter(Boolean) ?? [];
+      const names = kinds
+        .map((k) => {
+          const l = limits.find((x) => x.kind === k);
+          return `${t(`consult.vital.${k}`)}${l ? ` (${usualText(l)})` : ""}`;
+        })
+        .join(", ");
       if (!(await confirmAction(t("emer.unusual", { names }), t("consult.vital.confirm"))))
         return null;
       await send(true);
@@ -1193,9 +1204,12 @@ function Surveillance({
 function Outcome({
   d,
   waiting,
+  declared,
   onVoid,
 }: {
   d: Decision;
+  /** Décès inscrit au registre : la décision ne s'annule plus d'ici. */
+  declared: boolean;
   waiting: boolean;
   onVoid: (path: string) => void;
 }): ReactNode {
@@ -1225,14 +1239,19 @@ function Outcome({
         </p>
       )}
       {d.note && <p>{d.note}</p>}
-      {can("emergency:decide") && !d.stay?.bedCode && (
-        <button
-          className="quiet-danger"
-          onClick={() => onVoid(`/api/emergency/decisions/${d.id}/void`)}
-          data-void-decision
-        >
-          {t("emer.decision.void")}
-        </button>
+      {d.outcome === "death" && declared ? (
+        <p className="muted">{t("deaths.voidByAdmin")}</p>
+      ) : (
+        can("emergency:decide") &&
+        !d.stay?.bedCode && (
+          <button
+            className="quiet-danger"
+            onClick={() => onVoid(`/api/emergency/decisions/${d.id}/void`)}
+            data-void-decision
+          >
+            {t("emer.decision.void")}
+          </button>
+        )
       )}
     </div>
   );
@@ -1320,6 +1339,8 @@ interface DecisionDraft {
   vital: boolean;
   why: string;
   at: string;
+  /** Médico-légal : « oui », « non », ou vide tant que ce n'est pas dit. */
+  legal: string;
 }
 const NO_DECISION: DecisionDraft = {
   outcome: "",
@@ -1329,6 +1350,7 @@ const NO_DECISION: DecisionDraft = {
   vital: false,
   why: "",
   at: "",
+  legal: "",
 };
 
 function DecisionForm({
@@ -1350,7 +1372,10 @@ function DecisionForm({
   const theatre = v.outcome === "theatre";
   useEffect(() => {
     if (!theatre || theatreActs) return;
-    api<Act[]>("/api/catalog/acts?department=BLOC").then(setTheatreActs).catch(setError);
+    return untilLoaded(
+      () => api<Act[]>("/api/catalog/acts?department=BLOC").then(setTheatreActs),
+      setError,
+    );
   }, [theatre, theatreActs]);
   const stay = theatre || v.outcome === "hospitalized";
   const why = !v.outcome
@@ -1369,7 +1394,7 @@ function DecisionForm({
   const save = async (): Promise<void> => {
     setError(null);
     const ok = await confirmAction(
-      t("emer.decide.confirm", {
+      t(v.outcome === "death" ? "deaths.confirm" : "emer.decide.confirm", {
         outcome: t(`emer.out.${v.outcome}`),
         name: visit.patient.name,
       }),
@@ -1388,7 +1413,12 @@ function DecisionForm({
             ...(theatre ? { acts: [v.act] } : {}),
             ...(stay && v.vital ? { vitalEmergency: v.why.trim() } : {}),
             ...(v.outcome === "transfer" ? { destination: v.destination.trim() } : {}),
-            ...(v.outcome === "death" ? { happenedAt: `${v.at}:00+03:00` } : {}),
+            ...(v.outcome === "death"
+              ? {
+                  happenedAt: `${v.at}:00+03:00`,
+                  ...(v.legal ? { medicoLegal: v.legal === "true" } : {}),
+                }
+              : {}),
           },
         },
       );
@@ -1493,6 +1523,23 @@ function DecisionForm({
             data-field="at"
           />
         </label>
+      )}
+      {v.outcome === "death" && (
+        <>
+          <label>
+            {t("deaths.legal")}
+            <select
+              value={v.legal}
+              onChange={(e) => set({ legal: e.target.value })}
+              data-field="legal"
+            >
+              <option value="">{t("deaths.legal.unknown")}</option>
+              <option value="true">{t("common.yes")}</option>
+              <option value="false">{t("common.no")}</option>
+            </select>
+          </label>
+          <Callout tone="warn">{t("deaths.effects")}</Callout>
+        </>
       )}
       {v.outcome && (
         <label>

@@ -4,12 +4,15 @@ import { can } from "../../auth/permissions.ts";
 import { withTransaction, type Db, type Tx } from "../../db.ts";
 import { DomainError, notFound } from "../../errors.ts";
 import { SIGNATURES } from "../../common/files.ts";
+import { groupBy } from "../../common/group.ts";
 import { appendEvent } from "../../events/outbox.ts";
 import { admissionSettled, getEncounter } from "../billing/service.ts";
 import { requireDiagnosis, vitalLimits } from "../catalog/clinical.ts";
 import { requireDepartment } from "../catalog/service.ts";
 import {
+  knownAgeInDays,
   relatedPatientIds,
+  relatedPatientIdsOf,
   requireActivePatient,
   survivingPatient,
 } from "../identity/interface.ts";
@@ -406,7 +409,9 @@ export async function recordVital(
   return withTransaction(db, async (tx) => {
     const row = await lock(tx, id);
     requireDraft(row);
-    const limits = (await vitalLimits(tx)).get(input.kind);
+    const limits = (
+      await vitalLimits(tx, await knownAgeInDays(tx, row.patient_id, new Date()))
+    ).get(input.kind);
     if (!limits) throw new DomainError("unknown_vital", `Constante inconnue : ${input.kind}.`, 400);
     if (input.value < limits.hardMin || input.value > limits.hardMax) {
       throw new DomainError(
@@ -842,6 +847,41 @@ export async function activeAllergies(tx: Tx | Db, patientId: string): Promise<A
   }));
 }
 
+/** Interface pour les autres modules : allergies actives de plusieurs patients, dossiers fusionnés compris, en deux requêtes. */
+export async function activeAllergiesOf(
+  tx: Tx | Db,
+  patientIds: readonly string[],
+): Promise<Map<string, Omit<Allergy, "patientId">[]>> {
+  const family = await relatedPatientIdsOf(tx, patientIds);
+  const res = await tx.query<{
+    id: string;
+    patient_id: string;
+    substance_class: string;
+    label: string;
+    severity: string;
+    recorded_at: Date;
+  }>(
+    `select id, patient_id, substance_class, label, severity, recorded_at from clinical.allergies
+      where patient_id = any($1::uuid[]) and status = 'active' order by recorded_at, id`,
+    [[...family.values()].flat()],
+  );
+  const rows = groupBy(res.rows, (r) => r.patient_id);
+  return new Map(
+    patientIds.map((id) => [
+      id,
+      (family.get(id) ?? [id])
+        .flatMap((x) => rows.get(x) ?? [])
+        .map((r) => ({
+          id: r.id,
+          substanceClass: r.substance_class,
+          label: r.label,
+          severity: r.severity,
+          recordedAt: r.recorded_at.toISOString(),
+        })),
+    ]),
+  );
+}
+
 /** Même classe d'allergie, quelle que soit la casse : « Penicillin » saisi à la main doit déclencher l'alerte de « penicillin ». */
 export const sameClass = (a: string, b: string): boolean =>
   a.trim().toLowerCase() === b.trim().toLowerCase();
@@ -927,6 +967,7 @@ export async function patientBanner(db: Db, ctx: RequestContext, ref: string) {
     sex: patient.sex,
     age,
     ageEstimated: patient.ageEstimated,
+    deceasedAt: patient.deceasedAt,
     allergies: allergies
       ? allergies.map((a) => ({
           id: a.id,

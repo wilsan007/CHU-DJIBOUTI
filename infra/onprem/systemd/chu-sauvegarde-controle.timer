@@ -1,0 +1,9 @@
+[Unit]
+Description=Relecture des sauvegardes du CHU chaque vendredi à 10 h
+
+[Timer]
+OnCalendar=Fri *-*-* 10:00:00
+Persistent=true
+
+[Install]
+WantedBy=timers.target

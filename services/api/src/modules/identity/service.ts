@@ -384,6 +384,12 @@ async function mergeInTx(
   if (survivor.kind !== "regular") {
     throw new DomainError("invalid_merge", "Le dossier conservé doit être un dossier normal.", 400);
   }
+  if (survivor.deceased_at && merged.deceased_at)
+    throw new DomainError(
+      "both_deceased",
+      "Un décès est déclaré dans chacun des deux dossiers. Vérifiez qu'il s'agit d'une seule personne, puis faites annuler l'une des deux déclarations.",
+      409,
+    );
   const family = await tx.query(
     `select 1 from identity.relations
       where (patient_id = any($1::uuid[]) and related_id = any($2::uuid[]))
@@ -404,10 +410,11 @@ async function mergeInTx(
   const kept = await tx.query<PatientRow>(
     `update identity.patients s
         set reminder_opt_out = s.reminder_opt_out or m.reminder_opt_out,
+            deceased_at = coalesce(s.deceased_at, m.deceased_at),
             phone = coalesce(s.phone, m.phone),
             phone_digits = case when s.phone is null then m.phone_digits else s.phone_digits end,
             updated_at = now()
-       from (select reminder_opt_out, phone, phone_digits from identity.patients where id = $2) m
+       from (select reminder_opt_out, phone, phone_digits, deceased_at from identity.patients where id = $2) m
       where s.id = $1 returning ${PATIENT_COLUMNS.split(",")
         .map((c) => `s.${c.trim()}`)
         .join(", ")}`,
@@ -443,27 +450,18 @@ export async function mergePatientsIn(
 }
 
 /** Histoire F1-5 : rattache un dossier provisoire à un vrai dossier, sans perte d'historique. */
-export async function linkProvisional(
-  db: Db,
+export async function linkProvisionalIn(
+  tx: Tx,
   ctx: RequestContext,
   provisionalRef: string,
   patientId: string,
 ): Promise<Patient> {
-  return withTransaction(db, async (tx) => {
-    const provisional = await fetchByRef(tx, provisionalRef);
-    if (!provisional) throw notFound("Dossier provisoire");
-    if (provisional.kind !== "provisional") {
-      throw new DomainError("invalid_link", "Ce dossier n'est pas un dossier provisoire.", 400);
-    }
-    return mergeInTx(
-      tx,
-      ctx,
-      patientId,
-      provisional.id,
-      "patient.link-provisional",
-      "rattachement",
-    );
-  });
+  const provisional = await fetchByRef(tx, provisionalRef);
+  if (!provisional) throw notFound("Dossier provisoire");
+  if (provisional.kind !== "provisional") {
+    throw new DomainError("invalid_link", "Ce dossier n'est pas un dossier provisoire.", 400);
+  }
+  return mergeInTx(tx, ctx, patientId, provisional.id, "patient.link-provisional", "rattachement");
 }
 
 /** Le patient accepte ou refuse les rappels par SMS ou WhatsApp. */

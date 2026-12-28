@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
-import { api } from "../api.ts";
+import { api, untilLoaded } from "../api.ts";
 import fr from "../../../../packages/i18n/src/fr.json";
 import ar from "../../../../packages/i18n/src/ar.json";
 import { showTime } from "../care.tsx";
@@ -39,9 +39,11 @@ export function QueueDisplay({ department }: { department: string }): ReactNode 
   );
   const [names, setNames] = useState<{ nameFr: string; nameAr: string } | null>(null);
   useEffect(() => {
-    api<{ code: string; nameFr: string; nameAr: string }[]>("/api/catalog/departments")
-      .then((d) => setNames(d.find((x) => x.code === department) ?? null))
-      .catch(() => undefined);
+    return untilLoaded(() =>
+      api<{ code: string; nameFr: string; nameAr: string }[]>("/api/catalog/departments").then(
+        (d) => setNames(d.find((x) => x.code === department) ?? null),
+      ),
+    );
   }, [department]);
   const [now, setNow] = useState(Date.now);
   const [opened] = useState(Date.now);

@@ -309,10 +309,13 @@ export async function worklist(db: Db) {
     ...births.map((b) => b.patientId),
   ]);
   return {
-    visits: visits.rows.map((r) => ({
-      nextVisitOn: r.next_visit_on,
-      patient: names.get(r.patient_id) ?? null,
-    })),
+    // Un enfant décédé n'est plus à revoir : personne ne doit appeler sa famille pour un rendez-vous.
+    visits: visits.rows
+      .filter((r) => !names.get(r.patient_id)?.deceasedAt)
+      .map((r) => ({
+        nextVisitOn: r.next_visit_on,
+        patient: names.get(r.patient_id) ?? null,
+      })),
     births: births.map((b) => ({ bornAt: b.bornAt, patient: names.get(b.patientId) ?? null })),
   };
 }

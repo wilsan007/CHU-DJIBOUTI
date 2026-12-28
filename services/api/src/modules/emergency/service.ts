@@ -18,8 +18,14 @@ import { admitIn, getEncounter } from "../billing/service.ts";
 import { getActs } from "../catalog/service.ts";
 import { encounterConsultations } from "../clinical/service.ts";
 import { cancelStayIn, createStayIn, NIGHT_ACT, stayRef } from "../hospitalization/service.ts";
-import { patientSummaries, relatedPatientIds, survivingPatient } from "../identity/interface.ts";
+import {
+  isDeceased,
+  patientSummaries,
+  relatedPatientIds,
+  survivingPatient,
+} from "../identity/interface.ts";
 import { createProvisionalIn } from "../identity/service.ts";
+import { recordDeathIn } from "../mortuary/interface.ts";
 import { checkVitals } from "../nursing/service.ts";
 import type {
   AmbulanceRequest,
@@ -471,11 +477,15 @@ export async function addObservation(
 ): Promise<string> {
   return withTransaction(db, async (tx) => {
     const visit = await lockVisit(tx, encounterId);
-    const vitals = await checkVitals(tx, input);
+    const observedAt = input.observedAt ?? new Date();
+    const vitals = await checkVitals(tx, input, {
+      patientId: visit.patient_id,
+      at: new Date(observedAt),
+    });
     const id = await insertRecord(tx, ctx, "emergency.observations", {
       encounterId,
       note: input.note,
-      observedAt: input.observedAt ?? new Date(),
+      observedAt,
     });
     for (const v of vitals)
       await tx.query(
@@ -503,6 +513,7 @@ async function voidRow(
 ) {
   const res = await tx.query<{
     encounter_id: string;
+    outcome?: string;
     appointment_id?: string | null;
     stay_id?: string | null;
   }>(
@@ -613,6 +624,15 @@ export async function decide(
       stayId,
     });
     if (!stayId) await closeVisitIn(tx, encounterId);
+    // La décision du médecin vaut déclaration : registre, dossier, séjour et rendez-vous suivent dans la même transaction.
+    if (input.outcome === "death")
+      await recordDeathIn(tx, ctx, {
+        patientId: patient.id,
+        diedAt: new Date(input.happenedAt),
+        place: "emergency",
+        medicoLegal: input.medicoLegal ?? null,
+        encounterId,
+      });
     // Une consultation encore ouverte garde le patient dans la file du médecin : c'est là qu'il la clôture.
     const draft =
       (await encounterConsultations(tx, [encounterId])).get(encounterId)?.status === "draft";
@@ -626,6 +646,15 @@ export async function decide(
     });
     return { id, outcome: input.outcome, stayId, appointment, consultationOpen: draft };
   });
+}
+
+/** Le patient est-il revenu aux urgences après ce passage ? */
+async function cameBack(tx: Tx, visit: VisitRow): Promise<boolean> {
+  const res = await tx.query(
+    `select 1 from emergency.visits where patient_id = any($1::uuid[]) and encounter_id <> $2 and arrived_at > $3 limit 1`,
+    [await relatedPatientIds(tx, visit.patient_id), visit.encounter_id, visit.arrived_at],
+  );
+  return Boolean(res.rowCount);
 }
 
 /** Décision prise par erreur : ce qu'elle avait déclenché est annulé avec elle et le patient revient au tableau. */
@@ -644,12 +673,13 @@ export async function voidDecision(
     // Même ordre de verrouillage que `decide` : le passage d'abord.
     const visit = await lockVisit(tx, target.rows[0].encounter_id, false);
     const row = await voidRow(tx, ctx, "decisions", id, reason);
-    const family = await relatedPatientIds(tx, visit.patient_id);
-    const other = await tx.query(
-      `select 1 from emergency.visits where patient_id = any($1::uuid[]) and encounter_id <> $2 and arrived_at > $3 limit 1`,
-      [family, visit.encounter_id, visit.arrived_at],
-    );
-    if (visit.closed_at && other.rowCount)
+    if (row.outcome === "death" && (await isDeceased(tx, visit.patient_id)))
+      throw new DomainError(
+        "death_declared",
+        "Ce décès est inscrit au registre : seule l'administration peut l'annuler, depuis l'écran « Décès ».",
+        409,
+      );
+    if (visit.closed_at && (await cameBack(tx, visit)))
       throw new DomainError(
         "newer_visit",
         "Ce patient est revenu depuis : ce passage ne peut plus être rouvert.",
@@ -672,6 +702,78 @@ export async function voidDecision(
     });
     return { encounterId: visit.encounter_id };
   });
+}
+
+/**
+ * Interface pour le registre des décès. Le patient est encore aux urgences : son passage se termine par un décès, même si une
+ * hospitalisation avait été décidée. Rend le passage terminé, ou `null` s'il n'y en avait pas.
+ */
+export async function closeByDeathIn(
+  tx: Tx,
+  ctx: RequestContext,
+  patientId: string,
+  diedAt: Date,
+): Promise<string | null> {
+  const open = await tx.query<VisitRow>(
+    `select ${COLUMNS} from emergency.visits
+      where patient_id = any($1::uuid[]) and closed_at is null order by arrived_at desc for update`,
+    [await relatedPatientIds(tx, patientId)],
+  );
+  for (const visit of open.rows) {
+    await tx.query(
+      `update emergency.decisions set voided_at = now(), voided_by = $2, void_reason = 'décès du patient'
+        where encounter_id = $1 and voided_at is null`,
+      [visit.encounter_id, ctx.user.name ?? ctx.user.id],
+    );
+    const decisionId = await insertRecord(tx, ctx, "emergency.decisions", {
+      encounterId: visit.encounter_id,
+      outcome: "death",
+      happenedAt: diedAt,
+    });
+    await closeVisitIn(tx, visit.encounter_id);
+    await leaveQueueIn(tx, visit.encounter_id, "done");
+    await writeAudit(tx, ctx, {
+      action: "emergency.decide",
+      entityType: "encounter",
+      entityId: visit.encounter_id,
+      patientId: visit.patient_id,
+      detail: { decisionId, outcome: "death" },
+    });
+  }
+  return open.rows[0]?.encounter_id ?? null;
+}
+
+/**
+ * Déclaration de décès annulée : la décision l'est aussi et le patient revient au tableau, sauf s'il est revenu depuis ou si son
+ * admission est clôturée. Rend `true` si le passage est rouvert.
+ */
+export async function reopenAfterDeathIn(
+  tx: Tx,
+  ctx: RequestContext,
+  encounterId: string,
+  reason: string,
+): Promise<boolean> {
+  const visit = await lockVisit(tx, encounterId, false);
+  const voided = await tx.query(
+    `update emergency.decisions set voided_at = now(), voided_by = $2, void_reason = $3
+      where encounter_id = $1 and outcome = 'death' and voided_at is null`,
+    [encounterId, ctx.user.name ?? ctx.user.id, reason],
+  );
+  if (!voided.rowCount) return false;
+  const reopened =
+    !(await cameBack(tx, visit)) && (await getEncounter(tx, encounterId)).status === "open";
+  if (reopened)
+    await tx.query("update emergency.visits set closed_at = null where encounter_id = $1", [
+      encounterId,
+    ]);
+  await writeAudit(tx, ctx, {
+    action: "emergency.decide-void",
+    entityType: "encounter",
+    entityId: encounterId,
+    patientId: visit.patient_id,
+    detail: { outcome: "death", reopened },
+  });
+  return reopened;
 }
 
 /** Le patient est entré dans son lit : il quitte les urgences, même si le séjour a été demandé depuis un autre écran. */

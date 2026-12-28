@@ -68,7 +68,10 @@ const POOL_FAILURE =
 
 /** Réponse adaptée à une erreur de la base, ou `null` si l'erreur est inattendue (elle reste une erreur 500). */
 export function databaseFailure(error: unknown): FailureResponse | null {
-  const e = error as { code?: unknown; message?: unknown };
+  const e = error as { code?: unknown; message?: unknown; detail?: unknown };
+  // Règle métier gardée par la base (une personne à deux endroits, migration 0074) : son message est écrit pour l'agent.
+  if (e.code === "CH409" && typeof e.message === "string")
+    return { status: 409, code: String(e.detail ?? "conflict"), message: e.message };
   if (typeof e.code === "string") {
     const known = BY_SQLSTATE[e.code];
     if (known) return known;

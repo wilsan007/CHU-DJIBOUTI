@@ -9,10 +9,12 @@ import { escalateOverdue } from "./modules/lab/service.ts";
 import { pacsConfigFromEnv, syncStudies, syncWorklists } from "./modules/imaging/pacs.ts";
 import { portalConfigFromEnv } from "./modules/portal/service.ts";
 import { every } from "./common/periodic.ts";
+import { Metrics } from "./metrics.ts";
 import { purgeIdempotencyKeys } from "./idempotency.ts";
 import { refuseTarget } from "./migration-target.ts";
 import { detectUnusualReading } from "./modules/security/alerts.ts";
 import { isProduction, productionProblems } from "./production.ts";
+import { fhirConfigFromEnv } from "./modules/fhir/config.ts";
 import { providerFromEnv } from "./common/sms.ts";
 import { sendDueReminders, type NotificationProvider } from "./modules/appointments/reminders.ts";
 
@@ -39,10 +41,13 @@ const pacs = pacsConfigFromEnv(process.env);
 // `app` n'existe pas encore : la fermeture ne sera appelée qu'après sa création.
 let appLog: (m: string) => void = () => {};
 const provider: NotificationProvider = providerFromEnv(process.env, (m) => appLog(m));
+const metrics = new Metrics();
 const app = await buildApp({
   db,
+  metrics,
   pacs,
   portal: portalConfigFromEnv(process.env, provider),
+  fhir: fhirConfigFromEnv(process.env),
   ...(process.env.TRUST_PROXY
     ? { trustProxy: process.env.TRUST_PROXY === "true" ? true : process.env.TRUST_PROXY }
     : {}),
@@ -66,36 +71,60 @@ const app = await buildApp({
 });
 
 // Le distributeur fait circuler les événements entre modules (ordonnance, paiement, ticket...).
+const dispatchMs = Number(process.env.DISPATCH_INTERVAL_MS ?? 500);
+const dispatching = metrics.task("evenements", dispatchMs);
 const dispatcher = new Dispatcher({
   db,
   consumers: allConsumers(),
-  onError: (consumer, error) =>
-    app.log.error({ consumer, err: error }, "échec d'un consommateur d'événements"),
+  onPass: dispatching.success,
+  onError: (consumer, error) => {
+    dispatching.failure();
+    app.log.error({ consumer, err: error }, "échec d'un consommateur d'événements");
+  },
   onDead: (info) => app.log.error(info, "ALERTE : événement abandonné, intervention nécessaire"),
 });
-dispatcher.start(Number(process.env.DISPATCH_INTERVAL_MS ?? 500));
+dispatcher.start(dispatchMs);
 
 appLog = (m) => app.log.info(m);
+/** Tâche périodique suivie par la supervision : le nom apparaît dans l'alerte si elle s'arrête. */
+const job = (name: string, intervalMs: number, run: () => Promise<unknown>, message: string) => {
+  const followed = metrics.task(name, intervalMs);
+  return every(
+    intervalMs,
+    async () => {
+      await run();
+      followed.success();
+    },
+    (error) => {
+      followed.failure();
+      app.log.error({ err: error }, message);
+    },
+  );
+};
 const jobs = [
   // Réponses conservées pour l'idempotence : elles contiennent des données de santé, purgées après 48 heures.
-  every(
+  job(
+    "purge",
     3_600_000,
     () => purgeIdempotencyKeys(db),
-    (error) => app.log.error({ err: error }, "échec de la purge des clés d'idempotence"),
+    "échec de la purge des clés d'idempotence",
   ),
-  every(
+  job(
+    "rappels",
     Number(process.env.REMINDER_INTERVAL_MS ?? 60_000),
     () => sendDueReminders(db, provider),
-    (error) => app.log.error({ err: error }, "échec de l'envoi des rappels"),
+    "échec de l'envoi des rappels",
   ),
   // Valeurs critiques non acquittées : escalade vers le responsable désigné par le biologiste.
-  every(
+  job(
+    "escalades",
     Number(process.env.ESCALATION_INTERVAL_MS ?? 60_000),
     () => escalateOverdue(db),
-    (error) => app.log.error({ err: error }, "échec de l'escalade des valeurs critiques"),
+    "échec de l'escalade des valeurs critiques",
   ),
   // Nombre inhabituel de dossiers ouverts par une même personne. Réglage vide (.env.example copié) : valeur par défaut.
-  every(
+  job(
+    "securite",
     Number(process.env.SECURITY_SCAN_INTERVAL_MS || 300_000),
     () =>
       detectUnusualReading(db, (alert) =>
@@ -104,19 +133,20 @@ const jobs = [
           "ALERTE : lecture inhabituelle de dossiers, à regarder dans l'écran Sécurité",
         ),
       ),
-    (error) => app.log.error({ err: error }, "échec de la surveillance des lectures"),
+    "échec de la surveillance des lectures",
   ),
 ];
 // Serveur d'images DICOM (Orthanc), s'il est configuré : listes de travail pour les appareils, études rattachées aux examens.
 if (pacs)
   jobs.push(
-    every(
+    job(
+      "images",
       Number(process.env.PACS_SYNC_INTERVAL_MS ?? 15_000),
       async () => {
         await syncWorklists(db, pacs);
         await syncStudies(db, pacs);
       },
-      (error) => app.log.error({ err: error }, "synchronisation du serveur d'images"),
+      "synchronisation du serveur d'images",
     ),
   );
 

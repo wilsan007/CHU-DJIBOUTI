@@ -1,4 +1,4 @@
-/* global navigator, KeyboardEvent, sessionStorage, innerWidth, URL */
+/* global navigator, KeyboardEvent, Event, sessionStorage, innerWidth, URL */
 // Interface commune : palette, raccourcis, douchette, thème, session expirée sans perte de saisie, coupure réseau,
 // messages d'erreur, et portail patient (API simulée : son vrai parcours est dans patient-portal.mjs).
 import assert from "node:assert/strict";
@@ -59,6 +59,52 @@ try {
   assert.equal(await palette.count(), 0, "la douchette n'ouvre pas la palette");
   assert.match(await screenOf(doctor).textContent(), /Consultations/);
 
+  // Relecture automatique (P8-03) : « sans changement » garde la liste affichée ; onglet caché, plus d'appel ; reprise au retour.
+  const queue = [];
+  const watch = (r) => /\/api\/queue\?/.test(r.url()) && queue.push(r.status());
+  doctor.on("response", watch);
+  const wait = async (ready, why) => {
+    for (let i = 0; i < 80 && !ready(); i += 1) await doctor.waitForTimeout(250);
+    assert.ok(ready(), `${why} (${queue.join(", ")})`);
+  };
+  await wait(() => queue.includes(304), "une relecture identique répond 304");
+  assert.equal(await doctor.locator(".error[role=alert]").count(), 0, "304 : pas d'erreur");
+  const hide = (hidden) =>
+    doctor.evaluate((h) => {
+      Object.defineProperty(document, "hidden", { configurable: true, get: () => h });
+      document.dispatchEvent(new Event("visibilitychange"));
+    }, hidden);
+  await hide(true);
+  await doctor.waitForTimeout(1000);
+  const still = queue.length;
+  await doctor.waitForTimeout(11_000);
+  assert.equal(queue.length, still, "onglet caché : aucune relecture");
+  await hide(false);
+  await wait(() => queue.length > still, "retour sur l'onglet : relecture");
+  doctor.off("response", watch);
+  // Liste pleine : l'écran le dit au lieu de laisser croire que le reste n'existe pas.
+  await doctor.route("**/api/stays", (r) =>
+    r.fulfill({
+      json: {
+        stays: Array.from({ length: 500 }, (_, i) => ({
+          id: `00000000-0000-4000-8000-${String(i).padStart(12, "0")}`,
+          number: `HOS-ESSAI-${i}`,
+          status: "awaiting_payment",
+          bedCode: null,
+          createdAt: "2026-11-01T08:00:00.000Z",
+          patient: null,
+        })),
+      },
+    }),
+  );
+  await human(doctor);
+  await doctor.keyboard.press(`${mod}+k`);
+  await palette.waitFor();
+  await doctor.keyboard.type("hospit");
+  await doctor.keyboard.press("Enter");
+  await doctor.getByText("Seules les 500 premières lignes").waitFor();
+  await shot(doctor, "liste-pleine");
+  await doctor.unroute("**/api/stays");
   // 2. Thème : gardé après rechargement.
   await human(doctor);
   await doctor.keyboard.press(`${mod}+k`);

@@ -27,7 +27,7 @@ export interface Appointment {
   status: string;
   reason: string | null;
   cancelReason: string | null;
-  patient?: { name: string; identifier: string };
+  patient?: { name: string; identifier: string; deceasedAt?: string | null };
 }
 
 export const hour = (iso: string): string => showTime(iso).slice(11);

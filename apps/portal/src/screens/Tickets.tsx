@@ -3,7 +3,7 @@ import { api, can, type Me } from "../api.ts";
 import { DepartmentPicker, useDepartment } from "../department.tsx";
 import { label, t } from "../i18n.ts";
 import { SpecialtyForms } from "../SpecialtyForms.tsx";
-import { Btn, Empty, ErrorBox, Notice, PageHead, Skeleton, useLive } from "../ui.tsx";
+import { Btn, Empty, ErrorBox, Notice, PageHead, Skeleton, useLive, Deceased } from "../ui.tsx";
 import { EquipmentAlert } from "./EquipmentFaults.tsx";
 
 interface Ticket {
@@ -11,7 +11,7 @@ interface Ticket {
   code: string;
   orderNumber: string;
   status: "sent" | "in_progress" | "completed" | "cancelled";
-  patient: { name: string; identifier: string } | null;
+  patient: { name: string; identifier: string; deceasedAt?: string | null } | null;
   items: { actCode: string; labelFr: string; labelAr: string; quantity: number }[];
 }
 
@@ -78,6 +78,7 @@ export function Tickets({ me }: { me: Me }): ReactNode {
             <li key={x.id} className="card" data-ticket={x.code}>
               <div className="row-top">
                 <strong>{x.patient?.name}</strong>
+                <Deceased at={x.patient?.deceasedAt} />
                 <span className="code">{x.code}</span>
               </div>
               <ul>

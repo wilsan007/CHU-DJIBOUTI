@@ -8,14 +8,15 @@ import {
   type ComponentType,
   type ReactNode,
 } from "react";
-import { api, rememberMe, type Me } from "./api.ts";
+import { api, rememberMe, type Me, untilLoaded } from "./api.ts";
 import { manager } from "./auth.ts";
 import { setLang, t, useLang } from "./i18n.ts";
 import { onOpenScreen } from "./nav.ts";
 import { Icon, Mark, type IconName } from "./icons.tsx";
 import { ALT, isMac, MOD, Palette, Shortcuts, type Command } from "./shell/Palette.tsx";
 import { SessionDialog } from "./shell/SessionDialog.tsx";
-import { EnvBanner, LanguageButton, OfflineBanner, ThemeButton } from "./shell/parts.tsx";
+import { NetBanner } from "./shell/NetBanner.tsx";
+import { EnvBanner, LanguageButton, ThemeButton } from "./shell/parts.tsx";
 import { LAYOUTS, LayoutSwitch, tint, useWindows, WindowFrame } from "./shell/windows.tsx";
 import { setTheme, THEMES } from "./theme.ts";
 import { ConfirmHost, ErrorBox, Guard, ProgressBar, Skeleton } from "./ui.tsx";
@@ -83,6 +84,11 @@ const SCREENS: Screen[] = [
     load: () => import("./screens/Ambulance.tsx").then((m) => ({ default: m.Ambulance })),
   },
   {
+    id: "sessions",
+    permission: "session:read",
+    load: () => import("./screens/Sessions.tsx").then((m) => ({ default: m.Sessions })),
+  },
+  {
     id: "appointments",
     permission: "appointment:book",
     load: () => import("./screens/Appointments.tsx").then((m) => ({ default: m.Appointments })),
@@ -96,6 +102,21 @@ const SCREENS: Screen[] = [
     id: "child",
     permission: "clinical:write",
     load: () => import("./screens/Child.tsx").then((m) => ({ default: m.Child })),
+  },
+  {
+    id: "theatre",
+    permission: "theatre:read",
+    load: () => import("./screens/Theatre.tsx").then((m) => ({ default: m.Theatre })),
+  },
+  {
+    id: "sterilization",
+    permission: "sterilization:manage",
+    load: () => import("./screens/Sterilization.tsx").then((m) => ({ default: m.Sterilization })),
+  },
+  {
+    id: "blood",
+    permission: "blood:read",
+    load: () => import("./screens/Blood.tsx").then((m) => ({ default: m.Blood })),
   },
   {
     id: "tickets",
@@ -126,6 +147,16 @@ const SCREENS: Screen[] = [
     load: () => import("./screens/Quality.tsx").then((m) => ({ default: m.Quality })),
   },
   {
+    id: "deaths",
+    permission: "mortuary:manage",
+    load: () => import("./screens/Deaths.tsx").then((m) => ({ default: m.Deaths })),
+  },
+  {
+    id: "kitchen",
+    permission: "meals:manage",
+    load: () => import("./screens/Kitchen.tsx").then((m) => ({ default: m.Kitchen })),
+  },
+  {
     id: "mySpace",
     permission: "staff:directory",
     load: () => import("./screens/MySpace.tsx").then((m) => ({ default: m.MySpace })),
@@ -135,6 +166,13 @@ const SCREENS: Screen[] = [
     id: "assets",
     permission: "asset:read",
     load: () => import("./screens/Assets.tsx").then((m) => ({ default: m.Assets })),
+  },
+  {
+    // Après « Mon espace » pour les médecins et l'administration : ce n'est pas leur page d'accueil.
+    id: "deaths",
+    permission: "death:read",
+    load: () => import("./screens/Deaths.tsx").then((m) => ({ default: m.Deaths })),
+    visible: (me) => !me.permissions.includes("mortuary:manage"),
   },
   {
     id: "direction",
@@ -172,6 +210,17 @@ const SCREENS: Screen[] = [
     permission: "security:alerts",
     load: () => import("./screens/Security.tsx").then((m) => ({ default: m.Security })),
   },
+  {
+    id: "audit",
+    permission: "audit:read",
+    load: () => import("./screens/Audit.tsx").then((m) => ({ default: m.Audit })),
+  },
+  {
+    // En dernier : cet écran ne devient la page d'accueil de personne.
+    id: "downtime",
+    permission: "downtime:use",
+    load: () => import("./screens/Downtime.tsx").then((m) => ({ default: m.Downtime })),
+  },
 ];
 /** Écran d'appel de la salle d'attente, ouvert dans sa propre fenêtre : `/?affichage=URG`. */
 const QueueDisplay = lazy(() =>
@@ -199,15 +248,19 @@ function Portal(): ReactNode {
   const [attempt, setAttempt] = useState(0);
   const [panel, setPanel] = useState<"palette" | "shortcuts" | null>(null);
 
-  useEffect(() => {
-    api<Me>("/api/me")
-      .then((m) => {
-        rememberMe(m);
-        setError(null);
-        setMe(m);
-      })
-      .catch(setError);
-  }, [attempt]);
+  useEffect(
+    () =>
+      untilLoaded(
+        () =>
+          api<Me>("/api/me").then((m) => {
+            rememberMe(m);
+            setError(null);
+            setMe(m);
+          }),
+        setError,
+      ),
+    [attempt],
+  );
 
   const allowed = useMemo(
     () =>
@@ -344,7 +397,7 @@ function Portal(): ReactNode {
         {t("common.skip")}
       </a>
       <EnvBanner />
-      <OfflineBanner />
+      <NetBanner />
       <header className="bar">
         <span className="brand">
           <Mark />

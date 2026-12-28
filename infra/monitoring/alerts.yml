@@ -1,3 +1,4 @@
+# Conduite à tenir pour chaque alerte : docs/runbooks/supervision.md. Essais : alerts.test.yml.
 groups:
   - name: chu
     rules:
@@ -6,6 +7,35 @@ groups:
         for: 1m
         labels: { severity: critical }
         annotations: { summary: "Le noyau applicatif ne répond plus ou n'atteint plus sa base." }
+      - alert: ApiRedemarre
+        expr: changes(process_start_time_seconds{job="api"}[15m]) > 2
+        labels: { severity: critical }
+        annotations: { summary: "Le noyau applicatif redémarre sans cesse." }
+      - alert: ErreursServeur
+        # Au moins trois erreurs : la nuit, une seule sur dix demandes ne doit réveiller personne.
+        expr: >-
+          sum(rate(chu_http_server_errors_total[5m]))
+          / sum(rate(chu_http_duration_seconds_count{route=~"/api/.*"}[5m])) > 0.02
+          and sum(increase(chu_http_server_errors_total[5m])) >= 3
+        for: 5m
+        labels: { severity: critical }
+        annotations:
+          { summary: "Plus de 2 % des demandes échouent ({{ $value | humanizePercentage }})." }
+      - alert: BaseSaturee
+        expr: chu_db_pool_waiting > 0
+        for: 2m
+        labels: { severity: warning }
+        annotations: { summary: "Des demandes attendent une connexion à la base." }
+      - alert: TacheArretee
+        # Dix minutes, ou trois passages manqués pour les tâches plus rares.
+        expr: >-
+          time() - chu_job_last_success_timestamp
+          > clamp_min(3 * chu_job_interval_seconds, 600)
+        labels: { severity: critical }
+        annotations:
+          {
+            summary: "La tâche « {{ $labels.task }} » n'a plus réussi depuis {{ $value | humanizeDuration }}.",
+          }
       - alert: EvenementAbandonne
         expr: chu_events_dead > 0
         labels: { severity: critical }
@@ -24,3 +54,16 @@ groups:
           {
             summary: "Une lecture inhabituelle de dossiers attend un avis depuis un jour (écran Sécurité).",
           }
+      - alert: SauvegardeAbsente
+        expr: time() - chu_backup_last_success_timestamp > 26 * 3600
+        labels: { severity: critical }
+        annotations:
+          {
+            summary: "Aucune sauvegarde réussie de « {{ $labels.name }} » depuis {{ $value | humanizeDuration }}.",
+          }
+      - alert: SauvegardeJamaisFaite
+        # La mesure n'existe pas tant qu'aucune sauvegarde n'est notée.
+        expr: absent(chu_backup_last_success_timestamp{name="chu"})
+        for: 26h
+        labels: { severity: critical }
+        annotations: { summary: "Aucune sauvegarde de la base n'a jamais été notée." }

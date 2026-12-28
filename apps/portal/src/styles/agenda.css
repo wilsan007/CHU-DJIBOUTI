@@ -11,6 +11,7 @@
 }
 .day-picker {
   display: flex;
+  flex-wrap: wrap;
   align-items: end;
   gap: 6px;
 }

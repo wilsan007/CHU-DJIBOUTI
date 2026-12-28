@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
-import { api, ApiError } from "../api.ts";
+import { api, ApiError, untilLoaded } from "../api.ts";
 import { t } from "../i18n.ts";
 import {
+  Capped,
   Allergies,
   Btn,
   Empty,
@@ -13,6 +14,7 @@ import {
   Skeleton,
   Split,
   useLive,
+  Deceased,
 } from "../ui.tsx";
 
 interface Summary {
@@ -20,7 +22,7 @@ interface Summary {
   number: string;
   status: string;
   lineCount: number;
-  patient: { name: string; identifier: string } | null;
+  patient: { name: string; identifier: string; deceasedAt?: string | null } | null;
 }
 interface DispLine {
   lineNo: number;
@@ -39,7 +41,7 @@ interface Status {
 }
 interface Detail {
   patientId: string;
-  patient: { name: string; identifier: string } | null;
+  patient: { name: string; identifier: string; deceasedAt?: string | null } | null;
   lines: { lineNo: number; route: string }[];
   overrides: { drugCode: string; justification: string; justifiedBy: string }[];
 }
@@ -93,6 +95,14 @@ function Prescriptions(): ReactNode {
   return (
     <div className="stack">
       <ErrorBox error={error ?? live.error} />
+      <Capped
+        list="prescriptions"
+        count={Math.max(
+          ...["pending", "partially_dispensed"].map(
+            (x) => live.data?.filter((p) => p.status === x).length ?? 0,
+          ),
+        )}
+      />
       <Notice>{notice}</Notice>
       <Notice warn>{caution}</Notice>
       <Split
@@ -137,6 +147,7 @@ function Prescriptions(): ReactNode {
                       <span className="code">{p.number}</span>
                     </span>
                     <span className="row-flags">
+                      <Deceased at={p.patient?.deceasedAt} />
                       <span className={p.status === "pending" ? "badge" : "badge go"}>
                         {t(`pharmacy.status.${p.status}`)}
                       </span>
@@ -177,32 +188,26 @@ function Dispense({ id, onDone }: { id: string; onDone: (message: string) => voi
   const [qty, setQty] = useState<Record<number, string>>({});
   const [error, setError] = useState<unknown>(null);
 
-  const load = useCallback(async () => {
-    try {
-      const [s, d, dep] = await Promise.all([
-        api<Status>(`/api/pharmacy/prescriptions/${id}`),
-        api<Detail>(`/api/prescriptions/${id}`),
-        api<{ depots: { code: string; name: string; kind: string; active: boolean }[] }>(
-          "/api/stock/depots",
-        ),
-      ]);
-      setStatus(s);
-      setDetail(d);
-      const open = dep.depots.filter((d) => d.kind === "pharmacy" && d.active);
-      setDepots(open);
-      setDepot((cur) => cur || open[0]?.code || "");
-      setQty(Object.fromEntries(s.lines.map((l) => [l.lineNo, String(l.remaining)])));
-      const b = await api<{ allergies: { label: string }[] }>(
-        `/api/patients/${d.patientId}/banner`,
-      );
-      setAllergies(b.allergies);
-    } catch (e) {
-      setError(e);
-    }
+  const read = useCallback(async () => {
+    const [s, d, dep] = await Promise.all([
+      api<Status>(`/api/pharmacy/prescriptions/${id}`),
+      api<Detail>(`/api/prescriptions/${id}`),
+      api<{ depots: { code: string; name: string; kind: string; active: boolean }[] }>(
+        "/api/stock/depots",
+      ),
+    ]);
+    // Tout ou rien : une ordonnance ne s'affiche jamais sans les allergies du patient.
+    const b = await api<{ allergies: { label: string }[] }>(`/api/patients/${d.patientId}/banner`);
+    setStatus(s);
+    setDetail(d);
+    const open = dep.depots.filter((d) => d.kind === "pharmacy" && d.active);
+    setDepots(open);
+    setDepot((cur) => cur || open[0]?.code || "");
+    setQty(Object.fromEntries(s.lines.map((l) => [l.lineNo, String(l.remaining)])));
+    setAllergies(b.allergies);
   }, [id]);
-  useEffect(() => {
-    void load();
-  }, [load]);
+  const load = useCallback(() => read().catch(setError), [read]);
+  useEffect(() => untilLoaded(read, setError), [read]);
 
   const route = (lineNo: number): string | undefined =>
     detail?.lines.find((l) => l.lineNo === lineNo)?.route;
@@ -240,6 +245,7 @@ function Dispense({ id, onDone }: { id: string; onDone: (message: string) => voi
       <PatientBand
         name={detail?.patient?.name}
         id={detail?.patient?.identifier}
+        deceasedAt={detail?.patient?.deceasedAt}
         meta={
           <>
             {t("pharmacy.rx")} <span className="code">{status.number}</span>

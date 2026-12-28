@@ -12,9 +12,11 @@ import {
   type RefObject,
 } from "react";
 import { createPortal } from "react-dom";
-import { ApiError, getPending, subscribePending } from "./api.ts";
+import { ApiError, getPending, noAnswer, subscribePending } from "./api.ts";
+import { LIMITS, type Listed } from "./limits.ts";
 import { t } from "./i18n.ts";
 import { Icon, type IconName } from "./icons.tsx";
+import { backoff, onReturn } from "./net.ts";
 import { TitleBar } from "./shell/windows.tsx";
 
 /* ------------------------------------------------------------------ messages */
@@ -395,8 +397,11 @@ export function Tabs<T extends string>({
   current,
   onPick,
   label,
+  all,
 }: {
   name: string;
+  /** Tous les onglets visibles, sur plusieurs lignes s'il le faut, plutôt qu'une barre qui défile. */
+  all?: boolean;
   tabs: readonly T[];
   current: T;
   onPick: (tab: T) => void;
@@ -405,7 +410,7 @@ export function Tabs<T extends string>({
   const bar = useRef<HTMLElement>(null);
   useGlider(bar, current, tabs.length);
   return (
-    <nav ref={bar} aria-label={name} className="subtabs glide">
+    <nav ref={bar} aria-label={name} className={`subtabs glide${all ? " all" : ""}`}>
       {tabs.map((x) => (
         <button
           key={x}
@@ -495,16 +500,29 @@ export function Lane({
   );
 }
 
+/** Patient déclaré décédé : dit partout où son nom est montré ou choisi. Rien si le patient est vivant. */
+export function Deceased({ at }: { at: string | null | undefined }): ReactNode {
+  if (!at) return null;
+  const day = new Date(Date.parse(at) + 3 * 3_600_000).toISOString().slice(0, 10);
+  return (
+    <span className="flag critical" data-deceased>
+      {t("patient.deceased", { date: day.split("-").reverse().join("/") })}
+    </span>
+  );
+}
+
 /** Bande du patient en cours : reste visible pendant qu'on agit, avec ses allergies. */
 export function PatientBand({
   name,
   id,
   meta,
+  deceasedAt,
   children,
 }: {
   name: ReactNode;
   id?: ReactNode;
   meta?: ReactNode;
+  deceasedAt?: string | null | undefined;
   children?: ReactNode;
 }): ReactNode {
   return (
@@ -512,6 +530,7 @@ export function PatientBand({
       <h2>
         {name} {id && <span className="code">{id}</span>}
       </h2>
+      <Deceased at={deceasedAt} />
       {meta && <div className="band-meta">{meta}</div>}
       {children}
     </div>
@@ -644,8 +663,9 @@ export function Btn({
 /* ------------------------------------------------------------------ données */
 
 /**
- * Données tenues à jour toutes les `every` ms. Un seul appel à la fois (réseau lent : pas d'empilement) ; une erreur
- * passagère disparaît dès que le réseau revient ; une réponse devenue inutile (filtre changé) est ignorée.
+ * Données tenues à jour toutes les `every` ms. Un seul appel à la fois (réseau lent : pas d'empilement) ; après un échec,
+ * les essais s'espacent (5, 10, 20, puis 30 s) et reprennent dès que le serveur répond ; une réponse devenue inutile (filtre changé) est ignorée.
+ * Onglet caché : la relecture attend, et repart dès que la page est de nouveau visible.
  */
 export function useLive<T>(
   load: () => Promise<T>,
@@ -655,28 +675,59 @@ export function useLive<T>(
   const [error, setError] = useState<unknown>(null);
   const [at, setAt] = useState<Date | null>(null);
   const turn = useRef(0);
+  /** Dernier essai : `null` s'il a réussi, sinon l'erreur. */
+  const failed = useRef<unknown>(null);
   const reload = useCallback(async () => {
     const mine = (turn.current += 1);
     try {
       const v = await load();
       if (mine !== turn.current) return;
+      failed.current = null;
       setData(v);
       setError(null);
       setAt(new Date());
     } catch (e) {
-      if (mine === turn.current) setError(e);
+      if (mine !== turn.current) return;
+      failed.current = e;
+      setError(e);
     }
   }, [load]);
   useEffect(() => {
-    let running = true;
-    void reload().finally(() => (running = false));
-    if (!every) return;
-    const timer = setInterval(() => {
-      if (running) return;
-      running = true;
-      void reload().finally(() => (running = false));
-    }, every);
-    return () => clearInterval(timer);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let round = 0;
+    let failures = 0;
+    let paused = false;
+    const run = async (): Promise<void> => {
+      clearTimeout(timer);
+      paused = false;
+      const mine = (round += 1);
+      await reload();
+      if (mine !== round) return;
+      failures = failed.current === null ? 0 : failures + 1;
+      if (every)
+        timer = setTimeout(
+          () => {
+            if (document.hidden) paused = true;
+            else void run();
+          },
+          failures ? Math.max(every, backoff(failures)) : every,
+        );
+    };
+    const shown = (): void => {
+      if (paused && !document.hidden) void run();
+    };
+    document.addEventListener("visibilitychange", shown);
+    void run();
+    // Le serveur répond de nouveau : pas besoin d'attendre le prochain essai.
+    const forget = onReturn((wasDown) => {
+      if (failed.current !== null && (wasDown || noAnswer(failed.current))) void run();
+    });
+    return () => {
+      round = -1;
+      clearTimeout(timer);
+      document.removeEventListener("visibilitychange", shown);
+      forget();
+    };
   }, [reload, every]);
   return { data, error, reload, at };
 }
@@ -698,6 +749,13 @@ export function useLiveFor<T>(
     error: live.error,
     reload: live.reload,
   };
+}
+
+/** Prévient quand une liste a atteint sa longueur maximale : la suite existe peut-être. */
+export function Capped({ list, count }: { list: Listed; count: number | undefined }): ReactNode {
+  const max = LIMITS[list];
+  if ((count ?? 0) < max) return null;
+  return <Callout tone="warn">{t("common.capped", { n: max })}</Callout>;
 }
 
 /** Saisies non enregistrées, gardées en mémoire de l'onglet seulement (données de santé : jamais dans un stockage). */

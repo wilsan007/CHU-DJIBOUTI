@@ -36,6 +36,8 @@ export interface DispatcherOptions {
   now?: () => Date;
   onDead?: (info: DeadLetterInfo) => void;
   onError?: (consumer: string, error: unknown) => void;
+  /** Passage terminé sans erreur de la base (supervision). */
+  onPass?: () => void;
 }
 
 interface OutboxRow {
@@ -96,6 +98,7 @@ export class Dispatcher {
   private readonly now: () => Date;
   private readonly onDead: (info: DeadLetterInfo) => void;
   private readonly onError: (consumer: string, error: unknown) => void;
+  private readonly onPass: () => void;
   private timer: NodeJS.Timeout | undefined;
   private running = false;
 
@@ -107,6 +110,7 @@ export class Dispatcher {
     this.now = options.now ?? (() => new Date());
     this.onDead = options.onDead ?? (() => {});
     this.onError = options.onError ?? (() => {});
+    this.onPass = options.onPass ?? (() => {});
     const names = new Set<string>();
     for (const c of options.consumers) {
       if (names.has(c.name)) throw new Error(`Consommateur en double : ${c.name}`);
@@ -298,6 +302,7 @@ export class Dispatcher {
       this.running = true;
       try {
         await this.runOnce();
+        this.onPass();
       } catch (error) {
         this.onError("dispatcher", error);
       } finally {

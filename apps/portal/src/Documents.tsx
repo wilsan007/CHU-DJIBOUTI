@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { api, apiFile, can } from "./api.ts";
+import { api, apiFile, can, untilLoaded } from "./api.ts";
 import { PatientSearch, VoidDialog, showTime } from "./care.tsx";
 import { t } from "./i18n.ts";
 import { PatientPrescriptions } from "./Prescriptions.tsx";
@@ -75,9 +75,13 @@ export function ReportDialog({
   const [html, setHtml] = useState<string | null>(null);
   const [error, setError] = useState<unknown>(null);
   useEffect(() => {
-    api<{ html: string }>(`/api/consultations/${consultationId}/report`)
-      .then((r) => setHtml(r.html))
-      .catch(setError);
+    return untilLoaded(
+      () =>
+        api<{ html: string }>(`/api/consultations/${consultationId}/report`).then((r) =>
+          setHtml(r.html),
+        ),
+      setError,
+    );
   }, [consultationId]);
   return <PrintDialog title={t("doc.report")} html={html} error={error} onClose={onClose} />;
 }
@@ -88,15 +92,18 @@ function Picture({ file, onClose }: { file: Attachment; onClose: () => void }): 
   useEffect(() => {
     let mine: string | null = null;
     let gone = false;
-    apiFile(`/api/attachments/${file.id}`)
-      .then((blob) => {
-        if (gone) return;
-        mine = URL.createObjectURL(blob);
-        setUrl(mine);
-      })
-      .catch((e: unknown) => !gone && setError(e));
+    const stop = untilLoaded(
+      () =>
+        apiFile(`/api/attachments/${file.id}`).then((blob) => {
+          if (gone) return;
+          mine = URL.createObjectURL(blob);
+          setUrl(mine);
+        }),
+      setError,
+    );
     return () => {
       gone = true;
+      stop();
       if (mine) URL.revokeObjectURL(mine);
     };
   }, [file.id]);

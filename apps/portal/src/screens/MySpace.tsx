@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
-import { api } from "../api.ts";
+import { api, untilLoaded } from "../api.ts";
+import { showDay } from "../inpatient.tsx";
 import { t } from "../i18n.ts";
+import { Planning } from "./Planning.tsx";
 import { Btn, Empty, ErrorBox, Notice, PageHead, Skeleton } from "../ui.tsx";
 import { EquipmentFaults } from "./EquipmentFaults.tsx";
 import { IncidentReport, MyActions } from "./IncidentReport.tsx";
@@ -35,17 +37,12 @@ export function MySpace(): ReactNode {
   const [notice, setNotice] = useState("");
   const [f, setF] = useState({ kind: "annual", startsOn: "", endsOn: "", reason: "" });
 
-  const load = useCallback(async () => {
-    try {
-      // Réponse vide (204) : ce compte n'a pas de fiche du personnel.
-      setMine((await api<Mine | null>("/api/staff/me")) ?? null);
-    } catch (e) {
-      setError(e);
-    }
+  const read = useCallback(async () => {
+    // Réponse vide (204) : ce compte n'a pas de fiche du personnel.
+    setMine((await api<Mine | null>("/api/staff/me")) ?? null);
   }, []);
-  useEffect(() => {
-    void load();
-  }, [load]);
+  const load = useCallback(() => read().catch(setError), [read]);
+  useEffect(() => untilLoaded(read, setError), [read]);
 
   const request = async (): Promise<void> => {
     setError(null);
@@ -90,6 +87,7 @@ export function MySpace(): ReactNode {
             <Empty icon="user">{t("staff.me.noRecord")}</Empty>
           </div>
         )}
+        {mine && <Planning mine />}
         {mine && (
           <div className="cols wide-first">
             <div className="card" data-my-record={mine.member.matricule}>
@@ -106,7 +104,8 @@ export function MySpace(): ReactNode {
                   <li key={s.id} className="item">
                     <strong className="shift-day">{dayName(s.startsAt)}</strong>
                     <span className="grow">
-                      {localDay(s.startsAt)} · {localHour(s.startsAt)}–{localHour(s.endsAt)}
+                      {showDay(localDay(s.startsAt))} · {localHour(s.startsAt)}–
+                      {localHour(s.endsAt)}
                     </span>
                     <span className="badge">{s.departmentCode}</span>
                     <span className="muted">{t(`staff.roster.kind.${s.kind}`)}</span>

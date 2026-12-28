@@ -2,6 +2,7 @@ import { useCallback, useState, type ReactNode } from "react";
 import { api } from "../api.ts";
 import { t } from "../i18n.ts";
 import {
+  Capped,
   Btn,
   Empty,
   ErrorBox,
@@ -26,6 +27,8 @@ const ROLES = [
   "hr",
   "biomedical",
   "quality",
+  "mortuary",
+  "kitchen",
   "direction",
   "admin",
 ] as const;
@@ -70,6 +73,7 @@ export function Admin(): ReactNode {
     <section>
       <PageHead title={t("admin.title")} />
       <ErrorBox error={error ?? live.error} />
+      <Capped list="users" count={live.data?.length} />
       <Notice>{notice}</Notice>
       <div className="cols wide-first after-messages">
         <div className="card">

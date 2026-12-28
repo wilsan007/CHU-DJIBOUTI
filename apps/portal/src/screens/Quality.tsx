@@ -23,6 +23,7 @@ import {
   type Status,
 } from "../quality.tsx";
 import {
+  Capped,
   Btn,
   Callout,
   Empty,
@@ -693,6 +694,7 @@ function Infections(): ReactNode {
         </select>
       </label>
       <ErrorBox error={live.error} />
+      <Capped list="infections" count={live.data?.length} />
       {!live.data && !live.error && <Skeleton rows={4} />}
       {live.data?.length === 0 && <Empty icon="quality">{t("qual.infections.empty")}</Empty>}
       {live.data && live.data.length > 0 && (

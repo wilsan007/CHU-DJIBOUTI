@@ -42,3 +42,18 @@ test("un message qui ne respecte pas le contrat est rejeté", () => {
     }),
   );
 });
+
+test("un décès s'annonce sans rien dire de sa cause", () => {
+  const patientId = randomUUID();
+  const died = { deathId: randomUUID(), diedAt: "2026-11-03T09:00:00Z" };
+  const event = parseEvent({ ...base(), type: "PatientDied", patientId, payload: died });
+  assert.equal(event.type, "PatientDied");
+  assert.throws(() =>
+    parseEvent({
+      ...base(),
+      type: "PatientDied",
+      patientId,
+      payload: { ...died, causeCodes: ["I10"] },
+    }),
+  );
+});

@@ -1,0 +1,10 @@
+[Unit]
+Description=Sauvegarde du CHU chaque nuit à 1 h 30
+
+[Timer]
+OnCalendar=*-*-* 01:30:00
+# Serveur éteint à cette heure : la sauvegarde part au redémarrage.
+Persistent=true
+
+[Install]
+WantedBy=timers.target

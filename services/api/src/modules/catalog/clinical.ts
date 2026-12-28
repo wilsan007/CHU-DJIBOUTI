@@ -341,19 +341,31 @@ export async function interactionsAmong(
 
 /* ------------------------------------------------------------------ limites des constantes */
 
-export interface VitalLimit {
-  kind: string;
-  unit: string;
+/** « hard » : valeur impossible, refusée. « warn » : valeur inhabituelle, à confirmer. */
+export interface LimitValues {
   hardMin: number;
   hardMax: number;
   warnMin: number;
   warnMax: number;
+}
+export interface VitalLimit extends LimitValues {
+  kind: string;
+  unit: string;
+  /** Tranche d'âge validée d'où viennent ces seuils ; null : seuils généraux. */
+  age: { minDays: number; maxDays: number } | null;
   validated: boolean;
   validatedBy: string | null;
   validatedOn: string | null;
 }
 
-export async function vitalLimits(tx: Tx | Db): Promise<Map<string, VitalLimit>> {
+/**
+ * Seuils à appliquer. Avec un âge en jours : la tranche VALIDÉE qui le contient, constante par constante, sinon les seuils
+ * généraux. Âge inconnu ou seulement estimé (null) : seuils généraux.
+ */
+export async function vitalLimits(
+  tx: Tx | Db,
+  ageDays: number | null = null,
+): Promise<Map<string, VitalLimit>> {
   const res = await tx.query<{
     kind: string;
     unit: string;
@@ -361,12 +373,23 @@ export async function vitalLimits(tx: Tx | Db): Promise<Map<string, VitalLimit>>
     hard_max: string;
     warn_min: string;
     warn_max: string;
+    age_min_days: number | null;
+    age_max_days: number | null;
     validated_by: string | null;
     validated_on: string | null;
   }>(
-    `select kind, unit, hard_min, hard_max, warn_min, warn_max, validated_by, validated_on::text
-       from catalog.vital_limits
-      order by array_position(array['temperature', 'pulse', 'systolic', 'diastolic', 'spo2', 'weight', 'height'], kind)`,
+    `select l.kind, l.unit, v.hard_min, v.hard_max, v.warn_min, v.warn_max, a.age_min_days, a.age_max_days,
+            v.validated_by, v.validated_on::text as validated_on
+       from catalog.vital_limits l
+       left join catalog.vital_limits_by_age a
+         on a.kind = l.kind and a.validated_on is not null and $1::int >= a.age_min_days and $1::int < a.age_max_days
+      cross join lateral (
+        select a.hard_min, a.hard_max, a.warn_min, a.warn_max, a.validated_by, a.validated_on where a.id is not null
+        union all
+        select l.hard_min, l.hard_max, l.warn_min, l.warn_max, l.validated_by, l.validated_on where a.id is null
+      ) v
+      order by array_position(array['temperature', 'pulse', 'systolic', 'diastolic', 'spo2', 'weight', 'height'], l.kind)`,
+    [ageDays],
   );
   return new Map(
     res.rows.map((r) => [
@@ -378,6 +401,10 @@ export async function vitalLimits(tx: Tx | Db): Promise<Map<string, VitalLimit>>
         hardMax: Number(r.hard_max),
         warnMin: Number(r.warn_min),
         warnMax: Number(r.warn_max),
+        age:
+          r.age_min_days === null || r.age_max_days === null
+            ? null
+            : { minDays: r.age_min_days, maxDays: r.age_max_days },
         validated: r.validated_by !== null,
         validatedBy: r.validated_by,
         validatedOn: r.validated_on,
@@ -386,11 +413,16 @@ export async function vitalLimits(tx: Tx | Db): Promise<Map<string, VitalLimit>>
   );
 }
 
-export interface VitalLimitInput {
-  hardMin: number;
-  hardMax: number;
-  warnMin: number;
-  warnMax: number;
+export function requireOrderedLimits(l: LimitValues): void {
+  if (!(l.hardMin <= l.warnMin && l.warnMin < l.warnMax && l.warnMax <= l.hardMax))
+    throw new DomainError(
+      "invalid_limits",
+      "Ordre attendu : minimum possible, minimum habituel, maximum habituel, maximum possible.",
+      400,
+    );
+}
+
+export interface VitalLimitInput extends LimitValues {
   validatedBy: string;
   validatedOn: string;
 }
@@ -402,16 +434,7 @@ export async function saveVitalLimit(
   kind: string,
   input: VitalLimitInput,
 ): Promise<VitalLimit> {
-  if (!(
-    input.hardMin <= input.warnMin &&
-    input.warnMin < input.warnMax &&
-    input.warnMax <= input.hardMax
-  ))
-    throw new DomainError(
-      "invalid_limits",
-      "Ordre attendu : minimum possible, minimum habituel, maximum habituel, maximum possible.",
-      400,
-    );
+  requireOrderedLimits(input);
   return withTransaction(db, async (tx) => {
     await tx.query("select 1 from catalog.vital_limits where kind = $1 for update", [kind]);
     const before = (await vitalLimits(tx)).get(kind);

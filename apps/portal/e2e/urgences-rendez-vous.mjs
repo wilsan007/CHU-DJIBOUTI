@@ -342,8 +342,18 @@ try {
   await page
     .locator('[data-field="at"]')
     .fill(new Date(Date.now() + 3 * 3_600_000 - 60_000).toISOString().slice(0, 16));
+  assert.equal(await page.locator('[data-field="legal"]').inputValue(), "", "rien n'est supposé");
+  await page.locator('[data-field="legal"]').selectOption("true");
+  await clean(page, "décision de décès");
+  await shot(page, "urgences-deces");
   await decide(/Décès/);
   await page.locator('[data-decision="death"]').waitFor();
+  await page.locator(".patient-band [data-deceased]").waitFor();
+  assert.equal(await page.locator("[data-void-decision]").count(), 0);
+  await notice(page, /seule l'administration peut annuler/);
+  const { deaths } = (await api("dev-doctor", "/api/deaths?open=true", { expect: 200 })).data;
+  const declared = deaths.find((d) => d.person.identifier === people.Deces.identifier);
+  assert.deepEqual([declared?.place, declared?.medicoLegal], ["emergency", true]);
   await tab(page, "Registre du jour");
   await page.locator("[data-register] tr", { hasText: "Transfert" }).first().waitFor();
   await clean(page, "registre");

@@ -43,6 +43,9 @@ export function addDays(iso: string, delta: number): string {
 
 const pad = (n: number, width: number): string => String(n).padStart(width, "0");
 
+/** Les dates AAAA-MM-JJ se comparent comme des textes. */
+const earliest = (a: string, b: string): string => (a < b ? a : b);
+
 /** Âge en années entières à la date de référence. */
 export function ageAt(birthDate: string, referenceDate: string): number {
   const b = new Date(parseDate(birthDate));
@@ -104,7 +107,8 @@ function buildPatients(rng: Prng, o: GenerateOptions): SeedPatient[] {
       givenName: original.givenName,
       familyName: original.familyName,
       sex: original.sex,
-      birthDate: addDays(original.birthDate, rng.int(-150, 150)),
+      // Jamais après la date de référence : l'homonyme d'un nouveau-né naîtrait dans le futur, et l'import le refuserait.
+      birthDate: earliest(addDays(original.birthDate, rng.int(-150, 150)), o.referenceDate),
       phone: fictionalPhone(baseCount + k + 1),
       allergies: [],
       intentionalDuplicateOf: original.externalId,

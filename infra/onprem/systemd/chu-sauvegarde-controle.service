@@ -1,0 +1,17 @@
+[Unit]
+Description=Relecture de toutes les sauvegardes du CHU
+Documentation=file:/opt/chu/infra/backup/README.md
+
+[Service]
+Type=oneshot
+User=chu-sauvegarde
+EnvironmentFile=/etc/chu/sauvegarde.env
+WorkingDirectory=/opt/chu
+ExecStart=/opt/chu/tools/backup/check.sh
+TimeoutStartSec=infinity
+Nice=15
+IOSchedulingClass=idle
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=read-only

@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { api } from "./api.ts";
+import { api, untilLoaded } from "./api.ts";
 import { label, t } from "./i18n.ts";
 
 interface Department {
@@ -34,23 +34,26 @@ export function useDepartment(only: "consultation" | "tickets", fallback: string
   const [code, setCode] = useState(() => saved(only) ?? fallback);
   const [error, setError] = useState<unknown>(null);
   useEffect(() => {
-    Promise.all([
-      api<Department[]>("/api/catalog/departments"),
-      only === "consultation" ? api<Act[]>("/api/catalog/acts") : Promise.resolve([]),
-    ])
-      .then(([departments, acts]) => {
-        const withQueue = new Set(
-          acts.filter((a) => a.category === "consultation").map((a) => a.departmentCode),
-        );
-        const usable = departments.filter(
-          (d) =>
-            d.active && (only === "tickets" ? !SPECIALIST.includes(d.code) : withQueue.has(d.code)),
-        );
-        setList(usable);
-        // Service retenu mais désactivé depuis, ou sans file : retour au service par défaut.
-        setCode((c) => (usable.some((d) => d.code === c) ? c : (usable[0]?.code ?? fallback)));
-      })
-      .catch(setError);
+    return untilLoaded(
+      () =>
+        Promise.all([
+          api<Department[]>("/api/catalog/departments"),
+          only === "consultation" ? api<Act[]>("/api/catalog/acts") : Promise.resolve([]),
+        ]).then(([departments, acts]) => {
+          const withQueue = new Set(
+            acts.filter((a) => a.category === "consultation").map((a) => a.departmentCode),
+          );
+          const usable = departments.filter(
+            (d) =>
+              d.active &&
+              (only === "tickets" ? !SPECIALIST.includes(d.code) : withQueue.has(d.code)),
+          );
+          setList(usable);
+          // Service retenu mais désactivé depuis, ou sans file : retour au service par défaut.
+          setCode((c) => (usable.some((d) => d.code === c) ? c : (usable[0]?.code ?? fallback)));
+        }),
+      setError,
+    );
   }, [only, fallback]);
   const choose = (next: string): void => {
     setCode(next);

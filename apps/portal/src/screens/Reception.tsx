@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
-import { api, ApiError, can, invalidFields } from "../api.ts";
+import { api, ApiError, can, invalidFields, untilLoaded } from "../api.ts";
 import { PatientSearch, duration, showBirth } from "../care.tsx";
 import { DepartmentPicker, useDepartment } from "../department.tsx";
 import { label, t } from "../i18n.ts";
@@ -23,6 +23,7 @@ import {
   fdj,
   useDraft,
   useLiveFor,
+  Deceased,
 } from "../ui.tsx";
 import { CorrectIdentity, ReminderChoice } from "./PatientIdentity.tsx";
 
@@ -37,6 +38,7 @@ export interface Patient {
   sex: string | null;
   phone: string | null;
   reminderOptOut?: boolean;
+  deceasedAt?: string | null;
 }
 interface Department {
   code: string;
@@ -164,6 +166,7 @@ function Desk(): ReactNode {
                       <strong>{nameOf(p)}</strong>
                       <span className="code">{p.identifier}</span>
                     </span>
+                    <Deceased at={p.deceasedAt} />
                     {p.kind === "provisional" && (
                       <span className="flag abnormal">{t("patient.unconfirmed")}</span>
                     )}
@@ -420,7 +423,7 @@ interface Waiting {
   priority: number;
   waitingMinutes: number;
   settled?: boolean;
-  patient?: { name: string; identifier: string };
+  patient?: { name: string; identifier: string; deceasedAt?: string | null };
 }
 
 /** File d'un service : appeler le suivant, noter un départ, ouvrir l'écran d'appel de la salle d'attente. */
@@ -731,50 +734,47 @@ function Admission({
   useEffect(() => {
     let stale = false;
     setOwes(false);
-    api<{ pending: boolean }>(`/api/billing/patients/${patient.id}/debt`)
-      .then((r) => {
+    const stop = untilLoaded(() =>
+      api<{ pending: boolean }>(`/api/billing/patients/${patient.id}/debt`).then((r) => {
         if (!stale) setOwes(r.pending);
-      })
-      .catch(() => undefined);
+      }),
+    );
     return () => {
       stale = true;
+      stop();
     };
   }, [patient.id]);
   // Une réponse tardive (ancien service, premier affichage) ne remplace jamais ce qui a été choisi depuis : le montant en dépend.
   useEffect(() => {
-    let stale = false;
-    Promise.all([
-      api<Department[]>("/api/catalog/departments"),
-      api<Payer[]>("/api/catalog/payers"),
-    ])
-      .then(([d, p]) => {
-        if (stale) return;
-        setDepartments(d);
-        setPayers(p);
-        setPayer(p[0]?.code ?? "");
-      })
-      .catch((e: unknown) => {
-        if (!stale) setError(e);
-      });
-    return () => {
-      stale = true;
-    };
+    return untilLoaded(
+      () =>
+        Promise.all([
+          api<Department[]>("/api/catalog/departments"),
+          api<Payer[]>("/api/catalog/payers"),
+        ]).then(([d, p]) => {
+          setDepartments(d);
+          setPayers(p);
+          setPayer(p[0]?.code ?? "");
+        }),
+      setError,
+    );
   }, []);
   useEffect(() => {
     let stale = false;
     setActs([]);
     setAct("");
-    api<Act[]>(`/api/catalog/acts?department=${dept}&category=consultation`)
-      .then((a) => {
-        if (stale) return;
-        setActs(a);
-        setAct(a[0]?.code ?? "");
-      })
-      .catch((e: unknown) => {
-        if (!stale) setError(e);
-      });
+    const stop = untilLoaded(
+      () =>
+        api<Act[]>(`/api/catalog/acts?department=${dept}&category=consultation`).then((a) => {
+          if (stale) return;
+          setActs(a);
+          setAct(a[0]?.code ?? "");
+        }),
+      setError,
+    );
     return () => {
       stale = true;
+      stop();
     };
   }, [dept]);
 
@@ -802,7 +802,9 @@ function Admission({
         name={nameOf(patient)}
         id={patient.identifier}
         meta={[patient.birthDate && showBirth(patient), patient.phone].filter(Boolean).join(" · ")}
+        deceasedAt={patient.deceasedAt}
       />
+      {patient.deceasedAt && <Callout tone="warn">{t("patient.deceased.help")}</Callout>}
       <Notice keep>{notice}</Notice>
       {owes && (
         <div data-owes>
@@ -854,7 +856,7 @@ function Admission({
       <div className="actions">
         <Btn
           className="primary"
-          why={!act || !payer ? t("why.fields") : null}
+          why={patient.deceasedAt ? t("why.deceased") : !act || !payer ? t("why.fields") : null}
           onClick={() => void admit()}
         >
           {t("reception.admit")}

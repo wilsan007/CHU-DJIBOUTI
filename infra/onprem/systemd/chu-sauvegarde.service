@@ -1,0 +1,23 @@
+[Unit]
+Description=Sauvegarde complète du CHU (bases, comptes, images, configuration, copie hors site)
+Documentation=file:/opt/chu/infra/backup/README.md
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=chu-sauvegarde
+EnvironmentFile=/etc/chu/sauvegarde.env
+WorkingDirectory=/opt/chu
+ExecStart=/opt/chu/tools/backup/nightly.sh
+# La première nuit d'images peut être très longue.
+TimeoutStartSec=infinity
+# Le service des patients passe avant la sauvegarde.
+Nice=10
+IOSchedulingClass=idle
+# Ce compte ne peut écrire que dans le dossier des sauvegardes et sur le disque hors site.
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=/var/backups/chu -/mnt/chu-hors-site

@@ -522,7 +522,20 @@
   text-align: center;
 }
 .offline {
+  gap: 12px;
   background: var(--crit-fill);
+  text-align: start;
+}
+.offline svg,
+.offline button {
+  flex: none;
+}
+.offline button {
+  min-height: 44px;
+  max-width: 40%;
+  border: 1px solid currentcolor;
+  background: transparent;
+  color: inherit;
 }
 .skip {
   position: absolute;

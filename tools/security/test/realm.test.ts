@@ -21,6 +21,7 @@ test("domaine de production : ni compte ni client d'essai, comptes de service ga
   assert.equal(/chu-dev-cli|"dev-|CHU_DEV_USER_PASSWORD|localhost/.test(text), false);
   assert.deepEqual(realm.users.map((u) => u.username).sort(), [
     "service-account-chu-admin-api",
+    "service-account-chu-fhir-export",
     "service-account-chu-lab-bridge",
   ]);
   const web = realm.clients.find((c) => c.clientId === "chu-web");
@@ -51,4 +52,27 @@ test("compte d'essai : reconnu par son préfixe seulement", () => {
   assert.equal(isTestAccount("dev-doctor"), true);
   assert.equal(isTestAccount("DEV-admin"), true);
   assert.equal(isTestAccount("deva.exemple"), false);
+});
+
+test("export FHIR : client livré désactivé, sans secret dans le fichier, avec le seul rôle fhir", () => {
+  const realm = productionRealm(source, "https://sih.chu.example");
+  const client = realm.clients.find((c) => c.clientId === "chu-fhir-export") as unknown as Record<
+    string,
+    unknown
+  >;
+  assert.equal(client.enabled, false);
+  assert.equal("secret" in client, false, "Keycloak en fabrique un à l'import");
+  assert.equal(client.fullScopeAllowed, false);
+  const withRole = (realm.users as { username: string; realmRoles?: string[] }[]).filter((u) =>
+    u.realmRoles?.includes("fhir"),
+  );
+  assert.deepEqual(
+    withRole.map((u) => [u.username, u.realmRoles]),
+    [["service-account-chu-fhir-export", ["fhir"]]],
+  );
+  const scopes = realm.scopeMappings as { client?: string; roles: string[] }[];
+  assert.deepEqual(
+    scopes.filter((m) => m.roles.includes("fhir")).map((m) => m.client),
+    ["chu-fhir-export"],
+  );
 });

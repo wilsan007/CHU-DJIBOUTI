@@ -1,5 +1,6 @@
 import { useCallback, useRef, useState, type ReactNode } from "react";
 import { api, ApiError, type Me } from "../api.ts";
+import { showDay } from "../inpatient.tsx";
 import { label, t } from "../i18n.ts";
 import {
   Btn,
@@ -25,6 +26,10 @@ import {
 } from "./CatalogSettings.tsx";
 import { ChildSettings } from "./ChildSettings.tsx";
 import { EmergencySettings } from "./EmergencySettings.tsx";
+import { IcuSettings } from "./IcuSettings.tsx";
+import { BloodSettings } from "./BloodSettings.tsx";
+import { MealSettings } from "./MealSettings.tsx";
+import { TheatreSettings } from "./TheatreSettings.tsx";
 
 type Tab =
   | "departments"
@@ -40,7 +45,11 @@ type Tab =
   | "dosages"
   | "limits"
   | "child"
-  | "emergency";
+  | "emergency"
+  | "icu"
+  | "theatre"
+  | "blood"
+  | "meals";
 
 interface Department {
   code: string;
@@ -1156,7 +1165,7 @@ function Forms(): ReactNode {
                   : f.validated
                     ? t("cat.forms.state.validated", {
                         name: f.validatedBy ?? "—",
-                        date: f.validatedOn ?? "—",
+                        date: f.validatedOn ? showDay(f.validatedOn) : "—",
                       })
                     : t("cat.forms.state.pending")}
               </td>
@@ -1248,6 +1257,10 @@ export function Catalog({ me }: { me: Me }): ReactNode {
     ...(me.permissions.includes("admin:manage") ? (["beds"] as Tab[]) : []),
     "child",
     "emergency",
+    "icu",
+    ...(me.permissions.includes("theatre:configure") ? (["theatre"] as Tab[]) : []),
+    ...(me.permissions.includes("blood:configure") ? (["blood"] as Tab[]) : []),
+    "meals",
   ];
   return (
     <section>
@@ -1272,6 +1285,7 @@ export function Catalog({ me }: { me: Me }): ReactNode {
       {tab === "beds" && <BedSettings />}
       {tab === "forms" && <Forms />}
       {tab === "emergency" && <EmergencySettings />}
+      {tab === "icu" && <IcuSettings />}
       {tab === "child" && (
         <ChildSettings
           importer={(onDone) => (
@@ -1283,6 +1297,9 @@ export function Catalog({ me }: { me: Me }): ReactNode {
           )}
         />
       )}
+      {tab === "theatre" && <TheatreSettings />}
+      {tab === "blood" && <BloodSettings />}
+      {tab === "meals" && <MealSettings />}
     </section>
   );
 }

@@ -903,6 +903,18 @@ export async function memberIdOfUser(tx: Tx | Db, userId: string): Promise<strin
   return res.rows[0]?.id ?? null;
 }
 
+/** Interface pour les autres modules : nom des agents reliés à ces comptes. */
+export async function namesOfUsers(
+  tx: Tx | Db,
+  userIds: readonly string[],
+): Promise<Map<string, string>> {
+  const res = await tx.query<{ user_id: string; name: string }>(
+    "select user_id, given_name || ' ' || family_name as name from staff.members where user_id = any($1::text[])",
+    [userIds],
+  );
+  return new Map(res.rows.map((r) => [r.user_id, r.name]));
+}
+
 /**
  * Interface pour les autres modules : agents en activité, avec ce qui compte pour les envoyer en mission (congé approuvé
  * aujourd'hui, garde en cours). `ids` limite la lecture à ces agents.

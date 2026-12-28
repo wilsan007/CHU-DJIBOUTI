@@ -100,6 +100,7 @@ test("lits : modifier, désactiver, réactiver ; ancienne et nouvelle valeur au 
     active: true,
     floor: null,
     room: null,
+    level: "ward",
   });
   const off = await call("admin", "PUT", "/api/beds/CAT-1", { active: false });
   assert.equal(off.body.active, false);

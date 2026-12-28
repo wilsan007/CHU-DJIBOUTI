@@ -7,6 +7,7 @@ import { createTokenVerifier } from "../../src/auth/jwt.ts";
 import type { Role } from "../../src/auth/permissions.ts";
 import type { Db } from "../../src/db.ts";
 import type { PortalConfig } from "../../src/modules/portal/service.ts";
+import type { FhirConfig } from "../../src/modules/fhir/config.ts";
 import type { PacsConfig } from "../../src/modules/imaging/pacs.ts";
 import type { UserDirectory } from "../../src/modules/admin/directory.ts";
 
@@ -33,6 +34,7 @@ export async function createTestApp(
     directory?: UserDirectory;
     pacs?: PacsConfig | null;
     portal?: PortalConfig | null;
+    fhir?: FhirConfig | null;
   } = {},
 ): Promise<TestApp> {
   const { publicKey, privateKey } = await generateKeyPair("RS256");
@@ -48,6 +50,7 @@ export async function createTestApp(
     directory: options.directory ?? null,
     pacs: options.pacs ?? null,
     portal: options.portal ?? null,
+    fhir: options.fhir ?? null,
   });
   const dispatcher = new Dispatcher({ db, consumers: allConsumers(), baseDelayMs: 1 });
   await app.ready();

@@ -43,7 +43,7 @@ async function debtsOf(db: Db, patientIds?: readonly string[]): Promise<Debt[]> 
     finishedStays(db, { invoiceIds: invoices.map((i) => i.id), orderIds }),
     emergencyReleases(db, orderIds),
   ]);
-  const byInvoice = new Map(stays.map((s) => [s.finalInvoiceId, s]));
+  const byInvoice = new Map(stays.flatMap((s) => s.invoiceIds.map((id) => [id, s] as const)));
   const byOrder = new Map(stays.flatMap((s) => s.orderIds.map((id) => [id, s] as const)));
   const today = localDate(new Date());
   return invoices

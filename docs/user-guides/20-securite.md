@@ -25,6 +25,7 @@
 2. **Parlez d'abord avec la personne** : une garde chargée ou un remplacement l'explique souvent. Puis donnez une conclusion et une explication.
 3. Une alerte sur vous-même est classée par quelqu'un d'autre.
 4. **« Limites »** : seul l'administrateur les change. L'ancienne valeur est gardée.
+5. Pour savoir quels dossiers ont été ouverts : écran « Journal d'audit », administrateur seulement (fiche « Direction et comptes »).
 
 ### Direction : « Accès d'urgence »
 
@@ -56,6 +57,7 @@ Vous voyez le numéro de dossier et le motif, jamais le nom ni les résultats.
 ٢. **تحدث أولًا مع الشخص**: كثيرًا ما تفسر ذلك مناوبة مزدحمة أو تعويض زميل. ثم اكتب خلاصة وتوضيحًا.
 ٣. التنبيه الذي يخصك يراجعه شخص آخر.
 ٤. **«الحدود»**: يغيّرها المسؤول وحده. وتُحفظ القيمة السابقة.
+٥. لمعرفة الملفات التي فُتحت: شاشة «سجل التدقيق»، للمسؤول وحده.
 
 ### الإدارة: «الوصول الطارئ»
 

@@ -114,3 +114,11 @@ test("l'outil en ligne de commande produit deux fois exactement le même fichier
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("personne ne naît après la date de référence, quelle que soit la graine", () => {
+  for (let seed = 0; seed < 1000; seed += 1) {
+    const { patients } = generateDataset({ seed, count: 60 });
+    const late = patients.filter((p) => p.birthDate > "2026-11-03");
+    assert.deepEqual(late, [], `graine ${seed}`);
+  }
+});

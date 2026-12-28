@@ -1,0 +1,137 @@
+# Essais des alertes : promtool test rules alerts.test.yml (lancé par selftest.sh). Chaque alerte est essayée dans les deux
+# sens : elle part quand il faut, et se tait juste avant.
+rule_files: [alerts.yml]
+evaluation_interval: 1m
+tests:
+  - name: API arrêtée, puis base perdue
+    interval: 1m
+    input_series:
+      - { series: 'up{job="api"}', values: "1 1 0 0 0" }
+      - { series: 'chu_api_up{job="api"}', values: "1 1 _ _ _" }
+    alert_rule_test:
+      - { eval_time: 2m, alertname: ApiDown, exp_alerts: [] }
+      - eval_time: 4m
+        alertname: ApiDown
+        exp_alerts:
+          - exp_labels: { severity: critical, job: api }
+            exp_annotations:
+              { summary: "Le noyau applicatif ne répond plus ou n'atteint plus sa base." }
+  - name: redémarrages répétés
+    interval: 1m
+    input_series:
+      - { series: 'process_start_time_seconds{job="api"}', values: "1 1 2 2 3 4" }
+    alert_rule_test:
+      - { eval_time: 4m, alertname: ApiRedemarre, exp_alerts: [] }
+      - eval_time: 5m
+        alertname: ApiRedemarre
+        exp_alerts:
+          - exp_labels: { severity: critical, job: api }
+            exp_annotations: { summary: "Le noyau applicatif redémarre sans cesse." }
+  - name: une demande sur dix échoue
+    interval: 1m
+    input_series:
+      - { series: 'chu_http_server_errors_total{job="api"}', values: "0+10x20" }
+      - series: 'chu_http_duration_seconds_count{job="api",method="GET",route="/api/patients"}'
+        values: "0+100x20"
+      - series: 'chu_http_duration_seconds_count{job="api",method="GET",route="/health"}'
+        values: "0+1000x20"
+    alert_rule_test:
+      - { eval_time: 5m, alertname: ErreursServeur, exp_alerts: [] }
+      - eval_time: 12m
+        alertname: ErreursServeur
+        exp_alerts:
+          - exp_labels: { severity: critical }
+            exp_annotations: { summary: "Plus de 2 % des demandes échouent (10%)." }
+  - name: une seule erreur la nuit ne réveille personne
+    interval: 1m
+    input_series:
+      - { series: 'chu_http_server_errors_total{job="api"}', values: "0 0 1+0x20" }
+      - series: 'chu_http_duration_seconds_count{job="api",method="GET",route="/api/patients"}'
+        values: "0+1x22"
+    alert_rule_test:
+      - { eval_time: 6m, alertname: ErreursServeur, exp_alerts: [] }
+      - { eval_time: 12m, alertname: ErreursServeur, exp_alerts: [] }
+  - name: base saturée
+    interval: 1m
+    input_series:
+      - { series: 'chu_db_pool_waiting{job="api"}', values: "0 4 0 4 4 4" }
+    alert_rule_test:
+      - { eval_time: 4m, alertname: BaseSaturee, exp_alerts: [] }
+      - eval_time: 5m
+        alertname: BaseSaturee
+        exp_alerts:
+          - exp_labels: { severity: warning, job: api }
+            exp_annotations: { summary: "Des demandes attendent une connexion à la base." }
+  - name: les rappels s'arrêtent ; la purge, faite chaque heure, ne donne pas de fausse alerte
+    interval: 1m
+    input_series:
+      - { series: 'chu_job_last_success_timestamp{job="api",task="rappels"}', values: "0x30" }
+      - { series: 'chu_job_interval_seconds{job="api",task="rappels"}', values: "60x30" }
+      - { series: 'chu_job_last_success_timestamp{job="api",task="purge"}', values: "0x30" }
+      - { series: 'chu_job_interval_seconds{job="api",task="purge"}', values: "3600x30" }
+    alert_rule_test:
+      - { eval_time: 10m, alertname: TacheArretee, exp_alerts: [] }
+      - eval_time: 11m
+        alertname: TacheArretee
+        exp_alerts:
+          - exp_labels: { severity: critical, job: api, task: rappels }
+            exp_annotations: { summary: "La tâche « rappels » n'a plus réussi depuis 11m 0s." }
+  - name: événements
+    interval: 1m
+    input_series:
+      - { series: 'chu_events_dead{job="api"}', values: "0 1" }
+      - { series: 'chu_events_backlog{job="api"}', values: "501x10" }
+    alert_rule_test:
+      - { eval_time: 0m, alertname: EvenementAbandonne, exp_alerts: [] }
+      - eval_time: 1m
+        alertname: EvenementAbandonne
+        exp_alerts:
+          - exp_labels: { severity: critical, job: api }
+            exp_annotations:
+              {
+                summary: "Un événement a été abandonné après trop d'essais : intervention nécessaire.",
+              }
+      - { eval_time: 4m, alertname: RetardEvenements, exp_alerts: [] }
+      - eval_time: 5m
+        alertname: RetardEvenements
+        exp_alerts:
+          - exp_labels: { severity: warning, job: api }
+            exp_annotations:
+              { summary: "Les événements s'accumulent : un consommateur est bloqué." }
+  - name: lecture inhabituelle sans avis depuis un jour ; une alerte classée à temps ne dérange personne
+    interval: 1h
+    input_series:
+      - { series: 'chu_security_alerts_open{job="api"}', values: "1x10 0 1x30" }
+    alert_rule_test:
+      - { eval_time: 24h, alertname: LecturesInhabituelles, exp_alerts: [] }
+      - eval_time: 37h
+        alertname: LecturesInhabituelles
+        exp_alerts:
+          - exp_labels: { severity: warning, job: api }
+            exp_annotations:
+              {
+                summary: "Une lecture inhabituelle de dossiers attend un avis depuis un jour (écran Sécurité).",
+              }
+  - name: sauvegarde trop ancienne
+    interval: 1h
+    input_series:
+      - { series: 'chu_backup_last_success_timestamp{job="api",name="chu"}', values: "0x30" }
+    alert_rule_test:
+      - { eval_time: 26h, alertname: SauvegardeAbsente, exp_alerts: [] }
+      - { eval_time: 27h, alertname: SauvegardeJamaisFaite, exp_alerts: [] }
+      - eval_time: 27h
+        alertname: SauvegardeAbsente
+        exp_alerts:
+          - exp_labels: { severity: critical, job: api, name: chu }
+            exp_annotations: { summary: "Aucune sauvegarde réussie de « chu » depuis 1d 3h 0m 0s." }
+  - name: jamais sauvegardée
+    interval: 1h
+    input_series:
+      - { series: 'up{job="api"}', values: "1x30" }
+    alert_rule_test:
+      - { eval_time: 25h, alertname: SauvegardeJamaisFaite, exp_alerts: [] }
+      - eval_time: 27h
+        alertname: SauvegardeJamaisFaite
+        exp_alerts:
+          - exp_labels: { severity: critical, name: chu }
+            exp_annotations: { summary: "Aucune sauvegarde de la base n'a jamais été notée." }
