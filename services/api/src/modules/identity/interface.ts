@@ -126,6 +126,32 @@ export async function relatedPatientIds(tx: Tx | Db, id: string): Promise<string
   return res.rows.length > 0 ? res.rows.map((r) => r.id) : [id];
 }
 
+/** Comme `relatedPatientIds`, pour toute une liste de travail en une seule requête. */
+export async function relatedPatientIdsOf(
+  tx: Tx | Db,
+  ids: readonly string[],
+): Promise<Map<string, string[]>> {
+  const wanted = [...new Set(ids)];
+  const out = new Map<string, string[]>(wanted.map((id) => [id, []]));
+  if (wanted.length === 0) return out;
+  const res = await tx.query<{ asked: string; id: string }>(
+    `with recursive up(asked, id, merged_into) as (
+       select id, id, merged_into from identity.patients where id = any($1::uuid[])
+       union all
+       select up.asked, p.id, p.merged_into from identity.patients p join up on p.id = up.merged_into
+     ), down(asked, id) as (
+       select asked, id from up where merged_into is null
+       union all
+       select down.asked, p.id from identity.patients p join down on p.merged_into = down.id
+     )
+     select asked, id from down`,
+    [wanted],
+  );
+  for (const r of res.rows) out.get(r.asked)?.push(r.id);
+  for (const [id, family] of out) if (family.length === 0) family.push(id);
+  return out;
+}
+
 /**
  * Dossier actif qui remplace celui-ci : le même, ou le dossier conservé après une fusion. Pour continuer un travail déjà
  * commencé (séjour en cours, rendez-vous à reporter) quand le dossier a été fusionné entre-temps.

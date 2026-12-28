@@ -7,6 +7,7 @@ import { withTransaction, type Db, type Tx } from "../../db.ts";
 import { DomainError, notFound } from "../../errors.ts";
 import { appendEvent } from "../../events/outbox.ts";
 import { checkDigits, parseCardPayload } from "../identity/card.ts";
+import { careAllergies } from "../clinical/service.ts";
 import { birthText, patientSummaries, relatedPatientIds } from "../identity/interface.ts";
 import { completeTicketIn, startTicketIn, ticketContext } from "../orders/service.ts";
 import { esc } from "../../common/html.ts";
@@ -354,6 +355,10 @@ export async function listRequests(
     db,
     res.rows.map((r) => r.patient_id),
   );
+  const allergies = await careAllergies(
+    db,
+    res.rows.map((r) => r.patient_id),
+  );
   const requests = res.rows.map((r) => ({
     id: r.id,
     number: r.number,
@@ -362,6 +367,7 @@ export async function listRequests(
     createdAt: r.created_at.toISOString(),
     prescriber: { id: r.prescriber_id, name: r.prescriber_name },
     patient: people.get(r.patient_id) ?? null,
+    allergies: allergies.get(r.patient_id) ?? [],
     tests: (tests.get(r.id) ?? []).map((t) => ({
       id: Number(t.id),
       actCode: t.act_code,
@@ -412,6 +418,10 @@ export async function listSpecimens(db: Db, filter: { status?: string | undefine
     db,
     res.rows.map((r) => r.patient_id),
   );
+  const allergies = await careAllergies(
+    db,
+    res.rows.map((r) => r.patient_id),
+  );
   const tests = groupBy(
     (
       await db.query<{
@@ -445,6 +455,7 @@ export async function listSpecimens(db: Db, filter: { status?: string | undefine
     requestNumber: r.request_number,
     ticketCode: r.ticket_code,
     patient: people.get(r.patient_id) ?? null,
+    allergies: allergies.get(r.patient_id) ?? [],
     tests: (tests.get(r.id) ?? []).map((t) => ({
       testCode: t.test_code,
       labelFr: t.label_fr,

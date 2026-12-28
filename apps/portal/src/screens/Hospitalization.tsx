@@ -4,6 +4,7 @@ import { BedTree, Spot, placeName } from "../beds.tsx";
 import { DepartmentPicker, useDepartment } from "../department.tsx";
 import { label, t } from "../i18n.ts";
 import {
+  Allergies,
   Btn,
   Empty,
   ErrorBox,
@@ -51,6 +52,7 @@ interface Act {
   category: string;
 }
 interface StayDetail extends Stay {
+  allergies?: { label: string }[];
   orders: { id: string; number: string; kind: string; status: string }[];
   charges: {
     id: number;
@@ -312,6 +314,7 @@ function StayPanel({
           .join(" · ")}
       >
         <span className={STATUS_CLASS[d.status] ?? "badge"}>{t(`hosp.status.${d.status}`)}</span>
+        <Allergies list={d.allergies} />
       </PatientBand>
       <ErrorBox error={error ?? stale} />
       <Notice keep>{notice}</Notice>
