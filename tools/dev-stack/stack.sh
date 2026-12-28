@@ -13,8 +13,11 @@ PG_IMAGE="${PG_IMAGE:-postgres:16}"
 PG_PORT="${PG_PORT:-55432}"
 API_PORT="${API_PORT:-3100}"
 KC_PORT="${KC_PORT:-8081}"
+WEB_PORT="${WEB_PORT:-8080}"
+PG_CONTAINER="${PG_CONTAINER:-chu-pg}"
 PUBLIC_URL="${PUBLIC_URL:-}"
 KC_PATH=""; KC_EXTRA=(); ISSUER_BASE="http://localhost:$KC_PORT"; PORTAL_AUTH=""
+[ "$KC_PORT" = 8081 ] || PORTAL_AUTH="http://localhost:$KC_PORT/realms/chu"
 if [ -n "$PUBLIC_URL" ]; then
   KC_PATH="/auth"; ISSUER_BASE="$PUBLIC_URL/auth"; PORTAL_AUTH="/auth/realms/chu"
   KC_EXTRA=(--http-relative-path=/auth "--hostname=$PUBLIC_URL/auth" --proxy-headers=xforwarded)
@@ -39,11 +42,19 @@ stop_service() {
 # Refuse de démarrer si un port est pris : sinon le script attendrait sans fin, ou parlerait à un autre programme.
 require_free_ports() {
   local port
-  for port in "$PG_PORT" "$API_PORT" "$KC_PORT" 8080; do
+  for port in "$PG_PORT" "$API_PORT" "$KC_PORT" "$WEB_PORT"; do
     if (exec 3<>"/dev/tcp/127.0.0.1/$port") 2>/dev/null; then
       echo "Le port $port est déjà utilisé. Libérez-le, ou lancez « stack.sh stop » si la pile tourne déjà." >&2; exit 1
     fi
   done
+}
+# Attend qu'une adresse réponde. Au-delà du délai, montre la fin du journal du service au lieu d'attendre sans fin.
+wait_for() {
+  local name="$1" url="$2" seconds="${3:-180}"
+  for _ in $(seq 1 "$seconds"); do curl -fs "$url" >/dev/null 2>&1 && return 0; sleep 1; done
+  echo "Le service « $name » ne répond pas après $seconds secondes ($url). Fin de son journal :" >&2
+  tail -n 40 "$STACK_DIR/$name.log" >&2 || true
+  exit 1
 }
 rand() { head -c8 /dev/urandom | od -An -tx1 | tr -d ' \n'; }
 
@@ -59,27 +70,27 @@ allow_public_redirect() {
 
 start() {
   : "${KEYCLOAK_HOME:?KEYCLOAK_HOME doit pointer vers keycloak-26.x (archive décompressée)}"
-  docker rm -f chu-pg >/dev/null 2>&1 || true
+  docker rm -f "$PG_CONTAINER" >/dev/null 2>&1 || true
   require_free_ports
   mkdir -p "$STACK_DIR"
   local admin dev kcadmin bridge
   admin="$(rand)"; dev="Dev-$(rand)-Aa1"; kcadmin="adm-$(rand)"; bridge="br-$(rand)"
   printf '%s' "$admin" > "$STACK_DIR/pg_admin"; printf '%s' "$dev" > "$STACK_DIR/dev_password"; printf '%s' "$kcadmin" > "$STACK_DIR/admin_client_secret"; printf '%s' "$bridge" > "$STACK_DIR/lab_bridge_secret"
 
-  docker run -d --name chu-pg -e POSTGRES_PASSWORD="$admin" -p "127.0.0.1:$PG_PORT:5432" "$PG_IMAGE" >/dev/null
-  until docker exec chu-pg pg_isready -U postgres >/dev/null 2>&1; do sleep 1; done
+  docker run -d --name "$PG_CONTAINER" -e POSTGRES_PASSWORD="$admin" -p "127.0.0.1:$PG_PORT:5432" "$PG_IMAGE" >/dev/null
+  until docker exec "$PG_CONTAINER" pg_isready -U postgres >/dev/null 2>&1; do sleep 1; done
   sleep 2
 
   export DATABASE_ADMIN_URL="postgres://postgres:$admin@127.0.0.1:$PG_PORT/postgres" CHU_MIGRATOR_PASSWORD="m$admin" CHU_APP_PASSWORD="a$admin"
   (cd "$ROOT" && pnpm --filter @chu/api bootstrap >/dev/null && DATABASE_MIGRATOR_URL="postgres://chu_migrator:m$admin@127.0.0.1:$PG_PORT/chu" pnpm --filter @chu/api migrate >/dev/null)
 
   rm -rf "$KEYCLOAK_HOME/data/h2" "$KEYCLOAK_HOME/data/transaction-logs"
-  mkdir -p "$KEYCLOAK_HOME/data/import"; cp "$ROOT/infra/keycloak/realm-chu.json" "$KEYCLOAK_HOME/data/import/"
+  mkdir -p "$KEYCLOAK_HOME/data/import"; sed "s#http://localhost:8080#http://localhost:$WEB_PORT#g" "$ROOT/infra/keycloak/realm-chu.json" > "$KEYCLOAK_HOME/data/import/realm-chu.json"
   # `detach` (exec) remplace le sous-shell par le service : aucun processus intermédiaire ne garde la sortie du script ouverte.
   ( cd "$KEYCLOAK_HOME" && CHU_DEV_USER_PASSWORD="$dev" CHU_ADMIN_CLIENT_SECRET="$kcadmin" CHU_LAB_BRIDGE_SECRET="$bridge" KC_BOOTSTRAP_ADMIN_USERNAME=admin KC_BOOTSTRAP_ADMIN_PASSWORD="adm-$dev" \
     detach bin/kc.sh start-dev --import-realm --http-port="$KC_PORT" --http-host=0.0.0.0 ${KC_EXTRA[@]+"${KC_EXTRA[@]}"} > "$STACK_DIR/keycloak.log" 2>&1 < /dev/null ) &
   echo $! > "$STACK_DIR/keycloak.pid"
-  until curl -fs "http://localhost:$KC_PORT$KC_PATH/realms/chu" >/dev/null 2>&1; do sleep 2; done
+  wait_for keycloak "http://localhost:$KC_PORT$KC_PATH/realms/chu"
   if [ -n "$PUBLIC_URL" ]; then allow_public_redirect "$dev"; fi
 
   ( cd "$ROOT" && DATABASE_URL="postgres://chu_app:a$admin@127.0.0.1:$PG_PORT/chu" AUTH_ISSUER="$ISSUER_BASE/realms/chu" AUTH_AUDIENCE=chu-api \
@@ -88,10 +99,10 @@ start() {
     PORTAL_JWT_SECRET="${PORTAL_JWT_SECRET:-$(rand)$(rand)}" \
     detach pnpm --filter @chu/api start > "$STACK_DIR/api.log" 2>&1 < /dev/null ) &
   echo $! > "$STACK_DIR/api.pid"
-  ( cd "$ROOT/apps/portal" && API_URL="http://localhost:$API_PORT" KC_URL="http://localhost:$KC_PORT" VITE_OIDC_AUTHORITY="$PORTAL_AUTH" detach pnpm dev > "$STACK_DIR/portal.log" 2>&1 < /dev/null ) &
+  ( cd "$ROOT/apps/portal" && API_URL="http://localhost:$API_PORT" KC_URL="http://localhost:$KC_PORT" VITE_OIDC_AUTHORITY="$PORTAL_AUTH" detach pnpm exec vite --port "$WEB_PORT" --strictPort > "$STACK_DIR/portal.log" 2>&1 < /dev/null ) &
   echo $! > "$STACK_DIR/portal.pid"
-  until curl -fs "http://localhost:$API_PORT/health" >/dev/null 2>&1; do sleep 1; done
-  until curl -fs "http://localhost:8080/" >/dev/null 2>&1; do sleep 1; done
+  wait_for api "http://localhost:$API_PORT/health" 60
+  wait_for portal "http://localhost:$WEB_PORT/" 60
   echo "Pile prête. Mot de passe des comptes dev-* : $STACK_DIR/dev_password"
 }
 
@@ -119,7 +130,7 @@ use_supabase() {
 
 stop() {
   stop_service portal; stop_service api; stop_service keycloak
-  docker rm -f chu-pg >/dev/null 2>&1 || true
+  docker rm -f "$PG_CONTAINER" >/dev/null 2>&1 || true
 }
 
 case "${1:-}" in

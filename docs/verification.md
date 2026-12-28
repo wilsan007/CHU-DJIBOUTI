@@ -264,9 +264,16 @@ Chaque ligne a un test automatique, sauf indication contraire.
   connexions répétées freinées) et `patient-portal`, sans échec ni correction.
 - **Non vérifié** : vraie liste des biens du CHU, relecture de l'arabe, appareils d'imagerie et certificat réels.
 
+### Parcours du navigateur sur GitHub, P8-05 (27 décembre 2026)
+
+- `tools/dev-stack/essais.sh`, six groupes rejoués ici sur des piles neuves, deux à la fois : **aucun échec**, de 5 à 10 minutes par groupe. Une
+  démonstration ouverte sur le même poste n'a pas été touchée.
+- Scénario en échec, scénario oublié et archive Keycloak abîmée : signalés, code de sortie 1. Scripts relus aussi sous Linux (syntaxe, contrôles).
+- Playwright est maintenant déclaré dans le projet : avant, les scénarios ne marchaient que sur un poste où il était installé à part.
+
 ## Toujours non vérifié
 
-- **Workflow GitHub Actions** : YAML valide et étapes rejouées à la main, mais jamais exécuté sur GitHub (pas de dépôt distant).
+- **Tâche `navigateur` de GitHub Actions** : les six groupes passent sur GitHub (27 décembre 2026, 6 à 10 minutes chacun). L'envoi des journaux et captures après un échec n'y a pas encore servi.
 - **Image Keycloak dans Docker** : non tirable ici ; le service `keycloak` du compose n'a pas été lancé tel quel.
 - **HTTPS de Nginx** : configuration de production essayée avec un certificat de test ; pas avec le certificat réel.
 - **Sauvegarde et restauration** : scripts essayés sur la pile de test (voir plus haut) ; jamais sur le volume réel, ni avec une copie hors site.

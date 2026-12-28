@@ -84,7 +84,7 @@ Statuts : à faire, en cours, en relecture, fait, bloqué. « Taille » : S (un 
 | P8-02                                      | Sauvegardes complètes                                 | P0-00        |            | M      | à faire                                |
 | P8-03                                      | Performances mesurées                                 | P8-01        |            | M      | à faire                                |
 | P8-04                                      | Sécurité                                              | P0-05        |            | L      | à faire                                |
-| P8-05                                      | Tests navigateur en intégration continue              | P0-05        |            | M      | à faire                                |
+| P8-05                                      | Tests navigateur en intégration continue              | P0-05        |            | M      | fait                                   |
 | P8-06                                      | Laboratoire : compléments                             | P1-08        | 0047, 0048 | L      | bloqué (Q21)                           |
 | P8-07                                      | Visionneuse d'imagerie                                |              |            | L      | bloqué (Q28)                           |
 | P8-08                                      | Nettoyage de la documentation                         | P0-05        |            | S      | à faire                                |

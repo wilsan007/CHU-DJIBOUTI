@@ -135,4 +135,4 @@ qu'un seul réussit.
 ## 8. Test navigateur
 
 Recopiez `apps/portal/e2e/hosp-imaging.mjs` : préparation par `api(…)`, puis `login(browser, "dev-…")`, puis des actions
-réelles. Ajoutez le nom du fichier à la liste de `apps/portal/e2e/run-all.sh`.
+réelles. Ajoutez le nom du fichier à un groupe de `apps/portal/e2e/run-all.sh` (contrôle : `run-all.sh --verifier`).

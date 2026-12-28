@@ -49,13 +49,14 @@ git switch -c ticket/P1-02-rendez-vous
 
 ## 3. Environnement local
 
-| Besoin                    | Commande                                                                                               |
-| ------------------------- | ------------------------------------------------------------------------------------------------------ |
-| Installer                 | `make install`                                                                                         |
-| Un seul fichier de test   | `node tools/test-runner/src/cli.ts services/api/test/nursing.test.ts`                                  |
-| Démarrer la pile complète | `KEYCLOAK_HOME=/chemin/keycloak-26.8.1 make up`                                                        |
-| Arrêter la pile           | `make down`                                                                                            |
-| Un scénario navigateur    | voir `apps/portal/e2e/run-all.sh` : il exporte les secrets puis lance `node apps/portal/e2e/<nom>.mjs` |
+| Besoin                    | Commande                                                                                                |
+| ------------------------- | ------------------------------------------------------------------------------------------------------- |
+| Installer                 | `make install`                                                                                          |
+| Un seul fichier de test   | `node tools/test-runner/src/cli.ts services/api/test/nursing.test.ts`                                   |
+| Démarrer la pile complète | `KEYCLOAK_HOME=/chemin/keycloak-26.8.1 make up`                                                         |
+| Arrêter la pile           | `make down`                                                                                             |
+| Un groupe de scénarios    | `KEYCLOAK_HOME=/chemin/keycloak-26.8.1 tools/dev-stack/essais.sh soins` (pile à part, arrêtée à la fin) |
+| Un scénario navigateur    | voir `apps/portal/e2e/run-all.sh` : il exporte les secrets puis lance `node apps/portal/e2e/<nom>.mjs`  |
 
 La pile écoute sur `localhost:8080` (portail), `8081` (Keycloak), `3100` (API) et `55432` (PostgreSQL). Les comptes sont
 `dev-reception`, `dev-doctor`, etc. Le mot de passe est dans `/tmp/chu-dev-stack/dev_password` : ne le recopiez nulle part.
@@ -72,7 +73,7 @@ pnpm run check
 
 Si le ticket touche un écran, lancez aussi le scénario navigateur du ticket, puis `audit-ui` (accessibilité), `responsive`
 (largeur de 360 px) et `click-all`. Écrivez dans la demande de fusion **ce que vous avez réellement lancé** et le résultat. Si vous
-n'avez pas pu lancer un contrôle, dites-le.
+n'avez pas pu lancer un contrôle, dites-le. GitHub rejoue ensuite tous les groupes (tâche `navigateur`).
 
 État de référence au 24 décembre 2026, avant tout ticket : 252 tests sur 252 réussis.
 
