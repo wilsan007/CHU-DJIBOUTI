@@ -2,6 +2,7 @@ import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import type { Db } from "../../db.ts";
 import { contextOf, parseWith, requirePermission } from "../../http.ts";
+import { bookFollowUp, cancelFollowUp, listFollowUps, requestFollowUp } from "./follow-ups.ts";
 import { displayBoard, listQueue, moveQueueEntry } from "./queue.ts";
 import {
   acceptWaitlistOffer,
@@ -68,6 +69,9 @@ const WaitlistSchema = z.object({
   earliest: day,
   latest: day,
 });
+const IdParam = z.object({ id: z.string().uuid() });
+const FollowUpSchema = WaitlistSchema.extend({ note: z.string().trim().max(300).optional() });
+const FollowUpBookSchema = BookSchema.pick({ practitionerId: true, startsAt: true });
 
 export async function registerAppointmentRoutes(app: FastifyInstance, db: Db): Promise<void> {
   /* F3-1 : agendas */
@@ -259,6 +263,65 @@ export async function registerAppointmentRoutes(app: FastifyInstance, db: Db): P
         .send(
           await acceptWaitlistOffer(db, contextOf(request), (request.params as { id: string }).id),
         ),
+  );
+
+  /* Patients à revoir : le médecin demande, la réception planifie */
+  app.post(
+    "/api/follow-ups",
+    { preHandler: requirePermission("follow-up:request") },
+    async (request, reply) =>
+      reply
+        .status(201)
+        .send(
+          await requestFollowUp(db, contextOf(request), parseWith(FollowUpSchema, request.body)),
+        ),
+  );
+  app.get(
+    "/api/follow-ups",
+    { preHandler: requirePermission("appointment:read") },
+    async (request) => {
+      const q = parseWith(
+        z.object({
+          department: z.string().optional(),
+          patientId: z.string().uuid().optional(),
+          mine: z.literal("true").optional(),
+        }),
+        request.query,
+      );
+      return {
+        followUps: await listFollowUps(db, {
+          department: q.department,
+          patientId: q.patientId,
+          requestedBy: q.mine ? contextOf(request).user.id : undefined,
+        }),
+      };
+    },
+  );
+  app.post(
+    "/api/follow-ups/:id/book",
+    { preHandler: requirePermission("appointment:book") },
+    async (request, reply) =>
+      reply
+        .status(201)
+        .send(
+          await bookFollowUp(
+            db,
+            contextOf(request),
+            parseWith(IdParam, request.params).id,
+            parseWith(FollowUpBookSchema, request.body),
+          ),
+        ),
+  );
+  app.post(
+    "/api/follow-ups/:id/cancel",
+    { preHandler: requirePermission("appointment:book") },
+    async (request) =>
+      cancelFollowUp(
+        db,
+        contextOf(request),
+        parseWith(IdParam, request.params).id,
+        parseWith(CancelSchema, request.body).reason,
+      ),
   );
 
   /* F3-3 : file d'attente */

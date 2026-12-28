@@ -186,20 +186,31 @@ export function SlotGrid({
 /** Choix complet d'un créneau libre : praticien, jour, heure. `version` : à changer pour relire la grille. */
 export function SlotPicker({
   practitionerId,
+  department,
+  suggested,
+  from,
   picked,
   onPick,
   version = 0,
 }: {
   /** Fixé (report d'un rendez-vous) ; absent : la personne choisit. */
   practitionerId?: string;
+  /** Limite le choix aux praticiens de ce service. */
+  department?: string;
+  /** Praticien proposé d'abord. */
+  suggested?: string | null;
+  /** Premier jour affiché ; par défaut demain. */
+  from?: string;
   picked: { practitionerId: string; startsAt: string } | null;
   onPick: (slot: { practitionerId: string; startsAt: string } | null) => void;
   version?: number;
 }): ReactNode {
-  const people = usePractitioners();
-  const [chosen, setChosen] = useState("");
-  const [date, setDate] = useState(() => shiftDay(todayLocal(), 1));
-  const who = practitionerId ?? (chosen || (people.list?.[0]?.id ?? ""));
+  const people = usePractitioners(department);
+  const [chosen, setChosen] = useState(suggested ?? "");
+  const [date, setDate] = useState(() => from ?? shiftDay(todayLocal(), 1));
+  const who =
+    practitionerId ??
+    (people.list?.some((p) => p.id === chosen) ? chosen : (people.list?.[0]?.id ?? ""));
   const live = useLiveFor(
     useCallback(
       async () =>

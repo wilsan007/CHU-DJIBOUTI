@@ -11,4 +11,6 @@ for f in smoke lab-pharmacy consultation stock staff hosp-imaging lits direction
   echo "== $f"
   node "apps/portal/e2e/$f.mjs"
 done
+echo "== patient-a-revoir"
+node apps/portal/e2e/patient-a-revoir.mjs
 echo "Tous les scénarios sont passés."

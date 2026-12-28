@@ -66,6 +66,13 @@ Demandé par le responsable du projet, **à confirmer par la direction médicale
 - **Ce qui ne change pas** : le laboratoire voit tout ; le patient voit ses résultats sur son portail ; la consultation, l'imagerie et les ordonnances restent ouvertes et tracées.
 - **À faire par le CHU** : rattacher chaque compte à sa fiche d'agent, avec son service. Sans cela, un collègue du service passe par l'accès d'urgence.
 
+## Patient à revoir (26 décembre 2026)
+
+- Le **médecin** demande, la **réception** fixe la date avec le patient, le médecin voit le résultat. Une seule demande ouverte par médecin, patient et service.
+- Un rendez-vous **reporté** garde le lien ; **annulé**, il remet la demande à planifier. Un patient **non venu** est signalé au médecin, qui décide.
+- La consigne est lue par la réception et le patient peut l'entendre : aucune information médicale. L'audit ne la recopie pas.
+- Aucun message n'est envoyé au patient au moment de la demande : seul le rappel habituel du rendez-vous s'applique.
+
 ## Ce qui reste volontairement ouvert
 
 Les valeurs médicales (seuils, interactions, posologies, valeurs de référence), les recettes d'actes réelles, le fournisseur de messages, le modèle d'analyseur, la liste des prix des médicaments et le plan réel des lits. Ils demandent un référent du CHU, pas une décision technique.

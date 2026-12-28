@@ -201,6 +201,17 @@ Chaque ligne a un test automatique, sauf indication contraire.
 - `parcours-complet`, remis à jour, passe jusqu'à l'espace patient, qui demande une passerelle SMS factice. **Non rejoués** : les autres scénarios.
 - Les ordonnances signées avant cette correction portent toutes « voie orale » et ne se modifient pas.
 
+### Patient à revoir (26 décembre 2026)
+
+- `pnpm run check` : **332 tests sur 332**, dont `follow-ups.test.ts` (demande, planification, report, annulation, clôture, deux agents à la fois, dossiers fusionnés, droits).
+- `patient-a-revoir.mjs` : médecin, réception, retour de la date, annulation, clôture motivée, arabe sur téléphone.
+- Rejoués aussi : `consultation`, `hosp-imaging`, `urgences-rendez-vous`, `responsive`, `audit-ui`, `click-all`. Sur une base neuve,
+  `urgences-rendez-vous` exige le service `BLOC` (créé à la main) et l'acte `HOSP-1J` (créé par `hosp-imaging`).
+- Réunion avec `main` (PR 10 à 18 et 21), 27 décembre 2026 : `pnpm run check`, **423 tests sur 423**. Navigateur : `patient-a-revoir`, `smoke`, `hosp-imaging`,
+  `acces-analyses`, `consultation`, `urgences-rendez-vous`, `lits`, `responsive`, `audit-ui`, `click-all` (13 rôles). Les autres scénarios n'ont pas été rejoués.
+- `click-all` rouvre l'écran avant chaque onglet : le bouton « fermer » du nouveau design menait à un autre écran, et les onglets suivants n'étaient pas essayés.
+- **Non vérifié** : usage réel par la réception, traduction arabe relue.
+
 ### Lits par service, Orthanc et HTTPS (27 décembre 2026)
 
 - **Lits** : `hosp.beds` reçoit l'étage et la chambre (migration `0070_bed_places.sql`, facultatifs). Tests de l'API : plan des lits,
