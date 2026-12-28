@@ -1105,3 +1105,56 @@ test("l'infirmier qui a demandé l'analyse voit l'alerte critique, l'accuse et l
   assert.equal((await call("nurse", "POST", ack, {}, "inf-labo")).status, 200);
   assert.deepEqual(summary(await read(c.patient.id, "inf-labo", "nurse")), ["prescriber", 1, 0]);
 });
+
+test("allergies du patient sur les demandes et les échantillons, y compris après une fusion de dossiers", async () => {
+  const c = await collected();
+  const other = await labRequest([{ actCode: "LAB-GLY", quantity: 1 }]);
+  const seen = async () => {
+    const requests = await call("lab", "GET", "/api/lab/requests", undefined, TECH);
+    const specimens = await call("biologist", "GET", "/api/lab/specimens", undefined, BIO);
+    const labels = (row: { allergies: { label: string }[] }) => row.allergies.map((a) => a.label);
+    const byId = (rows: { id: string; allergies: { label: string }[] }[], id: string) =>
+      labels(rows.find((r) => r.id === id) as { allergies: { label: string }[] });
+    return {
+      request: byId(requests.body.requests, c.request.id),
+      specimen: byId(specimens.body.specimens, c.specimen.id),
+      other: byId(requests.body.requests, other.request.id),
+    };
+  };
+  assert.deepEqual(await seen(), { request: [], specimen: [], other: [] });
+
+  const add = (patientId: string, substanceClass: string, label: string) =>
+    call("doctor", "POST", `/api/patients/${patientId}/allergies`, {
+      substanceClass,
+      label,
+      severity: "severe",
+    });
+  assert.equal((await add(c.patient.id, "latex", "latex")).status, 201);
+  assert.deepEqual(await seen(), { request: ["latex"], specimen: ["latex"], other: [] });
+
+  // Le dossier de la demande est fusionné dans un autre : les allergies des deux dossiers restent visibles.
+  const kept = await newPatient(call, "Conservé");
+  const iodine = await add(kept.id, "iodine", "iode");
+  assert.equal(iodine.status, 201);
+  const merge = await call("admin", "POST", "/api/patients/merge", {
+    survivorId: kept.id,
+    mergedId: c.patient.id,
+    reason: "même personne",
+  });
+  assert.equal(merge.status, 200, merge.raw);
+  assert.deepEqual(await seen(), {
+    request: ["latex", "iode"],
+    specimen: ["latex", "iode"],
+    other: [],
+  });
+
+  // Une allergie saisie par erreur n'est plus affichée.
+  const voided = await call("doctor", "POST", `/api/allergies/${iodine.body.id}/void`, {
+    reason: "saisie sur le mauvais dossier",
+  });
+  assert.equal(voided.status, 200, voided.raw);
+  assert.deepEqual((await seen()).request, ["latex"]);
+
+  for (const role of ["reception", "cashier"] as const)
+    assert.equal((await call(role, "GET", "/api/lab/requests")).status, 403, role);
+});

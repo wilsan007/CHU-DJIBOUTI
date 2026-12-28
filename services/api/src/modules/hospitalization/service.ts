@@ -7,6 +7,7 @@ import { DomainError, notFound } from "../../errors.ts";
 import { appendEvent } from "../../events/outbox.ts";
 import { getEncounter, getInvoice, issueInvoice, unpaidInvoices } from "../billing/service.ts";
 import { getActs, requirePayer } from "../catalog/service.ts";
+import { careAllergies } from "../clinical/service.ts";
 import {
   patientSummaries,
   requireActivePatient,
@@ -842,6 +843,7 @@ export async function getStay(db: Db, ctx: RequestContext, stayId: string) {
   if (!row) throw notFound("Séjour");
   const stay = toStay(row);
   const people = await patientSummaries(db, [row.patient_id]);
+  const allergies = await careAllergies(db, [row.patient_id]);
   const orders = await db.query<{ order_id: string; order_number: string; kind: string }>(
     "select order_id, order_number, kind from hosp.stay_orders where stay_id = $1 order by id",
     [stayId],
@@ -904,6 +906,7 @@ export async function getStay(db: Db, ctx: RequestContext, stayId: string) {
   return {
     ...stay,
     patient: people.get(row.patient_id) ?? null,
+    allergies: allergies.get(row.patient_id) ?? [],
     orders: orderViews,
     charges: charges.rows.map((c) => ({
       id: Number(c.id),

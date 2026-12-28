@@ -882,3 +882,25 @@ test("fusion refusée quand les deux dossiers ont un séjour en cours", async ()
   });
   assert.equal(ok.status, 200, ok.raw);
 });
+
+test("allergies du patient sur son séjour, pour le médecin et l'infirmier seulement", async () => {
+  const { patient, stay } = await newStay();
+  const url = `/api/stays/${stay.id}`;
+  assert.deepEqual((await call("nurse", "GET", url, undefined, NURSE)).body.allergies, []);
+  const add = await call("doctor", "POST", `/api/patients/${patient.id}/allergies`, {
+    substanceClass: "penicillin",
+    label: "pénicilline",
+    severity: "severe",
+  });
+  assert.equal(add.status, 201, add.raw);
+  for (const role of ["doctor", "nurse"] as const) {
+    const allergies = (await call(role, "GET", url)).body.allergies;
+    assert.deepEqual(
+      allergies.map((a: { label: string; severity: string }) => [a.label, a.severity]),
+      [["pénicilline", "severe"]],
+      role,
+    );
+  }
+  for (const role of ["reception", "cashier"] as const)
+    assert.equal((await call(role, "GET", url)).status, 403, role);
+});

@@ -7,6 +7,7 @@ import { LabReports, LabSettings } from "./LabReports.tsx";
 import { label, t } from "../i18n.ts";
 import { Icon } from "../icons.tsx";
 import {
+  Allergies,
   Btn,
   Empty,
   Callout,
@@ -42,6 +43,7 @@ interface LabRequest {
   number: string;
   status: string;
   patient: Patient | null;
+  allergies?: { label: string }[];
   tests: RequestTest[];
 }
 interface SpecimenTest {
@@ -61,6 +63,7 @@ interface Specimen {
   specimenType: string;
   requestNumber: string;
   patient: Patient | null;
+  allergies?: { label: string }[];
   tests: SpecimenTest[];
 }
 
@@ -228,6 +231,7 @@ function CollectCard({
         <Deceased at={request.patient?.deceasedAt} />
         <span className="muted code">{request.patient?.identifier}</span>
       </div>
+      <Allergies list={request.allergies} />
       <p className="muted">{t("lab.request", { number: request.number })}</p>
       <ul className="chips">
         {waiting.map((x) => (
@@ -331,6 +335,7 @@ function SpecimenCard({
         <span className="badge">{t(`lab.status.${specimen.status}`)}</span>
         <span className="muted code">{specimen.patient?.identifier}</span>
       </div>
+      <Allergies list={specimen.allergies} />
       <div className="item">
         <p className="grow">
           <strong className="code">{specimen.number}</strong>

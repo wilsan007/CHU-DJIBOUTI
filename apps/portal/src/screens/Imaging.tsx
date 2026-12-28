@@ -3,6 +3,7 @@ import { api, apiFile, untilLoaded } from "../api.ts";
 import { label, t } from "../i18n.ts";
 import { Icon } from "../icons.tsx";
 import {
+  Allergies,
   Btn,
   Empty,
   Callout,
@@ -27,6 +28,7 @@ interface Request {
   scheduledFor: string | null;
   accession: string | null;
   patient: { name: string; identifier: string; deceasedAt?: string | null } | null;
+  allergies?: { label: string }[];
 }
 export interface Study {
   id: string;
@@ -203,6 +205,7 @@ function RequestCard({
         <span className="badge">{t(`imaging.status.${request.status}`)}</span>
         <span className="muted code">{request.patient?.identifier}</span>
       </div>
+      <Allergies list={request.allergies} />
       <p>
         <strong>{label(request.labelFr, request.labelAr)}</strong>
         <br />

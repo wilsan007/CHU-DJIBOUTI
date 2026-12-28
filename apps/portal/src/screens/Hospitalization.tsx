@@ -5,6 +5,7 @@ import { DepartmentPicker, useDepartment } from "../department.tsx";
 import { label, t } from "../i18n.ts";
 import {
   Capped,
+  Allergies,
   Btn,
   Callout,
   Empty,
@@ -83,6 +84,7 @@ interface StayDetail extends Stay {
     by: string | null;
     at: string;
   }[];
+  allergies?: { label: string }[];
   orders: { id: string; number: string; kind: string; status: string }[];
   charges: {
     id: number;
@@ -407,6 +409,7 @@ function StayPanel({
         <span className={STATUS_CLASS[d.status] ?? "badge"}>{t(`hosp.status.${d.status}`)}</span>
         {inBed && <LevelFlag level={own?.level} />}
         <PaperMark mark={marks.get(d.id)} />
+        <Allergies list={d.allergies} />
       </PatientBand>
       <ErrorBox error={error ?? stale} />
       <Notice keep>{notice}</Notice>
