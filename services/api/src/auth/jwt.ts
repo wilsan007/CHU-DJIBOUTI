@@ -14,7 +14,12 @@ export interface VerifierOptions {
   audience: string;
   /** Clés de vérification : ensemble distant (Keycloak) ou local (tests). */
   keys: JWTVerifyGetKey;
+  /** Production : un compte `dev-*` ou un jeton du client de test est refusé, même s'il existe encore dans Keycloak. */
+  refuseTestAccounts?: boolean;
 }
+
+const TEST_CLIENT = "chu-dev-cli";
+const TEST_ACCOUNT = /^dev-/i;
 
 export class InvalidTokenError extends Error {}
 
@@ -37,6 +42,8 @@ export function createTokenVerifier(options: VerifierOptions): TokenVerifier {
       const roles = raw.filter((r): r is string => typeof r === "string").filter(isRole);
       const name =
         typeof payload.preferred_username === "string" ? payload.preferred_username : payload.sub;
+      if (options.refuseTestAccounts && (payload.azp === TEST_CLIENT || TEST_ACCOUNT.test(name)))
+        throw new InvalidTokenError("compte d'essai refusé en production");
       return { id: payload.sub, name, roles };
     } catch (error) {
       if (error instanceof InvalidTokenError) throw error;

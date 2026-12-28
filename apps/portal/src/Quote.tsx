@@ -61,14 +61,21 @@ export function Quote(): ReactNode {
   const [error, setError] = useState<unknown>(null);
 
   useEffect(() => {
+    let stale = false;
     Promise.all([api<Payer[]>("/api/catalog/payers"), api<Act[]>("/api/catalog/acts")])
       .then(([allPayers, allActs]) => {
+        if (stale) return;
         const p = allPayers.filter((x) => x.active);
         setPayers(p);
         setPayer(p[0]?.code ?? "");
         setActs(allActs.filter((x) => x.active));
       })
-      .catch(setError);
+      .catch((e: unknown) => {
+        if (!stale) setError(e);
+      });
+    return () => {
+      stale = true;
+    };
   }, []);
 
   const body = useMemo(

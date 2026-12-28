@@ -79,6 +79,55 @@ export async function activeUsersWith(
     .map(({ id, username }) => ({ id, username }));
 }
 
+/** Comptes connus, par identifiant (surveillance des lectures). */
+export async function accountsById(
+  db: Db | Tx,
+  ids: string[],
+): Promise<Map<string, { id: string; name: string; roles: string[] }>> {
+  const res = await db.query<{ id: string; username: string; roles: string[] }>(
+    "select id, username, roles from admin.users where id = any($1)",
+    [ids],
+  );
+  return new Map(res.rows.map((r) => [r.id, { id: r.id, name: r.username, roles: r.roles }]));
+}
+
+/**
+ * Téléphone perdu ou changé : l'annuaire oublie l'application de codes ; la personne en enregistre une nouvelle à sa prochaine
+ * connexion. Jamais pour soi-même : un poste laissé ouvert suffirait à remplacer le second facteur de l'administrateur.
+ */
+export async function resetSecondFactor(
+  db: Db,
+  ctx: RequestContext,
+  id: string,
+  reason: string,
+  directory: UserDirectory | null,
+): Promise<{ id: string; removed: number }> {
+  if (!directory)
+    throw new DomainError(
+      "directory_not_configured",
+      "L'annuaire Keycloak n'est pas configuré.",
+      501,
+    );
+  if (id === ctx.user.id)
+    throw new DomainError(
+      "cannot_reset_self",
+      "Demandez à un autre administrateur de réinitialiser votre double authentification.",
+      409,
+    );
+  const known = await db.query("select 1 from admin.users where id = $1", [id]);
+  if (!known.rowCount) throw notFound("Compte");
+  // La trace d'abord : si l'annuaire échoue, l'essai reste écrit ; l'inverse laisserait un effacement sans trace.
+  await withTransaction(db, (tx) =>
+    writeAudit(tx, ctx, {
+      action: "admin.user.reset-second-factor",
+      entityType: "user",
+      entityId: id,
+      detail: { reason },
+    }),
+  );
+  return { id, removed: await directory.resetSecondFactor(id) };
+}
+
 export async function setStatus(
   db: Db,
   ctx: RequestContext,

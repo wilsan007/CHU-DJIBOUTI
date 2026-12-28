@@ -18,6 +18,7 @@ const PATHS = {
   maternity: "M12 3a3 3 0 1 0 0 6a3 3 0 0 0 0-6M9 21v-5c-2-1-2-6 3-6c6 0 6 7 2 8v3M12 14h.01",
   emergency: "M12 3l9.5 16.5h-19zM12 9.5v5M9.5 12h5",
   quality: "M12 3l7 3v5.5c0 4.4-3 8-7 9.5-4-1.5-7-5.1-7-9.5V6zM8.8 12l2.3 2.3 4.2-4.4",
+  security: "M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3M12 14.5v2.5",
   ambulance:
     "M2 16V7h11v9M13 10h4l4 3.5V16h-2M2 16h2M8 16h7M6 18a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM17 18a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM7.5 8.5v4M5.5 10.5h4",
   appointments: "M4 6h16v14H4zM4 10h16M8 3v4M16 3v4M12 12.5v3l2 1.2",

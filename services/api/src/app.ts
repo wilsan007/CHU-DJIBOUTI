@@ -35,6 +35,8 @@ import { registerPrescriptionRoutes } from "./modules/prescriptions/routes.ts";
 import { registerAmbulanceRoutes } from "./modules/ambulance/routes.ts";
 import { registerBiomedicalRoutes } from "./modules/biomedical/routes.ts";
 import { registerQualityRoutes } from "./modules/quality/routes.ts";
+import { openAlertCount } from "./modules/security/alerts.ts";
+import { registerSecurityRoutes } from "./modules/security/routes.ts";
 import { registerClaimRoutes } from "./modules/billing/claims-routes.ts";
 import { registerDebtRoutes } from "./modules/billing/debts-routes.ts";
 import { registerBillingRoutes } from "./modules/billing/routes.ts";
@@ -98,6 +100,8 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
 
   app.setErrorHandler((error, request, reply) => {
     if (error instanceof DomainError) {
+      const wait = (error.details as { retryAfter?: number } | undefined)?.retryAfter;
+      if (error.status === 429 && wait) void reply.header("retry-after", String(wait));
       return reply.status(error.status).send({
         error: { code: error.code, message: error.message, details: error.details },
       });
@@ -164,6 +168,8 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
         `chu_events_dead ${dead.rows[0]?.n ?? 0}`,
         "# TYPE chu_events_backlog gauge",
         `chu_events_backlog ${pending.rows[0]?.n ?? 0}`,
+        "# TYPE chu_security_alerts_open gauge",
+        `chu_security_alerts_open ${await openAlertCount(deps.db)}`,
       );
     } catch {
       lines.push("chu_api_up 0");
@@ -187,6 +193,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   await registerBiomedicalRoutes(app, deps.db);
   await registerAmbulanceRoutes(app, deps.db);
   await registerQualityRoutes(app, deps.db);
+  await registerSecurityRoutes(app, deps.db);
   await registerOrderRoutes(app, deps.db);
   await registerAppointmentRoutes(app, deps.db);
   await registerClinicalRoutes(app, deps.db);

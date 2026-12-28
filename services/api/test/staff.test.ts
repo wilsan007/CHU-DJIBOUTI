@@ -653,6 +653,7 @@ test("fiche et compte de connexion créés ensemble ; rôle par défaut selon la
       },
       setEnabled: async () => undefined,
       setRole: async () => undefined,
+      resetSecondFactor: async () => 0,
     },
   });
   try {

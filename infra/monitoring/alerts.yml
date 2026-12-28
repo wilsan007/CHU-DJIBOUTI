@@ -16,3 +16,11 @@ groups:
         for: 5m
         labels: { severity: warning }
         annotations: { summary: "Les événements s'accumulent : un consommateur est bloqué." }
+      - alert: LecturesInhabituelles
+        expr: chu_security_alerts_open > 0
+        for: 24h
+        labels: { severity: warning }
+        annotations:
+          {
+            summary: "Une lecture inhabituelle de dossiers attend un avis depuis un jour (écran Sécurité).",
+          }

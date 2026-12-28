@@ -11,8 +11,13 @@
   "failureFactor": 5,
   "accessTokenLifespan": 900,
   "ssoSessionIdleTimeout": 1800,
+  "passwordPolicy": "length(12) and notUsername(undefined) and passwordHistory(3)",
   "roles": {
     "realm": [
+      {
+        "name": "double-authentification",
+        "description": "Code à usage unique obligatoire à la connexion (parcours posé par tools/security)"
+      },
       {
         "name": "reception",
         "description": "Rôle reception (voir services/api/src/auth/permissions.ts)"
@@ -43,15 +48,21 @@
       },
       {
         "name": "pharmacy",
-        "description": "Rôle pharmacy (voir services/api/src/auth/permissions.ts)"
+        "description": "Rôle pharmacy (voir services/api/src/auth/permissions.ts)",
+        "composite": true,
+        "composites": { "realm": ["double-authentification"] }
       },
       {
         "name": "direction",
-        "description": "Rôle direction (voir services/api/src/auth/permissions.ts)"
+        "description": "Rôle direction (voir services/api/src/auth/permissions.ts)",
+        "composite": true,
+        "composites": { "realm": ["double-authentification"] }
       },
       {
         "name": "admin",
-        "description": "Rôle admin (voir services/api/src/auth/permissions.ts)"
+        "description": "Rôle admin (voir services/api/src/auth/permissions.ts)",
+        "composite": true,
+        "composites": { "realm": ["double-authentification"] }
       },
       {
         "name": "storekeeper",
@@ -59,7 +70,9 @@
       },
       {
         "name": "hr",
-        "description": "Rôle hr (voir services/api/src/auth/permissions.ts)"
+        "description": "Rôle hr (voir services/api/src/auth/permissions.ts)",
+        "composite": true,
+        "composites": { "realm": ["double-authentification"] }
       },
       {
         "name": "biomedical",

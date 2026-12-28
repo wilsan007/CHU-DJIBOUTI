@@ -4,7 +4,7 @@ import { ROLES } from "../../auth/permissions.ts";
 import type { Db } from "../../db.ts";
 import { contextOf, parseWith, requirePermission } from "../../http.ts";
 import type { UserDirectory } from "./directory.ts";
-import { changeRole, createUser, listUsers, setStatus } from "./service.ts";
+import { changeRole, createUser, listUsers, resetSecondFactor, setStatus } from "./service.ts";
 
 const Role = z.enum(ROLES);
 const Reason = z.object({ reason: z.string().trim().min(3).max(300) });
@@ -57,6 +57,18 @@ export async function registerAdminRoutes(
         contextOf(request),
         id(request),
         "disable",
+        parseWith(Reason, request.body).reason,
+        directory,
+      ),
+  );
+  app.post(
+    "/api/admin/users/:id/reset-second-factor",
+    { preHandler: requirePermission("admin:manage") },
+    async (request) =>
+      resetSecondFactor(
+        db,
+        contextOf(request),
+        id(request),
         parseWith(Reason, request.body).reason,
         directory,
       ),

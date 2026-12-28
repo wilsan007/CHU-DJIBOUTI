@@ -21,6 +21,10 @@ const directory: UserDirectory = {
     if (failEnable) throw new Error("Keycloak indisponible");
     calls.push(`enabled:${id}:${enabled}`);
   },
+  resetSecondFactor: async (id) => {
+    calls.push(`second:${id}`);
+    return 1;
+  },
   setRole: async (id, role: Role) => {
     calls.push(`role:${id}:${role}`);
   },
@@ -232,4 +236,43 @@ test("sans annuaire configuré, la création de compte est refusée clairement",
 
 test("le registre ne garde que le nécessaire et ne se supprime pas par l'application", async () => {
   await assert.rejects(db.app.query("delete from admin.users"), /permission denied/);
+});
+
+test("P8-04 : téléphone perdu, un autre administrateur réinitialise la double authentification, avec un motif et une trace", async () => {
+  assert.equal(
+    (await call("doctor", "GET", "/api/me", undefined, "dr-telephone")).status,
+    200,
+    "compte connu",
+  );
+  const url = "/api/admin/users/dr-telephone/reset-second-factor";
+  assert.equal((await call("admin", "POST", url, {}, "admin-1")).status, 400, "motif obligatoire");
+  assert.equal((await call("hr", "POST", url, { reason: "Téléphone volé" })).status, 403);
+  const done = await call("admin", "POST", url, { reason: "Téléphone volé" }, "admin-1");
+  assert.equal(done.status, 200, done.raw);
+  assert.equal(done.body.removed, 1);
+  assert.ok(calls.includes("second:dr-telephone"));
+  const self = await call(
+    "admin",
+    "POST",
+    "/api/admin/users/admin-1/reset-second-factor",
+    { reason: "Téléphone volé" },
+    "admin-1",
+  );
+  assert.equal(self.body.error.code, "cannot_reset_self");
+  const unknown = await call(
+    "admin",
+    "POST",
+    "/api/admin/users/personne/reset-second-factor",
+    { reason: "Téléphone volé" },
+    "admin-1",
+  );
+  assert.equal(unknown.status, 404);
+  assert.equal(calls.includes("second:personne"), false);
+  const audit = await db.owner.query<{ detail: { reason: string } }>(
+    "select detail from audit.log where action = 'admin.user.reset-second-factor'",
+  );
+  assert.deepEqual(
+    audit.rows.map((r) => r.detail.reason),
+    ["Téléphone volé"],
+  );
 });

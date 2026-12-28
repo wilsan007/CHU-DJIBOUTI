@@ -45,6 +45,9 @@ server {
 
   # Les métriques ne sortent jamais par le point d'entrée public.
   location = /metrics { return 404; }
+  # Le serveur d'images n'est joint que par l'API : aucune de ses adresses n'existe ici.
+  location /orthanc { return 404; }
+  location /dicom-web { return 404; }
 
   location /api/portal/otp/ {
     limit_req zone=otp burst=5 nodelay;
@@ -66,7 +69,10 @@ server {
   }
   location = /health { proxy_pass http://api; }
 
-  location /auth/ {
+  # De Keycloak, seulement la connexion des agents. La console d'administration, le domaine « master » et le reste se
+  # joignent depuis le serveur (voir docs/runbooks/securite.md), jamais par l'adresse publique.
+  location /auth { return 404; }
+  location ~ ^/auth/(realms/chu|resources)(/|$) {
     limit_req zone=login burst=15 nodelay;
     # Keycloak envoie lui-même sa politique CSP et ses règles de cadre (ses pages ont des scripts en ligne) ; on ne
     # répète donc ici que les en-têtes qui ne gênent pas. Un add_header dans un bloc location remplace ceux du serveur.

@@ -4,6 +4,7 @@ import { correctPatient, listCorrections } from "./correction.ts";
 import { listDuplicates, markDistinct } from "./duplicates.ts";
 import { importPatients } from "./import.ts";
 import { DomainError } from "../../errors.ts";
+import { searchGuard } from "../security/alerts.ts";
 import { contextOf, parseWith, requirePermission } from "../../http.ts";
 import type { Db } from "../../db.ts";
 import {
@@ -87,9 +88,11 @@ export async function registerIdentityRoutes(app: FastifyInstance, db: Db): Prom
     }),
   );
 
-  // F1-2 : recherche tolérante aux fautes.
+  // F1-2 : recherche tolérante aux fautes. Limitée par personne : le registre ne se recopie pas nom par nom.
+  const guardSearch = searchGuard(db);
   app.get("/api/patients", { preHandler: requirePermission("patient:read") }, async (request) => {
     const { q, limit } = parseWith(SearchSchema, request.query);
+    await guardSearch(contextOf(request));
     const hits = await searchPatients(db, q, limit);
     return { results: hits.map((h) => ({ ...h.patient, score: Math.round(h.score * 100) / 100 })) };
   });

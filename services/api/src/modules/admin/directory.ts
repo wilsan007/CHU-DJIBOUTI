@@ -12,6 +12,8 @@ export interface UserDirectory {
   setEnabled(id: string, enabled: boolean): Promise<void>;
   /** Un seul rôle par compte par défaut (plan F14-1) : l'ancien rôle est retiré. */
   setRole(id: string, role: Role, allRoles: readonly Role[]): Promise<void>;
+  /** Oublie l'application de codes et ferme les sessions ; renvoie le nombre d'applications retirées. */
+  resetSecondFactor(id: string): Promise<number>;
 }
 
 export interface KeycloakAdminOptions {
@@ -117,6 +119,16 @@ export function keycloakDirectory(o: KeycloakAdminOptions): UserDirectory {
       const current = (await (await admin(`/users/${id}`)).json()) as Record<string, unknown>;
       await admin(`/users/${id}`, { method: "PUT", body: JSON.stringify({ ...current, enabled }) });
       if (!enabled) await admin(`/users/${id}/logout`, { method: "POST" });
+    },
+    async resetSecondFactor(id) {
+      const all = (await (await admin(`/users/${id}/credentials`)).json()) as {
+        id: string;
+        type: string;
+      }[];
+      const second = all.filter((c) => c.type !== "password");
+      for (const c of second) await admin(`/users/${id}/credentials/${c.id}`, { method: "DELETE" });
+      await admin(`/users/${id}/logout`, { method: "POST" });
+      return second.length;
     },
     async setRole(id, role, allRoles) {
       const current = (await (await admin(`/users/${id}/role-mappings/realm`)).json()) as {

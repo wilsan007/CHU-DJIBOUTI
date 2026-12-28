@@ -1,0 +1,26 @@
+name: Dépendances
+
+# Failles connues dans ce qui part en production. Séparé de la CI : une faille publiée ce matin ne vient pas du code relu.
+on:
+  pull_request:
+    paths: ["**/package.json", "pnpm-lock.yaml", ".github/workflows/dependances.yml"]
+  schedule:
+    - cron: "0 5 * * 1" # lundi, 8 h à Djibouti
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Production (bloque)
+        run: pnpm audit --prod
+      - name: Outils de développement (signale)
+        run: pnpm audit || echo "::warning::Failles dans les outils de développement, à corriger à la prochaine mise à jour."

@@ -8,6 +8,8 @@ Notes déjà établies :
 - [PostgreSQL et recherche de noms](postgres.md)
 - [Base hébergée sur Supabase](supabase.md)
 - [Rappels et codes par SMS](sms.md)
+- [Sécurité : mise en service, contrôle, incidents](securite.md)
+- [Rotation des secrets](rotation-des-secrets.md)
 - [Sauvegardes, restauration, restauration à un instant précis](../../infra/backup/README.md)
 - [Point d'entrée HTTPS (Nginx)](../../infra/nginx/README.md)
 - [Serveur d'images DICOM (Orthanc)](../../infra/orthanc/README.md)

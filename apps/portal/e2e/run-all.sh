@@ -12,7 +12,7 @@ E2E=apps/portal/e2e
 
 GROUPES="soins gestion ecrans-1 ecrans-2 ecrans-3 ecrans-4"
 soins="smoke lab-pharmacy consultation hosp-imaging lits specialites maternite-enfant urgences-rendez-vous acces-analyses laboratoire ambulances qualite lab-bridge"
-gestion="parcours-complet patient-portal caisse caisse-qr stock staff stock-commandes patients-doublons import-patients catalogues creances dettes biomedical biens direction-admin interface"
+gestion="parcours-complet patient-portal caisse caisse-qr stock staff stock-commandes patients-doublons import-patients catalogues creances dettes biomedical biens direction-admin securite double-authentification interface"
 # Ces trois-là parcourent tous les écrans d'un rôle : ils se partagent les rôles, après quelques scénarios qui remplissent les écrans.
 REMPLIR="smoke lab-pharmacy hosp-imaging"
 ECRANS="audit-ui responsive click-all"
