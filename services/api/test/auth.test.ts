@@ -242,6 +242,11 @@ test("magasin et ressources humaines : aucun accès aux dossiers de patients, ch
       role === "biomedical",
       `${role} biomedical:manage`,
     );
+    assert.equal(
+      has(role, "ambulance:manage"),
+      ["reception", "nurse", "doctor"].includes(role),
+      `${role} ambulance:manage`,
+    );
   }
   // Les médicaments : pharmacie ; consommables et réactifs : magasin ; les services consomment sans gérer.
   assert.equal(has("pharmacy", "stock:manage") && has("storekeeper", "stock:manage"), true);

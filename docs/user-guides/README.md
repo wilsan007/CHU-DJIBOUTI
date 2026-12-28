@@ -22,6 +22,7 @@ en recto-verso.
 | [14-urgences-et-rendez-vous.md](14-urgences-et-rendez-vous.md)   | urgences, réception, médecins, administrateur      |
 | [15-materiel-biomedical.md](15-materiel-biomedical.md)           | tout agent (pannes), service biomédical, direction |
 | [16-biens-et-pannes.md](16-biens-et-pannes.md)                   | tous les agents, magasinier                        |
+| [17-ambulances.md](17-ambulances.md)                             | réception, infirmiers, médecins, direction         |
 
 **À relire avant diffusion** : la version arabe doit être relue par un agent du CHU du métier concerné (vocabulaire du
 service) ; les captures d'écran seront ajoutées à partir de l'environnement de formation.

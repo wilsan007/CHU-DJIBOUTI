@@ -234,7 +234,7 @@ try {
         .allTextContents();
       assert.deepEqual(
         names.map((n) => n.trim()),
-        ["Réception", "Rendez-vous", "Mon espace", "Biens et pannes"],
+        ["Réception", "Ambulances", "Rendez-vous", "Mon espace", "Biens et pannes"],
       );
     },
   );

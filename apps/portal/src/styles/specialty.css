@@ -64,3 +64,10 @@
   margin: 0;
   overflow-wrap: anywhere;
 }
+.answers a {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: 44px;
+  margin-block: -10px;
+  color: inherit;
+}

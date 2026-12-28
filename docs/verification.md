@@ -124,6 +124,16 @@ Chaque ligne a un test automatique, sauf indication contraire.
 - Aperçu du compte rendu et des images essayé avec la politique de sécurité (CSP) de la production.
 - **Non vérifié** : impression sur papier, photo prise avec un vrai téléphone, traduction arabe relue.
 
+### Ambulances, P5-07 (27 décembre 2026)
+
+- Tests de l'API : `ambulance.test.ts` (droits des 13 rôles, dix départs simultanés du même véhicule, étapes dans l'ordre, équipage en congé ou déjà
+  parti, relève, plusieurs personnes dans une ambulance, transfert demandé puis retiré, journal figé, audit et fichier sans nom ni motif).
+- `ambulances.mjs` : véhicules, appel, départ, lieu corrigé, panne en route, arrivée préremplie aux urgences, transfert depuis les urgences, registre,
+  direction, arabe sur téléphone, axe.
+- Réunion avec le nouveau design (27 décembre 2026) : tests de l'API, `ambulances`, `urgences-rendez-vous`, `smoke`, `biens`, `lits` et `audit-ui`
+  (réception) rejoués. La fiche des ambulances porte maintenant le numéro 17.
+- **À décider par le CHU** : qui régule, facturation du transport, équipage minimal (Q35). **Non vérifié** : usage par une vraie équipe, arabe relu.
+
 ### Matériel biomédical, P5-04 (27 décembre 2026)
 
 - Tests de l'API : `biomedical.test.ts` (droits des 13 rôles, dix signalements simultanés pour une seule intervention, maintenance lancée une seule fois,

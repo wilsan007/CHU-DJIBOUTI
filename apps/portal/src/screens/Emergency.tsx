@@ -1,4 +1,5 @@
 import { AllergyTools, type Allergy } from "../AllergyTools.tsx";
+import { personOf, type Mission } from "../ambulance.tsx";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { DayPicker, SlotPicker, hour, type Appointment } from "../agenda.tsx";
 import { api, can } from "../api.ts";
@@ -117,6 +118,16 @@ interface Visit {
   arrivalMode: string | null;
   boxCode: string | null;
   closedAt: string | null;
+  /** Ce que l'ambulance a transmis. */
+  broughtBy: {
+    number: string;
+    place: string;
+    reason: string;
+    vehicle: string | null;
+    notes: { note: string; by: string; at: string }[];
+  } | null;
+  /** Ambulance demandée pour le transfert décidé ici. */
+  transferMission: { number: string; status: string } | null;
   consultation: Seen | null;
   triages: Triage[];
   observations: Observation[];
@@ -152,13 +163,15 @@ export function Emergency(): ReactNode {
   const [tab, setTab] = useState<"board" | "register">("board");
   const [selected, setSelected] = useChoice<string>("emergency");
   const [notice, setNotice] = useState("");
+  const [mission, setMission] = useState<Mission | null>(null);
   const live = useLive(
     useCallback(() => api<Board>("/api/emergency/board"), []),
     5000,
   );
   const board = live.data;
-  const open = (id: string | null): void => {
+  const open = (id: string | null, from: Mission | null = null): void => {
     setNotice("");
+    setMission(from);
     setSelected(id);
     setTab("board");
   };
@@ -185,6 +198,17 @@ export function Emergency(): ReactNode {
           <Register levels={board?.levels ?? []} onOpen={open} />
         ) : (
           <>
+            {board && (
+              <Expected
+                board={board}
+                onRegister={(m) => open("new", m)}
+                onLinked={(id) => {
+                  open(id);
+                  setNotice(t("emer.expected.linked"));
+                  void live.reload();
+                }}
+              />
+            )}
             {board && <Summary board={board} onOpen={open} />}
             <Split
               picked={selected}
@@ -215,6 +239,8 @@ export function Emergency(): ReactNode {
             >
               {selected === "new" ? (
                 <Arrival
+                  key={mission?.id ?? "direct"}
+                  mission={mission}
                   onDone={(id, message) => {
                     open(id);
                     setNotice(message);
@@ -242,6 +268,116 @@ export function Emergency(): ReactNode {
         )}
       </div>
     </section>
+  );
+}
+
+type ExpectedMission = Mission & { notes: { note: string; by: string; at: string }[] };
+/** Ambulances en route ou à la porte : inscrire la personne avec ce que l'équipage a transmis, ou relier son passage. */
+function Expected({
+  board,
+  onRegister,
+  onLinked,
+}: {
+  board: Board;
+  onRegister: (m: Mission) => void;
+  onLinked: (encounterId: string) => void;
+}): ReactNode {
+  const live = useLive(
+    useCallback(
+      async () => (await api<{ missions: ExpectedMission[] }>("/api/emergency/expected")).missions,
+      [],
+    ),
+    5000,
+  );
+  const [visit, setVisit] = useState<Record<string, string>>({});
+  const [error, setError] = useState<unknown>(null);
+  if (!live.data?.length) return <ErrorBox error={live.error} />;
+  const link = async (m: Mission): Promise<void> => {
+    setError(null);
+    try {
+      const id = visit[m.id] as string;
+      await api(`/api/emergency/visits/${id}/ambulance`, {
+        method: "POST",
+        body: { missionId: m.id },
+      });
+      onLinked(id);
+      await live.reload();
+    } catch (e) {
+      setError(e);
+    }
+  };
+  return (
+    <div className="card" data-expected>
+      <h2>
+        {t("emer.expected")} <span className="badge go">{live.data.length}</span>
+      </h2>
+      <ErrorBox error={error ?? live.error} />
+      <ul className="plain">
+        {live.data.map((m) => (
+          <li key={m.id} data-expected-mission={m.number}>
+            <p>
+              <strong>{m.reason}</strong>{" "}
+              <span className={m.status === "arrived" ? "flag abnormal" : "badge"}>
+                {t(`amb.status.${m.status}`)}
+              </span>{" "}
+              {m.urgent && <span className="flag critical">{t("amb.urgent")}</span>}
+            </p>
+            <p className="muted">
+              {[
+                personOf(m),
+                m.people > 1 ? t("emer.expected.count", { done: m.registered, n: m.people }) : null,
+                m.place,
+                m.vehicle?.name,
+                m.number,
+              ]
+                .filter(Boolean)
+                .join(" · ")}
+            </p>
+            {m.notes.map((n) => (
+              <p key={n.at + n.note} data-crew-note>
+                {n.note} <span className="muted">{showTime(n.at)}</span>
+              </p>
+            ))}
+            <div className="actions">
+              <button className="primary" onClick={() => onRegister(m)} data-expected-register>
+                {t("emer.arrival.save")}
+              </button>
+            </div>
+            {board.patients.length > 0 && (
+              <details>
+                <summary>{t("emer.expected.already")}</summary>
+                <div className="form">
+                  <label>
+                    {t("emer.expected.visit")}
+                    <select
+                      value={visit[m.id] ?? ""}
+                      onChange={(e) => setVisit({ ...visit, [m.id]: e.target.value })}
+                      data-expected-visit
+                    >
+                      <option value="">{t("biomed.choose")}</option>
+                      {board.patients.map((p) => (
+                        <option key={p.encounterId} value={p.encounterId}>
+                          {[p.patient?.name, p.ticket].filter(Boolean).join(" · ")}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <div className="actions">
+                    <Btn
+                      why={visit[m.id] ? null : t("why.pickPatient")}
+                      onClick={() => void link(m)}
+                      data-expected-link
+                    >
+                      {t("emer.expected.link")}
+                    </Btn>
+                  </div>
+                </div>
+              </details>
+            )}
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }
 
@@ -375,13 +511,30 @@ function Line({
 type Kind = "known" | "new" | "unknown";
 
 /** Arrivée enregistrée par les urgences : patient connu, nouveau dossier, ou personne non identifiée. */
-function Arrival({ onDone }: { onDone: (id: string, message: string) => void }): ReactNode {
-  const [kind, setKind] = useState<Kind>("known");
-  const [patient, setPatient] = useState<{ id: string; name: string } | null>(null);
-  const [unknown, setUnknown] = useState<UnknownPerson>({ sex: "", age: "", note: "" });
+function Arrival({
+  mission,
+  onDone,
+}: {
+  /** Ambulance qui amène la personne : ce que l'équipage a transmis remplit le formulaire. */
+  mission: Mission | null;
+  onDone: (id: string, message: string) => void;
+}): ReactNode {
+  // La deuxième personne d'une même ambulance n'est pas celle décrite à l'appel.
+  const told = mission && mission.registered === 0 ? mission : null;
+  const [kind, setKind] = useState<Kind>(told && !told.patient ? "unknown" : "known");
+  const [patient, setPatient] = useState<{ id: string; name: string } | null>(
+    told?.patient ? { id: told.patient.id, name: told.patient.name } : null,
+  );
+  const [unknown, setUnknown] = useState<UnknownPerson>({
+    sex: told?.sex ?? "",
+    age: told && told.estimatedAge !== null ? String(told.estimatedAge) : "",
+    note: told?.personNote ?? "",
+  });
   const [draft, setDraft] =
     useDraft<Parameters<typeof NewPatient>[0]["draft"]>("emergency-patient");
-  const [mode, setMode] = useState("");
+  const [mode, setMode] = useState(
+    mission ? (mission.kind === "incoming" ? "transfer" : "ambulance") : "",
+  );
   const [payers, setPayers] = useState<Payer[]>([]);
   const [acts, setActs] = useState<Act[] | null>(null);
   const [payer, setPayer] = useState("");
@@ -422,6 +575,7 @@ function Arrival({ onDone }: { onDone: (id: string, message: string) => void }):
             payerCode: payer,
             actCode: act,
             ...(mode ? { arrivalMode: mode } : {}),
+            ...(mission ? { missionId: mission.id } : {}),
           },
         },
       );
@@ -434,6 +588,11 @@ function Arrival({ onDone }: { onDone: (id: string, message: string) => void }):
     <div className="card form" data-arrival>
       <h2>{t("emer.arrival")}</h2>
       <p className="muted">{t("emer.arrival.help")}</p>
+      {mission && (
+        <Callout tone="info">
+          {t("emer.arrival.mission", { number: mission.number, reason: mission.reason })}
+        </Callout>
+      )}
       <div className="segmented" role="radiogroup" aria-label={t("emer.arrival.who")}>
         {(["known", "new", "unknown"] as const).map((k) => (
           <label key={k}>
@@ -594,6 +753,30 @@ function VisitPanel({
       {visit.patient.kind === "provisional" && <Callout tone="warn">{t("emer.identity")}</Callout>}
       {visit.closedAt && !current && <Callout tone="warn">{t("emer.closedWithout")}</Callout>}
       {current && <Outcome d={current} waiting={isOpen} onVoid={setVoiding} />}
+      {current?.outcome === "transfer" && <TransferAmbulance visit={visit} onSaved={done} />}
+      {visit.broughtBy && (
+        <div className="card" data-brought-by={visit.broughtBy.number}>
+          <h3>{t("emer.brought")}</h3>
+          <p>{visit.broughtBy.reason}</p>
+          <p className="muted">
+            {[visit.broughtBy.place, visit.broughtBy.vehicle, visit.broughtBy.number]
+              .filter(Boolean)
+              .join(" · ")}
+          </p>
+          {visit.broughtBy.notes.length > 0 && (
+            <ul className="plain">
+              {visit.broughtBy.notes.map((n) => (
+                <li key={n.at + n.note}>
+                  {n.note}{" "}
+                  <span className="muted">
+                    {showTime(n.at)} · {n.by}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
       {isOpen && (
         <>
           {!current && <TriageForm visit={visit} levels={board.levels} onSaved={done} />}
@@ -703,7 +886,12 @@ function TriageForm({
   const again = visit.triages.length > 0;
   const [draft, setDraft] = useDraft<TriageDraft>(`triage:${visit.encounterId}`);
   const [error, setError] = useState<unknown>(null);
-  const v = draft ?? { level: "", complaint: "", mode: visit.arrivalMode ?? "" };
+  const v = draft ?? {
+    level: "",
+    // Premier tri : le motif transmis par l'ambulance, à relire et à corriger.
+    complaint: again ? "" : (visit.broughtBy?.reason ?? ""),
+    mode: visit.arrivalMode ?? "",
+  };
   const set = (patch: Partial<TriageDraft>): void => setDraft({ ...v, ...patch });
   const save = async (): Promise<void> => {
     setError(null);
@@ -1042,6 +1230,81 @@ function Outcome({
     </div>
   );
 }
+/** Transfert décidé : l'ambulance se demande d'ici, avec le patient et la destination de la décision. */
+function TransferAmbulance({
+  visit,
+  onSaved,
+}: {
+  visit: Visit;
+  onSaved: (message: string) => Promise<void>;
+}): ReactNode {
+  const [note, setNote] = useState("");
+  const [urgent, setUrgent] = useState("");
+  const [error, setError] = useState<unknown>(null);
+  const m = visit.transferMission;
+  const asked = m && m.status !== "cancelled" && m.status !== "no_transport";
+  const send = async (): Promise<void> => {
+    setError(null);
+    try {
+      const saved = await api<Mission>(
+        `/api/emergency/visits/${visit.encounterId}/transfer-ambulance`,
+        { method: "POST", body: { urgent: urgent === "yes", note } },
+      );
+      await onSaved(t("amb.called", { number: saved.number }));
+    } catch (e) {
+      setError(e);
+    }
+  };
+  return (
+    <div className="card form" data-transfer-ambulance={m?.status ?? "none"}>
+      <h3>{t("emer.transfer.ambulance")}</h3>
+      {m && (
+        <p>
+          <span className="code">{m.number}</span> · {t(`amb.status.${m.status}`)}
+        </p>
+      )}
+      {!asked && can("emergency:write") && (
+        <>
+          <div className="fields">
+            <label className="full">
+              {t("emer.transfer.note")} *
+              <textarea
+                rows={2}
+                maxLength={500}
+                value={note}
+                onChange={(e) => setNote(e.target.value)}
+                data-transfer-note
+              />
+            </label>
+            <label>
+              {t("amb.urgency")} *
+              <select
+                value={urgent}
+                onChange={(e) => setUrgent(e.target.value)}
+                data-transfer-urgent
+              >
+                <option value="">{t("biomed.choose")}</option>
+                <option value="yes">{t("amb.urgent")}</option>
+                <option value="no">{t("amb.notUrgent")}</option>
+              </select>
+            </label>
+          </div>
+          <ErrorBox error={error} />
+          <div className="actions">
+            <Btn
+              why={!note.trim() ? t("why.transferNote") : urgent ? null : t("why.urgent")}
+              onClick={() => void send()}
+              data-transfer-ask
+            >
+              {t("emer.transfer.ask")}
+            </Btn>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
 interface DecisionDraft {
   outcome: Outcome | "";
   note: string;

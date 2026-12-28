@@ -894,3 +894,36 @@ export async function workingDepartments(tx: Tx | Db, userId: string): Promise<s
   );
   return res.rows.map((r) => r.department_code);
 }
+
+/**
+ * Interface pour les autres modules : agents en activité, avec ce qui compte pour les envoyer en mission (congé approuvé
+ * aujourd'hui, garde en cours). `ids` limite la lecture à ces agents.
+ */
+export async function availability(tx: Tx | Db, ids?: readonly string[], at: Date = new Date()) {
+  const res = await tx.query<{
+    id: string;
+    name: string;
+    category: Category;
+    job_title: string;
+    on_leave: boolean;
+    on_duty: boolean;
+  }>(
+    `select m.id, m.given_name || ' ' || m.family_name as name, m.category, m.job_title,
+            exists (select 1 from staff.leaves l where l.member_id = m.id and l.status = 'approved'
+                       and $2::date between l.starts_on and l.ends_on) as on_leave,
+            exists (select 1 from staff.shifts s where s.member_id = m.id
+                       and s.starts_at <= $3::timestamptz and s.ends_at > $3::timestamptz) as on_duty
+       from staff.members m
+      where m.status = 'active' and ($1::uuid[] is null or m.id = any($1::uuid[]))
+      order by m.family_name, m.given_name`,
+    [ids ?? null, localDate(at), at.toISOString()],
+  );
+  return res.rows.map((r) => ({
+    id: r.id,
+    name: r.name,
+    category: r.category,
+    jobTitle: r.job_title,
+    onLeave: r.on_leave,
+    onDuty: r.on_duty,
+  }));
+}

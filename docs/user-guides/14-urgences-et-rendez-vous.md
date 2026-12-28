@@ -20,7 +20,7 @@
    | Retour à domicile       | Le patient quitte la liste.                                                                     |
    | Sortie avec rendez-vous | Vous choisissez l'heure : le rendez-vous est pris.                                              |
    | Hospitalisation, bloc   | La demande de lit part. Le patient **reste aux urgences** jusqu'à son installation dans un lit. |
-   | Transfert               | Vous écrivez l'établissement qui reçoit.                                                        |
+   | Transfert               | Vous écrivez l'établissement qui reçoit, puis **« Demander une ambulance »**.                   |
    | Parti sans attendre     | L'infirmier peut aussi l'enregistrer.                                                           |
    | Décès                   | Vous indiquez l'heure.                                                                          |
 
@@ -29,6 +29,7 @@
 8. Erreur de décision : **« Annuler cette décision »**, avec le motif. La demande de lit ou le rendez-vous est annulé aussi. Une
    facture de séjour déjà émise s'annule **à la caisse**. Impossible une fois le patient dans son lit.
 9. **« Registre du jour »** : tous les passages d'une date, avec la suite donnée.
+10. **« Ambulances attendues »** : ce que l'équipage a transmis remplit l'arrivée (voir [la fiche des ambulances](17-ambulances.md)).
 
 **Réception : « Rendez-vous »**
 
@@ -64,6 +65,7 @@
 ٧. تُدفع رسوم الإقامة في الصندوق **قبل** الدخول. في الحالة المهددة للحياة ضع العلامة واكتب المبرر: لا ينتظر المريض.
 ٨. عند الخطأ: **«إلغاء هذا القرار»** مع السبب. يُلغى طلب السرير أو الموعد أيضا، أما فاتورة الإقامة فتُلغى **في الصندوق**.
 ٩. **«سجل اليوم»**: كل زيارات تاريخ معين مع القرار.
+١٠. **«سيارات الإسعاف المنتظرة»**: ما نقله الطاقم يملأ استمارة الوصول. بعد قرار التحويل اضغط **«طلب سيارة إسعاف»** ([بطاقة سيارات الإسعاف](17-ambulances.md)).
 
 **الاستقبال: «المواعيد»**
 

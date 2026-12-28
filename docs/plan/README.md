@@ -66,7 +66,7 @@ Statuts : à faire, en cours, en relecture, fait, bloqué. « Taille » : S (un 
 | P5-04                                      | Biomédical                                            | P0-00        | 0064       | M      | fait                                   |
 | P5-05                                      | Stérilisation                                         | P4-01        | 0043       | M      | à faire                                |
 | P5-06                                      | Repas                                                 | P2-05        | 0044       | S      | à faire (D-15)                         |
-| P5-07                                      | Ambulances                                            | P2-07        | 0045       | M      | à faire                                |
+| P5-07                                      | Ambulances                                            | P2-07        | 0065       | M      | fait                                   |
 | P5-08                                      | Soldes de congés                                      | P0-00        | 0046       | M      | bloqué (Q30, Q32)                      |
 | [P6-01](08-P6-hors-ligne.md)               | Décision d'architecture hors ligne                    | P0-04        |            | S      | à faire                                |
 | P6-02                                      | Serveur local de l'hôpital                            | P6-01, D-16  |            | L      | bloqué (D-16)                          |
