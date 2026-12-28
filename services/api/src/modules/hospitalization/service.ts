@@ -406,6 +406,32 @@ export async function stayRef(tx: Tx | Db, stayId: string) {
   };
 }
 
+/** Interface pour les autres modules : où sont ces patients (lit, unité), sans rien d'autre du séjour. */
+export async function stayPlaces(tx: Tx | Db, stayIds: readonly string[]) {
+  const res = await tx.query<{
+    id: string;
+    number: string;
+    status: StayRow["status"];
+    bed_code: string | null;
+    ward: string | null;
+  }>(
+    `select s.id, s.number, s.status, s.bed_code, b.ward from hosp.stays s left join hosp.beds b on b.code = s.bed_code
+      where s.id = any($1::uuid[])`,
+    [stayIds],
+  );
+  return new Map(
+    res.rows.map((r) => [
+      r.id,
+      {
+        number: r.number,
+        bedCode: r.bed_code,
+        ward: r.ward,
+        inBed: r.status === "admitted" || r.status === "discharge_pending",
+      },
+    ]),
+  );
+}
+
 /* ------------------------------------------------------------------ pendant le séjour */
 
 /** Acte lourd en cours de séjour : demande à part, payée à la caisse avant exécution (comme une radio). */

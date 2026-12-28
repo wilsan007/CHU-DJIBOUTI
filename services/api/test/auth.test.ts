@@ -127,6 +127,8 @@ test("matrice des droits : séparation des tâches", () => {
     "billing:discount-any",
     "billing:report",
     "dashboard:read",
+    // Déclarer un événement ne donne rien à lire.
+    "incident:report",
     "stay:exit-unpaid",
   ]);
   // Remises : la caisse jusqu'au plafond, la direction au-delà ; jamais le médecin ni le service.
@@ -208,7 +210,7 @@ test("/api/me renvoie l'identité, les rôles et les droits de la personne conne
 
 test("magasin et ressources humaines : aucun accès aux dossiers de patients, chacun son domaine", () => {
   const has = (role: Role, p: (typeof PERMISSIONS)[number]) => ROLE_PERMISSIONS[role].includes(p);
-  for (const role of ["storekeeper", "biomedical", "hr"] as const) {
+  for (const role of ["storekeeper", "biomedical", "quality", "hr"] as const) {
     for (const p of [
       "patient:read",
       "clinical:read",
@@ -246,6 +248,13 @@ test("magasin et ressources humaines : aucun accès aux dossiers de patients, ch
       has(role, "ambulance:manage"),
       ["reception", "nurse", "doctor"].includes(role),
       `${role} ambulance:manage`,
+    );
+    assert.equal(has(role, "incident:report"), true, `${role} incident:report`);
+    assert.equal(has(role, "quality:manage"), role === "quality", `${role} quality:manage`);
+    assert.equal(
+      has(role, "infection:write"),
+      ["nurse", "doctor"].includes(role),
+      `${role} infection:write`,
     );
   }
   // Les médicaments : pharmacie ; consommables et réactifs : magasin ; les services consomment sans gérer.

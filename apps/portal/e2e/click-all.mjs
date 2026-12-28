@@ -20,6 +20,7 @@ const USERS = process.env.ONLY
       "dev-imaging",
       "dev-hr",
       "dev-biomedical",
+      "dev-quality",
       "dev-direction",
       "dev-admin",
     ];

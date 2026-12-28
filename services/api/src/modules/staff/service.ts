@@ -895,6 +895,14 @@ export async function workingDepartments(tx: Tx | Db, userId: string): Promise<s
   return res.rows.map((r) => r.department_code);
 }
 
+/** Interface pour les autres modules : la fiche reliée à ce compte, ou null. */
+export async function memberIdOfUser(tx: Tx | Db, userId: string): Promise<string | null> {
+  const res = await tx.query<{ id: string }>("select id from staff.members where user_id = $1", [
+    userId,
+  ]);
+  return res.rows[0]?.id ?? null;
+}
+
 /**
  * Interface pour les autres modules : agents en activité, avec ce qui compte pour les envoyer en mission (congé approuvé
  * aujourd'hui, garde en cours). `ids` limite la lecture à ces agents.

@@ -35,6 +35,7 @@ const USERS = pick(process.env.ONLY) ?? [
   "dev-storekeeper",
   "dev-hr",
   "dev-biomedical",
+  "dev-quality",
   "dev-imaging",
   "dev-direction",
   "dev-admin",

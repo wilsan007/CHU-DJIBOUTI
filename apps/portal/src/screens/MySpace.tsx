@@ -3,6 +3,7 @@ import { api } from "../api.ts";
 import { t } from "../i18n.ts";
 import { Btn, Empty, ErrorBox, Notice, PageHead, Skeleton } from "../ui.tsx";
 import { EquipmentFaults } from "./EquipmentFaults.tsx";
+import { IncidentReport, MyActions } from "./IncidentReport.tsx";
 
 interface Mine {
   member: {
@@ -80,6 +81,7 @@ export function MySpace(): ReactNode {
     <section>
       <PageHead title={t("nav.mySpace")} />
       <div className="stack">
+        <MyActions />
         <ErrorBox error={error} />
         <Notice>{notice}</Notice>
         {mine === undefined && !error && <Skeleton rows={5} />}
@@ -177,6 +179,7 @@ export function MySpace(): ReactNode {
           </div>
         )}
         <EquipmentFaults />
+        <IncidentReport />
       </div>
     </section>
   );

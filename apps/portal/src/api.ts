@@ -38,10 +38,16 @@ const uncertain = new Map<string, string>();
 /** Appel de l'API avec le jeton Keycloak. Les erreurs de l'API gardent leur code (ex. possible_duplicates). */
 export function api<T>(
   path: string,
-  options: { method?: string; body?: unknown; csv?: string } = {},
+  options: {
+    method?: string;
+    body?: unknown;
+    csv?: string;
+    /** Envoi sans clé : une clé rattacherait l'action à la personne connectée. */
+    unsigned?: boolean;
+  } = {},
 ): Promise<T> {
   const method = options.method ?? "GET";
-  if (method === "GET") return call<T>(path, options);
+  if (method === "GET" || options.unsigned) return call<T>(path, options);
   const key = `${method} ${path} ${JSON.stringify(options.body ?? options.csv ?? "")}`;
   const running = inflight.get(key);
   if (running) return running as Promise<T>;

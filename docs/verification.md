@@ -124,6 +124,21 @@ Chaque ligne a un test automatique, sauf indication contraire.
 - Aperçu du compte rendu et des images essayé avec la politique de sécurité (CSP) de la production.
 - **Non vérifié** : impression sur papier, photo prise avec un vrai téléphone, traduction arabe relue.
 
+### Événements indésirables et hygiène, P5-02 (27 décembre 2026)
+
+- Tests de l'API : `quality.test.ts` (droits des 14 rôles ; déclaration sans nom cherchée dans **toutes les tables** : aucune trace du compte, clé
+  d'idempotence ignorée, trois envois simultanés pour une seule déclaration ; clôture et mesure simultanées ; mesure faite par la personne chargée
+  seulement ; écritures figées ; infections et isolements ; fichier et chiffres sans nom).
+- `qualite.mjs` : déclarer avec et sans nom, analyser, mesure, clôture bloquée puis acceptée, réponse lue avec le code, infection dans un séjour,
+  isolement dans la liste, registre, direction, arabe sur téléphone, axe.
+- Réunion avec le nouveau design (27 décembre 2026) : tests de l'API, `parcours-complet`, `qualite`, `ambulances`, `urgences-rendez-vous`, `smoke`,
+  `stock`, `staff`, `hosp-imaging`, `biens`, `direction-admin`, `interface`, `responsive` et `audit-ui` (qualité, infirmier). L'isolement s'affiche sur le
+  nouveau plan des lits. La fiche porte maintenant le numéro 18.
+- Défaut trouvé et corrigé dans l'essai `tools/dev-stack/e2e.mjs` : il envoyait l'infirmier servir les tickets de la pharmacie.
+- **Mise en service** : créer le rôle `quality` dans le Keycloak déjà installé et l'ajouter aux rôles que le client `chu-web` reçoit, puis le donner
+  à la cellule qualité dans « Comptes ».
+- **Limite** : le journal d'accès du serveur web garde l'adresse du poste et l'heure d'une déclaration sans nom (Q36). **Non vérifié** : arabe relu.
+
 ### Ambulances, P5-07 (27 décembre 2026)
 
 - Tests de l'API : `ambulance.test.ts` (droits des 13 rôles, dix départs simultanés du même véhicule, étapes dans l'ordre, équipage en congé ou déjà

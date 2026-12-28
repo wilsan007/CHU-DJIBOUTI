@@ -9,6 +9,8 @@ import { Revenue } from "../Revenue.tsx";
 import { Callout, ErrorBox, PageHead, ScrollTable, Skeleton, fdj, useLive } from "../ui.tsx";
 import { DebtSummary, HeldExits } from "./DirectionDebts.tsx";
 import { AmbulanceSummary } from "../ambulance.tsx";
+import { QualitySummary } from "../quality.tsx";
+import { IncidentReport } from "./IncidentReport.tsx";
 import { EquipmentSummary } from "./EquipmentFaults.tsx";
 
 interface Dashboard {
@@ -387,8 +389,10 @@ export function Direction(): ReactNode {
       <DebtSummary />
       <EquipmentSummary />
       <AmbulanceSummary />
+      <QualitySummary />
       <DepartmentStats />
       {can("billing:report") && <Revenue />}
+      <IncidentReport />
     </section>
   );
 }

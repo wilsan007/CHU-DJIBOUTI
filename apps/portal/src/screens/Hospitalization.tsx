@@ -19,7 +19,9 @@ import {
   fdj,
   useLive,
 } from "../ui.tsx";
+import { IsolationFlags, useIsolations } from "../quality.tsx";
 import { Notifications } from "./Doctor.tsx";
+import { StayInfections } from "./StayInfections.tsx";
 
 const NIGHT_ACT = "HOSP-1J";
 
@@ -136,6 +138,7 @@ function Stays({
     ),
     5000,
   );
+  const isolations = useIsolations();
   return (
     <Split
       picked={selected}
@@ -161,6 +164,7 @@ function Stays({
                       {t(`hosp.status.${s.status}`)}
                     </span>
                     {s.bedCode && <span className="muted">{s.bedCode}</span>}
+                    <IsolationFlags kinds={isolations.get(s.id)} />
                   </span>
                 </button>
               </li>
@@ -204,6 +208,7 @@ function Beds({ onOpen }: { onOpen: (stayId: string) => void }): ReactNode {
     ),
     5000,
   );
+  const isolations = useIsolations();
   return (
     <div className="card">
       <h2 className="visually-hidden">{t("beds.title")}</h2>
@@ -228,6 +233,7 @@ function Beds({ onOpen }: { onOpen: (stayId: string) => void }): ReactNode {
                       <Spot name={bed.label} taken>
                         <strong>{bed.stay.patient?.name}</strong>
                         <span className="code">{bed.stay.number}</span>
+                        <IsolationFlags kinds={isolations.get(bed.stay.id)} />
                       </Spot>
                     </button>
                   ) : (
@@ -329,6 +335,8 @@ function StayPanel({
           </li>
         ))}
       </ul>
+
+      {d.status !== "awaiting_payment" && can("infection:write") && <StayInfections stayId={id} />}
 
       {d.status === "awaiting_payment" && can("stay:admit") && (
         <div>

@@ -28,6 +28,7 @@ const USERS = [
   "dev-imaging",
   "dev-hr",
   "dev-biomedical",
+  "dev-quality",
   "dev-direction",
   "dev-admin",
 ];

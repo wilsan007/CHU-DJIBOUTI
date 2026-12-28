@@ -61,7 +61,7 @@ Statuts : à faire, en cours, en relecture, fait, bloqué. « Taille » : S (un 
 | P4-05                                      | Banque du sang                                        | P2-04        | 0037       | L      | à faire (mise en service : D-09)       |
 | P4-06                                      | Réanimation                                           | P2-02, P2-04 | 0038       | M      | à faire (mise en service : D-10)       |
 | [P5-01](07-P5-services-support.md)         | Décès et morgue                                       | P2-06        | 0039       | M      | à faire (mise en service : D-11)       |
-| P5-02                                      | Événements indésirables, hygiène                      | P0-04        | 0040       | M      | à faire (mise en service : D-12)       |
+| P5-02                                      | Événements indésirables, hygiène                      | P0-04        | 0066       | M      | fait (mise en service : D-12)          |
 | P5-03                                      | Séances : dialyse, chimiothérapie                     | P4-01        | 0041       | L      | à faire (mise en service : D-13, D-14) |
 | P5-04                                      | Biomédical                                            | P0-00        | 0064       | M      | fait                                   |
 | P5-05                                      | Stérilisation                                         | P4-01        | 0043       | M      | à faire                                |
