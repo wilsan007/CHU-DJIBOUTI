@@ -1,4 +1,4 @@
-.PHONY: help install check lint format typecheck test essais seed check-repo migrate api up down smoke backup restore
+.PHONY: help install check lint format typecheck test essais seed check-repo migrate api up down smoke backup backup-test restore
 
 help: ## Liste les commandes disponibles
 	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  make %-12s %s\n", $$1, $$2}'
@@ -24,7 +24,7 @@ test: ## Lance les tests
 essais: ## Rejoue les parcours dans un vrai navigateur (KEYCLOAK_HOME et GROUPE=soins, par exemple)
 	tools/dev-stack/essais.sh $(GROUPE)
 
-check-repo: ## Vérifie qu'aucun secret n'est dans le dépôt
+check-repo: ## Vérifie le dépôt : aucun secret, .env.example à jour, aucun lien mort
 	pnpm run check:repo
 
 seed: ## Génère les données fictives dans tools/seed/out
@@ -45,8 +45,11 @@ down: ## Arrête la pile locale ; sa base de données fictives est effacée
 smoke: ## Vérifie que l'API répond et joint sa base (API_URL, défaut http://localhost:3100)
 	@curl -fsS --max-time 10 "$${API_URL:-http://localhost:3100}/health" && echo
 
-backup: ## Sauvegarde chiffrée (variables BACKUP_* : voir infra/backup/README.md)
+backup: ## Sauvegarde chiffrée de la seule base (variables BACKUP_* : voir infra/backup/README.md)
 	tools/backup/backup.sh
+
+backup-test: ## Essaie sauvegarde et restauration complètes sur des serveurs jetables (KEYCLOAK_HOME et Docker requis)
+	tools/backup/full-test.sh
 
 restore: ## Restaure dans une base VIDE : make restore FILE=… KEY=… (RESTORE_DB_URL)
 	@test -n "$(FILE)" && test -n "$(KEY)" || { echo "Usage : make restore FILE=sauvegarde.dump.age KEY=cle-privee.txt" >&2; exit 1; }

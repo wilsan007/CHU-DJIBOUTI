@@ -6,6 +6,8 @@ import { can, PERMISSIONS } from "./auth/permissions.ts";
 import type { Db } from "./db.ts";
 import { DomainError } from "./errors.ts";
 import { databaseFailure, requestFailure } from "./failures.ts";
+import { Metrics, registerMetrics } from "./metrics.ts";
+import { registerEtag } from "./etag.ts";
 import { registerIdempotency } from "./idempotency.ts";
 import { registerAppointmentRoutes } from "./modules/appointments/routes.ts";
 import { registerHistoryRoutes } from "./history.ts";
@@ -15,10 +17,17 @@ import { registerFormRoutes } from "./modules/clinical/form-routes.ts";
 import type { UserDirectory } from "./modules/admin/directory.ts";
 import { registerAssetRoutes } from "./modules/assets/routes.ts";
 import { registerNursingRoutes } from "./modules/nursing/routes.ts";
+import { registerIcuRoutes } from "./modules/nursing/icu-routes.ts";
+import { registerIcuCatalogRoutes } from "./modules/catalog/icu-routes.ts";
 import { registerEmergencyRoutes } from "./modules/emergency/routes.ts";
 import { registerMaternityRoutes } from "./modules/maternity/routes.ts";
 import { registerChildHealthRoutes } from "./modules/childhealth/routes.ts";
 import { registerVaccinationRoutes } from "./modules/vaccination/routes.ts";
+import { registerInpatientRoutes } from "./modules/inpatient/routes.ts";
+import { registerTheatreRoutes } from "./modules/theatre/routes.ts";
+import { registerSterilizationRoutes } from "./modules/sterilization/routes.ts";
+import { registerRehabRoutes } from "./modules/rehab/routes.ts";
+import { registerMealRoutes } from "./modules/meals/routes.ts";
 import { registerAdminRoutes } from "./modules/admin/routes.ts";
 import { checkAccount } from "./modules/admin/service.ts";
 import { registerDashboardRoutes } from "./modules/dashboard/routes.ts";
@@ -27,6 +36,7 @@ import type { PacsConfig } from "./modules/imaging/pacs.ts";
 import { registerPortalRoutes } from "./modules/portal/routes.ts";
 import type { PortalConfig } from "./modules/portal/service.ts";
 import { registerImagingRoutes } from "./modules/imaging/routes.ts";
+import { agentName } from "./modules/staff/engagements.ts";
 import { registerStaffRoutes } from "./modules/staff/routes.ts";
 import { registerStockRoutes } from "./modules/stock/routes.ts";
 import { registerLabRoutes } from "./modules/lab/routes.ts";
@@ -34,15 +44,21 @@ import { registerPharmacyRoutes } from "./modules/pharmacy/routes.ts";
 import { registerPrescriptionRoutes } from "./modules/prescriptions/routes.ts";
 import { registerAmbulanceRoutes } from "./modules/ambulance/routes.ts";
 import { registerBiomedicalRoutes } from "./modules/biomedical/routes.ts";
+import { registerAuditRoutes } from "./modules/audit/routes.ts";
 import { registerQualityRoutes } from "./modules/quality/routes.ts";
-import { openAlertCount } from "./modules/security/alerts.ts";
+import { registerMortuaryRoutes } from "./modules/mortuary/routes.ts";
+import { registerBloodRoutes } from "./modules/blood/routes.ts";
 import { registerSecurityRoutes } from "./modules/security/routes.ts";
+import { registerSessionRoutes } from "./modules/sessions/routes.ts";
 import { registerClaimRoutes } from "./modules/billing/claims-routes.ts";
 import { registerDebtRoutes } from "./modules/billing/debts-routes.ts";
 import { registerBillingRoutes } from "./modules/billing/routes.ts";
 import { registerCatalogRoutes } from "./modules/catalog/routes.ts";
 import { registerIdentityRoutes } from "./modules/identity/routes.ts";
 import { registerOrderRoutes } from "./modules/orders/routes.ts";
+import type { FhirConfig } from "./modules/fhir/config.ts";
+import { registerFhirRoutes } from "./modules/fhir/routes.ts";
+import { registerDowntimeRoutes } from "./modules/downtime/routes.ts";
 
 export interface AppDeps {
   db: Db;
@@ -50,10 +66,14 @@ export interface AppDeps {
   /** Annuaire des comptes (Keycloak) ; absent : la création de comptes est refusée, la désactivation reste locale. */
   directory?: UserDirectory | null;
   logger?: boolean;
+  /** Mesures partagées avec les tâches de fond ; absentes : l'application crée les siennes. */
+  metrics?: Metrics;
   /** Serveur d'images DICOM (Orthanc) ; absent ou null : les routes d'images DICOM répondent « non configuré ». */
   pacs?: PacsConfig | null;
   /** Portail patient (code par SMS) ; absent : les routes `/api/portal/` ne sont pas ouvertes. */
   portal?: PortalConfig | null;
+  /** Export FHIR en lecture ; absent : les routes `/api/fhir/` n'existent pas. */
+  fhir?: FhirConfig | null;
   /**
    * Mandataire de confiance (Nginx) : l'adresse du client vient alors de X-Forwarded-For. Sans cela, derrière Nginx, tous
    * les patients partageraient l'adresse du mandataire et les limites par adresse du portail seraient communes.
@@ -84,6 +104,9 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
     try {
       request.user = await deps.verifier(header.slice("Bearer ".length));
       await checkAccount(deps.db, request.user);
+      // Les actes se signent du nom de l'agent ; l'identifiant de connexion ne sert que si le compte n'a pas de fiche.
+      const name = await agentName(deps.db, request.user.id);
+      if (name) request.user = { ...request.user, name };
     } catch (error) {
       if (error instanceof InvalidTokenError) {
         throw new DomainError(
@@ -96,7 +119,9 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
     }
   });
 
+  registerMetrics(app, deps.db, deps.metrics ?? new Metrics());
   registerIdempotency(app, deps.db);
+  registerEtag(app);
 
   app.setErrorHandler((error, request, reply) => {
     if (error instanceof DomainError) {
@@ -151,32 +176,6 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
     }
   });
 
-  // Supervision (Prometheus). Aucun contenu patient : seulement des compteurs. À n'exposer que sur le réseau interne.
-  app.get("/metrics", async (_request, reply) => {
-    const lines = ["# TYPE chu_api_up gauge"];
-    try {
-      const pending = await deps.db.query<{ n: string }>(
-        `select count(*) as n from events.outbox
-          where id > coalesce((select min(last_id) from events.consumer_cursor), 0)`,
-      );
-      const dead = await deps.db.query<{ n: string }>(
-        "select count(*) as n from events.failures where dead",
-      );
-      lines.push(
-        "chu_api_up 1",
-        "# TYPE chu_events_dead gauge",
-        `chu_events_dead ${dead.rows[0]?.n ?? 0}`,
-        "# TYPE chu_events_backlog gauge",
-        `chu_events_backlog ${pending.rows[0]?.n ?? 0}`,
-        "# TYPE chu_security_alerts_open gauge",
-        `chu_security_alerts_open ${await openAlertCount(deps.db)}`,
-      );
-    } catch {
-      lines.push("chu_api_up 0");
-    }
-    return reply.header("content-type", "text/plain; version=0.0.4").send(lines.join("\n") + "\n");
-  });
-
   // Qui suis-je : le portail adapte ses écrans aux droits de la personne connectée.
   app.get("/api/me", async (request) => {
     const user = request.user;
@@ -193,7 +192,11 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   await registerBiomedicalRoutes(app, deps.db);
   await registerAmbulanceRoutes(app, deps.db);
   await registerQualityRoutes(app, deps.db);
+  await registerMortuaryRoutes(app, deps.db);
+  await registerBloodRoutes(app, deps.db);
   await registerSecurityRoutes(app, deps.db);
+  await registerAuditRoutes(app, deps.db);
+  await registerSessionRoutes(app, deps.db);
   await registerOrderRoutes(app, deps.db);
   await registerAppointmentRoutes(app, deps.db);
   await registerClinicalRoutes(app, deps.db);
@@ -207,14 +210,23 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   if (deps.portal) await registerPortalRoutes(app, deps.db, deps.portal);
   await registerHospitalizationRoutes(app, deps.db);
   await registerNursingRoutes(app, deps.db);
+  await registerIcuCatalogRoutes(app, deps.db);
+  await registerIcuRoutes(app, deps.db);
   await registerEmergencyRoutes(app, deps.db);
   await registerMaternityRoutes(app, deps.db);
   await registerVaccinationRoutes(app, deps.db);
   await registerChildHealthRoutes(app, deps.db);
+  await registerInpatientRoutes(app, deps.db);
+  await registerTheatreRoutes(app, deps.db);
+  await registerSterilizationRoutes(app, deps.db);
+  await registerRehabRoutes(app, deps.db);
+  await registerMealRoutes(app, deps.db);
   await registerAdminRoutes(app, deps.db, deps.directory ?? null);
   await registerStaffRoutes(app, deps.db, deps.directory ?? null);
   await registerDashboardRoutes(app, deps.db);
   await registerHistoryRoutes(app, deps.db);
   await registerPatientFileRoutes(app, deps.db);
+  if (deps.fhir) await registerFhirRoutes(app, deps.db, deps.fhir);
+  await registerDowntimeRoutes(app, deps.db);
   return app;
 }

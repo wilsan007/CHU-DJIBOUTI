@@ -20,7 +20,12 @@ export async function nextNumber(
     | "assets"
     | "biomedical"
     | "ambulance"
-    | "quality",
+    | "quality"
+    | "blood"
+    | "theatre"
+    | "sterilization"
+    | "mortuary"
+    | "sessions",
   counter: string,
   prefix: string,
   width = 6,

@@ -1,0 +1,136 @@
+/* Réanimation (P4-06) : 24 heures lisibles d'un coup d'œil. */
+.icu-sheet .scroll {
+  /* Les textes pour lecteur d'écran restent dans le cadre qui défile : sinon ils élargissent la page. */
+  position: relative;
+  max-height: none;
+}
+.icu-grid {
+  font-size: 0.82rem;
+}
+.icu-grid :is(th, td) {
+  padding: 4px 2px;
+  text-align: center;
+}
+.icu-grid td {
+  min-width: 30px;
+  cursor: pointer;
+  border-inline-start: 1px solid color-mix(in srgb, var(--line) 55%, transparent);
+}
+.icu-grid thead th {
+  padding: 0;
+}
+.icu-grid thead th button {
+  width: 100%;
+  min-width: 0;
+  min-height: 34px;
+  padding: 0 2px;
+  border: 0;
+  border-radius: var(--r1);
+  background: none;
+  color: inherit;
+  font: inherit;
+}
+.icu-grid thead th button:hover {
+  background: var(--brand-soft);
+}
+.icu-grid thead th button[aria-pressed="true"] {
+  background: var(--brand);
+  color: var(--card);
+}
+.icu-grid thead th.now {
+  box-shadow: inset 0 -3px 0 0 var(--brand);
+  color: var(--brand);
+}
+/* L'intitulé de la ligne reste en place quand le tableau défile. */
+.icu-grid tr > th:first-child {
+  position: sticky;
+  inset-inline-start: 0;
+  z-index: 2;
+  width: 132px;
+  min-width: 104px;
+  max-width: 168px;
+  padding-inline: 8px 4px;
+  background: var(--card);
+  box-shadow: none;
+  color: var(--ink);
+  text-align: start;
+  white-space: normal;
+  overflow-wrap: break-word;
+}
+.icu-grid thead tr > th:first-child {
+  z-index: 3;
+  background: var(--sunken);
+}
+.icu-grid .group > th:first-child {
+  position: static;
+  max-width: none;
+  padding-block: 8px 3px;
+  background: var(--sunken);
+  color: var(--brand);
+}
+.icu-grid .group span {
+  position: sticky;
+  inset-inline-start: 8px;
+}
+.icu-grid .sum > * {
+  font-weight: 700;
+}
+.icu-grid .picked-hour {
+  background: var(--brand-soft);
+}
+.icu-grid .day-total {
+  min-width: 48px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.cell-value {
+  display: block;
+  max-width: 7ch;
+  margin-inline: auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cell-more,
+.cell-old {
+  display: block;
+  color: var(--muted);
+  font-size: 0.72rem;
+  font-weight: 500;
+}
+.icu-fields {
+  margin: 10px 0 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+.icu-fields legend {
+  padding: 0;
+  margin-block-end: 6px;
+  font-weight: 650;
+}
+.icu-fix {
+  flex-basis: 100%;
+}
+@container page (max-width: 640px) {
+  .icu-sheet .scroll {
+    max-height: 75dvh;
+  }
+  .icu-grid td {
+    min-width: 46px;
+    padding-block: 8px;
+  }
+  .icu-grid thead th button {
+    min-width: var(--tap);
+    min-height: var(--tap);
+  }
+  .icu-grid tr > th:first-child {
+    width: 104px;
+    max-width: 112px;
+  }
+}
+@media print {
+  .icu-grid tr > th:first-child {
+    position: static;
+  }
+}

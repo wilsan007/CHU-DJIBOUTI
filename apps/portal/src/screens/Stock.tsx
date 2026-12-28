@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
-import { api, type Me } from "../api.ts";
+import { api, type Me, untilLoaded } from "../api.ts";
+import { showDay } from "../inpatient.tsx";
 import { itemLabel, label, t } from "../i18n.ts";
 import { StockDepots } from "./StockDepots.tsx";
 import { StockInventory } from "./StockInventory.tsx";
@@ -7,6 +8,7 @@ import { StockOrders } from "./StockOrders.tsx";
 import { ItemPicker, useDepots, type Item } from "./StockParts.tsx";
 import { StockTrace } from "./StockTrace.tsx";
 import {
+  Capped,
   Btn,
   Empty,
   ErrorBox,
@@ -223,7 +225,7 @@ function Levels(): ReactNode {
                       <span className="muted">({l.depot})</span>
                     </td>
                     <td data-label={t("stock.expires")}>
-                      <span className="nowrap">{l.expiresOn}</span>{" "}
+                      <span className="nowrap">{showDay(l.expiresOn)}</span>{" "}
                       <span
                         className={
                           l.status === "ok"
@@ -313,7 +315,7 @@ function ExpiryLine({ lot: e }: { lot: Alerts["expiry"][number] }): ReactNode {
     <p className={e.status === "expired" ? "warn critical-box" : "warn"}>
       <span>
         <strong>{e.itemCode}</strong> · {t("stock.lot")} {e.lotNumber} ·{" "}
-        {t(`stock.expiry.${e.status}`)} ({e.expiresOn})
+        {t(`stock.expiry.${e.status}`)} ({showDay(e.expiresOn)})
       </span>
     </p>
   );
@@ -500,7 +502,7 @@ function Transfer(): ReactNode {
           <option value="">{t("stock.lot.choose")}</option>
           {lots.map((l) => (
             <option key={l.lotId} value={l.lotId}>
-              {l.itemCode} · {l.lotNumber} · {l.quantity} {l.unit} · {l.expiresOn}
+              {l.itemCode} · {l.lotNumber} · {l.quantity} {l.unit} · {showDay(l.expiresOn)}
             </option>
           ))}
         </select>
@@ -529,23 +531,27 @@ function Recipes(): ReactNode {
   const [error, setError] = useState<unknown>(null);
   const [notice, setNotice] = useState("");
   useEffect(() => {
-    api<Act[]>("/api/catalog/acts")
-      .then((a) => {
-        setActs(a);
-        setAct((cur) => cur || a[0]?.code || "");
-      })
-      .catch(setError);
+    return untilLoaded(
+      () =>
+        api<Act[]>("/api/catalog/acts").then((a) => {
+          setActs(a);
+          setAct((cur) => cur || a[0]?.code || "");
+        }),
+      setError,
+    );
   }, []);
   useEffect(() => {
     if (!act) return;
-    api<{ recipes: (RecipeLine & { responsible: string })[] }>(
-      `/api/stock/recipes?act=${encodeURIComponent(act)}`,
-    )
-      .then((r) => {
-        setLines(r.recipes);
-        setResponsible(r.recipes[0]?.responsible ?? "");
-      })
-      .catch(setError);
+    return untilLoaded(
+      () =>
+        api<{ recipes: (RecipeLine & { responsible: string })[] }>(
+          `/api/stock/recipes?act=${encodeURIComponent(act)}`,
+        ).then((r) => {
+          setLines(r.recipes);
+          setResponsible(r.recipes[0]?.responsible ?? "");
+        }),
+      setError,
+    );
   }, [act]);
 
   const save = async (): Promise<void> => {
@@ -750,6 +756,7 @@ function Items(): ReactNode {
       </div>
       <div className="card">
         <ErrorBox error={live.error} />
+        <Capped list="stockItems" count={live.data?.length} />
         {!live.data && !live.error && <Skeleton rows={6} />}
         <ScrollTable>
           <table className="table">

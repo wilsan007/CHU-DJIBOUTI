@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
-import { accessToken } from "../auth.ts";
-import { api } from "../api.ts";
+import { api, apiFile, untilLoaded } from "../api.ts";
 import { label, t } from "../i18n.ts";
 import { Icon } from "../icons.tsx";
 import {
@@ -15,6 +14,7 @@ import {
   Skeleton,
   useDraft,
   useLive,
+  Deceased,
 } from "../ui.tsx";
 import { EquipmentAlert } from "./EquipmentFaults.tsx";
 
@@ -27,7 +27,7 @@ interface Request {
   status: string;
   scheduledFor: string | null;
   accession: string | null;
-  patient: { name: string; identifier: string } | null;
+  patient: { name: string; identifier: string; deceasedAt?: string | null } | null;
   allergies?: { label: string }[];
 }
 export interface Study {
@@ -53,11 +53,7 @@ const toBase64 = (buf: ArrayBuffer): string => {
 };
 
 async function authedBlob(path: string): Promise<string> {
-  const res = await fetch(path, {
-    headers: { authorization: `Bearer ${(await accessToken()) ?? ""}` },
-  });
-  if (!res.ok) throw new Error(String(res.status));
-  return URL.createObjectURL(await res.blob());
+  return URL.createObjectURL(await apiFile(path));
 }
 
 /** Études DICOM rattachées à l'examen : aperçus chargés à la demande, jamais d'accès direct au serveur d'images. */
@@ -187,7 +183,7 @@ function RequestCard({
       setDetail(await api<Detail>(`/api/imaging/requests/${request.id}`));
   }, [request.id, request.status]);
   useEffect(() => {
-    loadDetail().catch(setError);
+    return untilLoaded(loadDetail, setError);
   }, [loadDetail]);
   const run = async (fn: () => Promise<string | void>): Promise<void> => {
     setError(null);
@@ -205,6 +201,7 @@ function RequestCard({
     <article className="card" data-exam={request.number}>
       <div className="card-head">
         <h3>{request.patient?.name}</h3>
+        <Deceased at={request.patient?.deceasedAt} />
         <span className="badge">{t(`imaging.status.${request.status}`)}</span>
         <span className="muted code">{request.patient?.identifier}</span>
       </div>

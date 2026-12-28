@@ -6,7 +6,7 @@ import { localDate, localDays } from "../../common/time.ts";
 import { withTransaction, type Db, type Tx } from "../../db.ts";
 import { DomainError, notFound } from "../../errors.ts";
 import { listDepartments, requireDepartment } from "../catalog/service.ts";
-import { patientSummaries, requireActivePatient } from "../identity/interface.ts";
+import { patientSummaries, requirePatientFile } from "../identity/interface.ts";
 import { availability, memberIdOfUser } from "../staff/service.ts";
 import type {
   ActionInput,
@@ -113,7 +113,7 @@ async function insert(
   secret: { token: string; code: string } | null,
 ): Promise<IncidentRow> {
   await requireDepartment(tx, input.departmentCode);
-  if (input.patientId) await requireActivePatient(tx, input.patientId);
+  if (input.patientId) await requirePatientFile(tx, input.patientId);
   const number = await nextNumber(tx, "quality", "incident", "EI");
   const res = await tx.query<IncidentRow>(
     `insert into quality.incidents (number, kind, severity, department_code, place, happened_on, happened_at, description,
@@ -141,11 +141,14 @@ async function insert(
 }
 
 export async function report(db: Db, ctx: RequestContext, input: IncidentInput) {
-  return withTransaction(db, async (tx) => {
-    const row = await insert(tx, input, ctx.user, null);
-    await audit(tx, ctx, "incident.report", row, { kind: row.kind, severity: row.severity });
-    return { number: row.number };
-  });
+  return withTransaction(db, (tx) => reportIn(tx, ctx, input));
+}
+
+/** Interface : un autre module déclare un événement dans sa propre transaction (réaction transfusionnelle). */
+export async function reportIn(tx: Tx, ctx: RequestContext, input: IncidentInput) {
+  const row = await insert(tx, input, ctx.user, null);
+  await audit(tx, ctx, "incident.report", row, { kind: row.kind, severity: row.severity });
+  return { number: row.number };
 }
 
 /**

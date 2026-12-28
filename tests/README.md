@@ -1,3 +1,4 @@
 # Tests de bout en bout
 
-Les 8 scénarios clés du plan (section 10) seront écrits ici avec Playwright, une fois le portail disponible.
+Aucun test ici. Les scénarios du navigateur (Playwright) sont dans `apps/portal/e2e` : voir [`apps/portal/README.md`](../apps/portal/README.md).
+Les tests de l'API, du pont et des outils sont dans le dossier `test` de chaque paquet et se lancent avec `pnpm test`.

@@ -9,6 +9,7 @@ import { admissionSettled, getEncounter } from "../billing/service.ts";
 import { requireDiagnosis, vitalLimits } from "../catalog/clinical.ts";
 import { requireDepartment } from "../catalog/service.ts";
 import {
+  knownAgeInDays,
   relatedPatientIds,
   relatedPatientIdsOf,
   requireActivePatient,
@@ -407,7 +408,9 @@ export async function recordVital(
   return withTransaction(db, async (tx) => {
     const row = await lock(tx, id);
     requireDraft(row);
-    const limits = (await vitalLimits(tx)).get(input.kind);
+    const limits = (
+      await vitalLimits(tx, await knownAgeInDays(tx, row.patient_id, new Date()))
+    ).get(input.kind);
     if (!limits) throw new DomainError("unknown_vital", `Constante inconnue : ${input.kind}.`, 400);
     if (input.value < limits.hardMin || input.value > limits.hardMax) {
       throw new DomainError(
@@ -967,6 +970,7 @@ export async function patientBanner(db: Db, ctx: RequestContext, ref: string) {
     sex: patient.sex,
     age,
     ageEstimated: patient.ageEstimated,
+    deceasedAt: patient.deceasedAt,
     allergies: allergies ? allergies.map(allergyView) : null,
     redirectedFrom: patient.redirectedFrom ?? null,
   };

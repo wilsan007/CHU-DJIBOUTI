@@ -295,11 +295,11 @@ function AlertCard({ id, onChanged }: { id: string; onChanged: () => Promise<voi
   );
 }
 
-/** Les actions de l'audit sont nombreuses : celles qui ont un nom simple le montrent, les autres gardent leur code. */
+/** Nom court du type de lecture ; à défaut, celui du journal d'audit : jamais un code brut. */
 const actionName = (action: string): string => {
   const key = `sec.read.${action}`;
   const text = t(key);
-  return text === key ? action : text;
+  return text === key ? t(`audit.action.${action}`) : text;
 };
 
 function Reviews({

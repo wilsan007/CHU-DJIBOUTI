@@ -83,7 +83,15 @@ export const DecisionSchema = z.discriminatedUnion("outcome", [
   z.object({ outcome: z.literal("theatre"), note, ...stay }).strict(),
   z.object({ outcome: z.literal("transfer"), note, destination: freeText(200) }).strict(),
   z.object({ outcome: z.literal("left"), note }).strict(),
-  z.object({ outcome: z.literal("death"), note, happenedAt: pastInstant }).strict(),
+  z
+    .object({
+      outcome: z.literal("death"),
+      note,
+      happenedAt: pastInstant,
+      /** Mort violente, suspecte ou inconnue : à préciser avant toute remise du corps, ici ou plus tard. */
+      medicoLegal: z.boolean().optional(),
+    })
+    .strict(),
 ]);
 export type DecisionInput = z.infer<typeof DecisionSchema>;
 

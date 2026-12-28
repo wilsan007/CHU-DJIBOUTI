@@ -84,8 +84,15 @@ try {
   const menu = await reception.locator("nav[aria-label='principal'] button").allInnerTexts();
   assert.deepEqual(
     menu.map((x) => x.trim()),
-    ["Réception", "Ambulances", "Rendez-vous", "Mon espace", "Biens et pannes"],
-    "la réception voit ses trois écrans, les biens et « Mon espace », rien d'autre",
+    [
+      "Réception",
+      "Ambulances",
+      "Rendez-vous",
+      "Mon espace",
+      "Biens et pannes",
+      "Panne et fiches papier",
+    ],
+    "la réception voit ses trois écrans, les biens, les pannes et « Mon espace », rien d'autre",
   );
   await reception.click("text=Nouveau patient");
   await reception.fill("label:text-is('Prénom') input", "Amina");

@@ -788,6 +788,40 @@ div.warn:not(.item, .callout) {
 .subtabs .tab:focus-visible {
   outline-offset: -3px;
 }
+/* Tous les onglets visibles à la fois : aucun ne se cache derrière un défilement. */
+.subtabs.all {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(7em, 100%), 1fr));
+  gap: 6px;
+  padding: 6px;
+  overflow: visible;
+  border: 1px solid var(--line);
+  border-radius: var(--r2);
+  background: var(--sunken);
+}
+.subtabs.all .tab {
+  min-width: 0;
+  padding: 6px;
+  border-radius: var(--r1);
+  color: var(--ink);
+  white-space: normal;
+  line-height: 1.2;
+  text-align: center;
+  justify-content: center;
+}
+.subtabs.all .tab.active {
+  background: var(--card);
+  color: var(--brand);
+  box-shadow: inset 0 0 0 1.5px var(--brand);
+}
+@media (min-width: 901px) {
+  .subtabs.all:has(:nth-child(5)) {
+    grid-template-columns: repeat(auto-fit, minmax(min(8em, 100%), 1fr));
+  }
+}
+.detail-pane .subtabs:not(.all) {
+  background: none;
+}
 
 /* Tableaux */
 /* Longue liste : elle défile dans son cadre, les en-têtes restent visibles et la page garde ses actions à portée. */

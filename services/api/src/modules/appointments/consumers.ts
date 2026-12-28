@@ -2,7 +2,9 @@ import { localDate } from "../../common/time.ts";
 import { appendEvent } from "../../events/outbox.ts";
 import type { Consumer } from "../../events/dispatcher.ts";
 import { writeAudit } from "../../audit/audit.ts";
+import { patientSummaries, deceasedFamily } from "../identity/interface.ts";
 import { enqueueArrival } from "./queue.ts";
+import { cancelAllAtDeath } from "./service.ts";
 
 const REMINDER_HOURS_BEFORE = Number(process.env.REMINDER_HOURS_BEFORE ?? 24);
 
@@ -70,10 +72,15 @@ export const offerFreedSlot: Consumer = {
       `select id, patient_id from appointments.waitlist
         where (status = 'waiting' or (status = 'offered' and offered_slot <= now())) and department_code = $1 and (practitioner_id is null or practitioner_id = $2)
           and $3::date between earliest and latest
-        order by created_at limit 1 for update skip locked`,
+        order by created_at limit 20 for update skip locked`,
       [departmentCode, practitionerId, day],
     );
-    const entry = next.rows[0];
+    // Un patient décédé dont l'attente n'est pas encore annulée ne reçoit pas de proposition.
+    const people = await patientSummaries(
+      tx,
+      next.rows.map((r) => r.patient_id),
+    );
+    const entry = next.rows.find((r) => !people.get(r.patient_id)?.deceasedAt);
     if (!entry) return;
     await tx.query(
       `update appointments.waitlist set status = 'offered', offered_practitioner_id = $2, offered_slot = $3, offered_at = now()
@@ -128,9 +135,20 @@ export const closeQueueOnConsultation: Consumer = {
   },
 };
 
+/** Patient décédé : rendez-vous à venir, attente et rappels annulés. Aucun message n'est envoyé à la famille. */
+export const cancelOnDeath: Consumer = {
+  name: "appointments.cancel-on-death",
+  types: ["PatientDied"],
+  handle: async (event, tx, ctx) => {
+    if (event.type === "PatientDied" && event.patientId)
+      await cancelAllAtDeath(tx, ctx, await deceasedFamily(tx, event.patientId));
+  },
+};
+
 export const appointmentConsumers: Consumer[] = [
   queueOnAdmission,
   scheduleReminder,
   offerFreedSlot,
   closeQueueOnConsultation,
+  cancelOnDeath,
 ];

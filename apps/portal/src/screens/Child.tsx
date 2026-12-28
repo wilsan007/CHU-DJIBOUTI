@@ -19,6 +19,7 @@ import {
 import { label, t } from "../i18n.ts";
 import { clearRequest, openPatient, requestedPatient } from "../nav.ts";
 import {
+  Capped,
   Allergies,
   Btn,
   Callout,
@@ -33,6 +34,7 @@ import {
   confirmAction,
   useDraft,
   useLive,
+  Deceased,
 } from "../ui.tsx";
 import { VaccinationCard } from "../Vaccination.tsx";
 
@@ -175,7 +177,8 @@ export function Child(): ReactNode {
                 disabled={!r.patient}
                 onClick={() => setPicked(r.patient?.id ?? null)}
               >
-                <strong>{r.patient?.name ?? "—"}</strong> <span className="muted">{r.note}</span>
+                <strong>{r.patient?.name ?? "—"}</strong> <span className="muted">{r.note}</span>{" "}
+                <Deceased at={r.patient?.deceasedAt} />
               </button>
             </li>
           ))}
@@ -193,6 +196,7 @@ export function Child(): ReactNode {
             <h2>{t("child.find")}</h2>
             <PatientSearch label={t("child.search")} onPick={setPicked} />
             <ErrorBox error={live.error} />
+            <Capped list="childVisits" count={live.data?.visits.length} />
             {!w && !live.error && <Skeleton />}
             {w && (
               <>
@@ -279,6 +283,7 @@ function Dossier({
       <PatientBand
         name={child.patient.name}
         id={child.patient.identifier}
+        deceasedAt={child.patient.deceasedAt}
         meta={
           child.age
             ? `${ageText(child.age.days)} · ${showBirth(child.patient)}`

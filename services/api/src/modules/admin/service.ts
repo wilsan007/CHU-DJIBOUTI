@@ -65,6 +65,15 @@ export async function listUsers(db: Db, status?: string) {
   }));
 }
 
+/** Identifiants de connexion de ces comptes, pour l'affichage. */
+export async function usernames(db: Db | Tx, ids: readonly string[]): Promise<Map<string, string>> {
+  const res = await db.query<{ id: string; username: string }>(
+    "select id, username from admin.users where id = any($1::text[])",
+    [ids],
+  );
+  return new Map(res.rows.map((r) => [r.id, r.username]));
+}
+
 /** Désactive ou réactive. Le registre local est la référence ; l'annuaire est synchronisé ensuite (et son échec est signalé). */
 /** Comptes actifs dont le rôle donne ce droit, pour désigner un destinataire (escalade du laboratoire). */
 export async function activeUsersWith(

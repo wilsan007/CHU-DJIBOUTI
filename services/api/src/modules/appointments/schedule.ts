@@ -4,6 +4,7 @@ import { withTransaction, type Db, type Tx } from "../../db.ts";
 import { DomainError, notFound } from "../../errors.ts";
 import { requireDepartment } from "../catalog/service.ts";
 import { onApprovedLeave } from "../staff/service.ts";
+import { clashes } from "../staff/engagements.ts";
 
 export interface Practitioner {
   id: string;
@@ -22,8 +23,11 @@ export interface AvailabilityRule {
 export interface Slot {
   startsAt: string;
   endsAt: string;
-  status: "free" | "booked" | "absent";
+  status: "free" | "booked" | "absent" | "busy";
 }
+
+/** Le rendez-vous en cours de report ne se gêne pas lui-même. */
+const ownRef = (id?: string) => (id ? { type: "appointment", id } : null);
 
 const hhmm = (t: string) => t.slice(0, 5);
 
@@ -250,6 +254,33 @@ export async function slotsFor(
   );
   // Congé approuvé par les ressources humaines : même effet qu'une absence saisie dans l'agenda.
   const away = Boolean(absent.rowCount) || (await onApprovedLeave(tx, practitionerId, date));
+  const slots: Slot[] = [];
+  for (const r of rules.rows) {
+    const startMin = minutesOfDay(hhmm(r.start_time));
+    const endMin = minutesOfDay(hhmm(r.end_time));
+    for (let m = startMin; m + r.slot_minutes <= endMin; m += r.slot_minutes) {
+      const hh = String(Math.floor(m / 60)).padStart(2, "0");
+      const mm = String(m % 60).padStart(2, "0");
+      const start = localToUtc(date, `${hh}:${mm}`);
+      const end = new Date(start.getTime() + r.slot_minutes * 60_000);
+      slots.push({
+        startsAt: start.toISOString(),
+        endsAt: end.toISOString(),
+        status: away ? "absent" : "free",
+      });
+    }
+  }
+  // Tournée, intervention, garde, congé : la personne est prise ailleurs, le créneau n'est pas proposé. Lu AVANT les
+  // rendez-vous : une réservation simultanée se présente alors toujours comme « créneau pris ».
+  const free = slots.filter((s) => s.status === "free");
+  const busy = await clashes(
+    tx,
+    practitionerId,
+    "appointment",
+    null,
+    free,
+    ownRef(ignoreAppointment),
+  );
   const booked = await tx.query<{ starts_at: Date; ends_at: Date }>(
     `select starts_at, ends_at from appointments.appointments
       where practitioner_id = $1 and status in ('booked', 'arrived')
@@ -265,22 +296,10 @@ export async function slotsFor(
   // occupe aussi le nouveau créneau de 9 h 15.
   const taken = (start: Date, end: Date) =>
     booked.rows.some((b) => b.starts_at < end && b.ends_at > start);
-  const slots: Slot[] = [];
-  for (const r of rules.rows) {
-    const startMin = minutesOfDay(hhmm(r.start_time));
-    const endMin = minutesOfDay(hhmm(r.end_time));
-    for (let m = startMin; m + r.slot_minutes <= endMin; m += r.slot_minutes) {
-      const hh = String(Math.floor(m / 60)).padStart(2, "0");
-      const mm = String(m % 60).padStart(2, "0");
-      const start = localToUtc(date, `${hh}:${mm}`);
-      const end = new Date(start.getTime() + r.slot_minutes * 60_000);
-      slots.push({
-        startsAt: start.toISOString(),
-        endsAt: end.toISOString(),
-        status: away ? "absent" : taken(start, end) ? "booked" : "free",
-      });
-    }
-  }
+  free.forEach((s, i) => {
+    if (taken(new Date(s.startsAt), new Date(s.endsAt))) s.status = "booked";
+    else if (busy[i]) s.status = "busy";
+  });
   return slots;
 }
 
@@ -305,6 +324,17 @@ export async function assertBookableSlot(
     );
   if (slot.status === "absent")
     throw new DomainError("practitioner_absent", "Le praticien est absent ce jour-là.", 409);
+  if (slot.status === "busy") {
+    const [why] = await clashes(
+      tx,
+      practitionerId,
+      "appointment",
+      null,
+      [slot],
+      ownRef(ignoreAppointment),
+    );
+    throw new DomainError(why?.code ?? "staff_busy", why?.message ?? "Praticien déjà pris.", 409);
+  }
   if (slot.status === "booked")
     throw new DomainError(
       "slot_taken",

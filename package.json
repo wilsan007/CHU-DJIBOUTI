@@ -2,7 +2,7 @@
   "name": "chu-djibouti-his",
   "private": true,
   "version": "0.0.0",
-  "description": "Plateforme hospitalière du CHU de Djibouti (socle Bahmni + couche d'intégration et portail)",
+  "description": "Système d'information hospitalier du CHU de Djibouti : API, portail du personnel, espace patient et pont des automates",
   "license": "UNLICENSED",
   "type": "module",
   "packageManager": "pnpm@10.28.0",

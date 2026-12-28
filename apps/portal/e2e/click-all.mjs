@@ -21,6 +21,8 @@ const USERS = process.env.ONLY
       "dev-hr",
       "dev-biomedical",
       "dev-quality",
+      "dev-mortuary",
+      "dev-kitchen",
       "dev-direction",
       "dev-admin",
     ];
@@ -58,6 +60,11 @@ try {
       const tabs = page.locator("main .subtabs button");
       const tabCount = Math.max(1, await tabs.count());
       for (let j = 0; j < tabCount; j += 1) {
+        // La fenêtre a pu être fermée par sa croix pendant l'onglet d'avant : sans cela, la suite cliquerait dans un autre écran.
+        if ((await nav.nth(i).getAttribute("aria-current")) === null) {
+          await nav.nth(i).click();
+          await page.waitForTimeout(800);
+        }
         if ((await tabs.count()) > 0) {
           await tabs.nth(j).click();
           await page.waitForTimeout(500);

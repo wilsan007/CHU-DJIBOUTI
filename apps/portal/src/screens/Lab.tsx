@@ -21,12 +21,14 @@ import {
   decimal,
   useDraft,
   useLive,
+  Deceased,
 } from "../ui.tsx";
 import { EquipmentAlert } from "./EquipmentFaults.tsx";
 
 interface Patient {
   name: string;
   identifier: string;
+  deceasedAt?: string | null;
   birthDate: string | null;
 }
 interface RequestTest {
@@ -226,6 +228,7 @@ function CollectCard({
     <article className="card" data-request={request.number}>
       <div className="card-head">
         <h3>{request.patient?.name}</h3>
+        <Deceased at={request.patient?.deceasedAt} />
         <span className="muted code">{request.patient?.identifier}</span>
       </div>
       <Allergies list={request.allergies} />
@@ -328,6 +331,7 @@ function SpecimenCard({
     <article className="card" data-specimen={specimen.number}>
       <div className="card-head">
         <h3>{specimen.patient?.name}</h3>
+        <Deceased at={specimen.patient?.deceasedAt} />
         <span className="badge">{t(`lab.status.${specimen.status}`)}</span>
         <span className="muted code">{specimen.patient?.identifier}</span>
       </div>

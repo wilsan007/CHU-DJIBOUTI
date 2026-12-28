@@ -59,11 +59,31 @@ Un incident majeur **suspend** l'extension jusqu'à correction et nouvelle rép�
 
 ## 4. Mode dégradé (panne) — à afficher dans chaque service
 
-1. **Ne pas improviser** : passer au **papier de secours** (formulaires préimprimés : admission, demande d'analyse, ordonnance, reçu).
+1. **Ne pas improviser** : passer au **papier de secours**, dans le **classeur rouge** du service (voir ci-dessous et la fiche [25](../user-guides/25-panne-et-fiches-papier.md)).
 2. Appeler la DSI (numéro affiché) ; noter l'heure de début.
-3. À la reprise, **ressaisir** dans l'ordre : admissions → paiements → demandes → résultats ; un agent relit.
+3. À la reprise, **ressaisir** dans l'ordre : déclaration de la panne → admissions → paiements → entrées au lit → prescriptions → soins et constantes → demandes → résultats ; un agent relit.
 4. Les services ne travaillent **pas à crédit** parce que le système est en panne, sauf urgence vitale (la caisse régularise ensuite, comme dans le système).
 5. Panne > 4 h : prévenir la direction ; envisager le retour au papier complet.
+
+### Le classeur rouge
+
+| Contenu                                                                   | Où l'obtenir                                                       | Quand le refaire                         |
+| ------------------------------------------------------------------------- | ------------------------------------------------------------------ | ---------------------------------------- |
+| Fiches des patients de l'unité (allergies, constantes, prises sur 24 h)   | écran « Panne et fiches papier », onglet « Préparer »              | au début de **chaque garde**             |
+| Fiches vierges **numérotées** : admission, relevé, demande, reçu          | même écran ; jamais de photocopie                                  | quand il en reste moins de dix           |
+| Les quatre fichiers sans numéro, sur le poste **et** sur une clé USB      | même écran, « Enregistrer sur ce poste » (nommés `secours-….html`) | à **chaque nouvelle version** du système |
+| Quelques exemplaires imprimés de ces fichiers, si l'imprimante est coupée | ouvrir le fichier d'un double-clic, puis imprimer                  | en même temps que les fichiers           |
+
+Les fichiers enregistrés sur le poste s'ouvrent sans serveur ni réseau. Sur le serveur, ils sont dans `/secours/` : cette adresse ne répond plus pendant une
+panne du serveur, d'où la copie faite d'avance. Le classeur porte des données de santé : il reste dans un lieu fermé ou surveillé.
+
+### Exercice, une fois par trimestre et par service
+
+1. Choisir une heure calme. Un patient **fictif** de l'environnement de formation, jamais un vrai dossier.
+2. Couper l'accès au système sur un poste pendant 30 minutes. Trouver le classeur, ouvrir un fichier depuis la clé USB et l'imprimer.
+3. Remplir une admission, un reçu, un relevé avec deux prises et une demande.
+4. Remettre l'accès, déclarer la panne, tout ressaisir, terminer la ressaisie.
+5. Noter dans le [registre d'exploitation](registre-d-exploitation.md) : date, service, temps pour trouver le classeur, lignes perdues ou en double (attendu : zéro), ce qu'il faut corriger.
 
 ## 5. Retour en arrière (si la bascule échoue)
 

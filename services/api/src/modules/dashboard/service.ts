@@ -5,6 +5,7 @@ import { localDate, localDays } from "../../common/time.ts";
 import type { Db } from "../../db.ts";
 import { DomainError } from "../../errors.ts";
 import { assetSummary } from "../assets/service.ts";
+import { issuedWithoutCrossmatch } from "../blood/bedside.ts";
 import { headcount } from "../staff/service.ts";
 import { alerts } from "../stock/service.ts";
 
@@ -124,11 +125,12 @@ export async function dashboard(db: Db, ctx: RequestContext, date?: string) {
     [day],
   );
   // Indépendantes les unes des autres : lancées ensemble. La consultation reste tracée, sinon rien n'est rendu.
-  const [res, stock, staff, assets] = await Promise.all([
+  const [res, stock, staff, assets, bloodVital] = await Promise.all([
     main,
     alerts(db),
     headcount(db, day),
     assetSummary(db),
+    issuedWithoutCrossmatch(db, day),
     writeAudit(db, ctx, {
       action: "dashboard.read",
       entityType: "dashboard",
@@ -163,6 +165,8 @@ export async function dashboard(db: Db, ctx: RequestContext, date?: string) {
     staff,
     /** Biens durables, état du moment : des nombres par service. */
     assets,
+    /** Poches de sang sorties ce jour-là sans épreuve de compatibilité, en urgence vitale. */
+    blood: { issuedWithoutCrossmatch: bloodVital },
     hospitalization: {
       totalBeds: r.total_beds,
       occupiedBeds: r.occupied_beds,

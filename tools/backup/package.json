@@ -1,0 +1,7 @@
+{
+  "name": "@chu/backup",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "description": "Sauvegarde, copie hors site et restauration : bases, comptes, images, configuration"
+}

@@ -44,6 +44,37 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm run check
 
+  # Vraies sauvegardes : deux nuits, un accident, une restauration sur des serveurs neufs (PostgreSQL, Keycloak, Orthanc jetables).
+  sauvegardes:
+    # Version fixée : son client PostgreSQL est le 16, comme le serveur.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: pnpm
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: actions/cache@v4
+        with:
+          path: ~/keycloak-26.8.1
+          key: keycloak-${{ hashFiles('tools/dev-stack/keycloak.sh') }}
+      - run: pnpm install --frozen-lockfile
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq age shellcheck
+      - run: shellcheck -x -S error tools/backup/*.sh
+      - name: Minuteries systemd
+        run: |
+          sudo ln -s "$PWD" /opt/chu
+          systemd-analyze verify infra/onprem/systemd/chu-sauvegarde*
+      - name: Sauvegarde, accident, restauration
+        run: KEYCLOAK_HOME="$(tools/dev-stack/keycloak.sh)" DRILL_REPORT="$RUNNER_TEMP/exercice.md" tools/backup/full-test.sh
+      - run: cat "$RUNNER_TEMP/exercice.md" >> "$GITHUB_STEP_SUMMARY"
+
   # Vrai navigateur contre la vraie pile (PostgreSQL, Keycloak, API, portail), données fictives. Un groupe = une pile neuve.
   # Le même essai sur un poste : tools/dev-stack/essais.sh <groupe>.
   navigateur:
@@ -88,3 +119,9 @@ jobs:
           name: navigateur-${{ matrix.groupe }}
           path: /tmp/chu-resultats
           retention-days: 7
+
+  supervision:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: infra/monitoring/selftest.sh

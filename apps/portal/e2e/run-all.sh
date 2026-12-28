@@ -11,13 +11,13 @@ cd "$(dirname "$0")/../../.."
 E2E=apps/portal/e2e
 
 GROUPES="soins gestion ecrans-1 ecrans-2 ecrans-3 ecrans-4"
-soins="smoke lab-pharmacy consultation hosp-imaging lits specialites maternite-enfant urgences-rendez-vous acces-analyses laboratoire ambulances qualite lab-bridge"
-gestion="parcours-complet patient-portal caisse caisse-qr stock staff stock-commandes patients-doublons import-patients catalogues creances dettes biomedical biens direction-admin securite double-authentification interface"
+soins="smoke lab-pharmacy consultation seuils-age hosp-imaging suivi-hospitalisation onglets-sejour fiches-secours repas reanimation lits specialites maternite-enfant urgences-rendez-vous acces-analyses laboratoire ambulances qualite seances sang deces lab-bridge"
+gestion="parcours-complet patient-portal caisse caisse-qr stock staff stock-commandes patients-doublons import-patients catalogues creances dettes biomedical biens direction-admin securite audit-journal double-authentification interface coupure"
 # Ces trois-là parcourent tous les écrans d'un rôle : ils se partagent les rôles, après quelques scénarios qui remplissent les écrans.
 REMPLIR="smoke lab-pharmacy hosp-imaging"
 ECRANS="audit-ui responsive click-all"
 roles_1="dev-doctor dev-cashier dev-hr"
-roles_2="dev-nurse dev-direction dev-quality"
+roles_2="dev-nurse dev-direction dev-quality dev-kitchen dev-mortuary"
 roles_3="dev-reception dev-lab dev-biologist dev-imaging"
 roles_4="dev-pharmacy dev-storekeeper dev-biomedical dev-admin patient"
 # Hors des groupes : outils communs, captures, et scénarios qui demandent un autre serveur (Orthanc, Nginx en HTTPS).

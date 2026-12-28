@@ -7,7 +7,7 @@ import {
   patientSummaries,
   relatedPatientIds,
   requireActivePatient,
-  survivingPatient,
+  survivingActivePatient,
   type PatientSummary,
 } from "../identity/interface.ts";
 import { requireDepartment } from "../catalog/service.ts";
@@ -215,6 +215,42 @@ async function cancelInTx(
   return appointment;
 }
 
+/** Le patient est mort : plus aucun rendez-vous, attente ni rappel à son nom. Sans effet la seconde fois. */
+export async function cancelAllAtDeath(
+  tx: Tx,
+  ctx: RequestContext,
+  patientIds: readonly string[],
+): Promise<void> {
+  const booked = await tx.query<{ id: string }>(
+    `select id from appointments.appointments
+      where patient_id = any($1::uuid[]) and status = 'booked' and starts_at > now() order by id`,
+    [patientIds],
+  );
+  for (const { id } of booked.rows) await cancelIfBookedIn(tx, ctx, id, "Patient décédé");
+  const waiting = await tx.query<{ id: string; patient_id: string }>(
+    `update appointments.waitlist set status = 'cancelled'
+      where patient_id = any($1::uuid[]) and status in ('waiting', 'offered') returning id, patient_id`,
+    [patientIds],
+  );
+  for (const w of waiting.rows)
+    await writeAudit(tx, ctx, {
+      action: "waitlist.cancel",
+      entityType: "waitlist",
+      entityId: w.id,
+      patientId: w.patient_id,
+    });
+  await tx.query(
+    `update appointments.reminders set status = 'skipped', detail = 'patient décédé'
+      where patient_id = any($1::uuid[]) and status = 'pending'`,
+    [patientIds],
+  );
+  await tx.query(
+    `update appointments.queue_entries set status = 'left'
+      where patient_id = any($1::uuid[]) and status in ('waiting', 'called')`,
+    [patientIds],
+  );
+}
+
 /** F3-5 : l'annulation libère le créneau (la liste d'attente est prévenue par le distributeur). */
 export async function cancelAppointment(
   db: Db,
@@ -254,7 +290,7 @@ export async function rescheduleAppointment(
         tx,
         ctx,
         {
-          patientId: (await survivingPatient(tx, old.patient_id)).id,
+          patientId: (await survivingActivePatient(tx, old.patient_id)).id,
           practitionerId: old.practitioner_id,
           startsAt,
           reason: old.reason,
@@ -481,7 +517,7 @@ export async function acceptWaitlistOffer(
         tx,
         ctx,
         {
-          patientId: (await survivingPatient(tx, entry.patient_id)).id,
+          patientId: (await survivingActivePatient(tx, entry.patient_id)).id,
           practitionerId: entry.offered_practitioner_id,
           startsAt: entry.offered_slot,
         },

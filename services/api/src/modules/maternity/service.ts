@@ -463,5 +463,7 @@ export async function worklist(db: Db) {
     ...toJson(r as unknown as Json),
     patient: names.get(r.patient_id) ?? null,
   });
-  return { ongoing: ongoing.rows.map(withPatient), delivered: delivered.rows.map(withPatient) };
+  // Une patiente décédée n'est plus attendue en consultation ; sa grossesse reste dans son dossier.
+  const expected = ongoing.rows.filter((r) => !names.get(r.patient_id)?.deceasedAt);
+  return { ongoing: expected.map(withPatient), delivered: delivered.rows.map(withPatient) };
 }

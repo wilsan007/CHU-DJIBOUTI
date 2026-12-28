@@ -41,3 +41,47 @@ export async function recentBirths(tx: Tx | Db, days: number): Promise<Birth[]> 
   );
   return res.rows.map(toBirth);
 }
+
+export interface Stillbirth {
+  id: string;
+  motherId: string;
+  bornAt: Date;
+  sex: "female" | "male" | "undetermined";
+  /** Rang de naissance ; `null` pour un enfant seul. */
+  rank: number | null;
+}
+
+/** Enfants mort-nés : ils n'ont pas de dossier, le registre des décès les nomme par leur mère. */
+export async function stillbirths(
+  tx: Tx | Db,
+  newbornIds: readonly string[],
+): Promise<Map<string, Stillbirth>> {
+  const res = await tx.query<{
+    id: string;
+    mother_id: string;
+    born_at: Date;
+    sex: Stillbirth["sex"];
+    rank: number;
+    several: boolean;
+  }>(
+    `select n.id, p.patient_id as mother_id, d.delivered_at as born_at, n.sex, n.rank,
+            exists (select 1 from maternity.newborns o where o.delivery_id = n.delivery_id and o.id <> n.id) as several
+       from maternity.newborns n
+       join maternity.deliveries d on d.id = n.delivery_id
+       join maternity.pregnancies p on p.id = d.pregnancy_id
+      where n.id = any($1::uuid[]) and n.vital_status = 'stillborn'`,
+    [newbornIds],
+  );
+  return new Map(
+    res.rows.map((r) => [
+      r.id,
+      {
+        id: r.id,
+        motherId: r.mother_id,
+        bornAt: r.born_at,
+        sex: r.sex,
+        rank: r.several ? r.rank : null,
+      },
+    ]),
+  );
+}

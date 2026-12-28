@@ -5,7 +5,7 @@ import { appendEvent } from "../../events/outbox.ts";
 import {
   patientSummaries,
   relatedPatientIds,
-  requireActivePatient,
+  requirePatientFile,
   type PatientSummary,
 } from "./interface.ts";
 import { normalizeName } from "./normalize.ts";
@@ -25,7 +25,7 @@ export async function createNewbornIn(
     rank: number | null;
   },
 ): Promise<{ id: string; identifier: string }> {
-  const mother = await requireActivePatient(tx, input.motherId);
+  const mother = await requirePatientFile(tx, input.motherId);
   const given = input.rank === null ? "Bébé" : `Bébé ${input.rank}`;
   const family = `de ${mother.name}`;
   const regular = input.sex !== null;
@@ -84,8 +84,8 @@ export async function linkMother(
   motherId: string,
 ): Promise<void> {
   await withTransaction(db, async (tx) => {
-    const child = await requireActivePatient(tx, childId);
-    const mother = await requireActivePatient(tx, motherId);
+    const child = await requirePatientFile(tx, childId);
+    const mother = await requirePatientFile(tx, motherId);
     if (
       child.id === mother.id ||
       mother.sex !== "female" ||
@@ -130,7 +130,7 @@ export async function nameNewborn(
   name: { givenName: string; familyName: string },
 ): Promise<void> {
   await withTransaction(db, async (tx) => {
-    await requireActivePatient(tx, id);
+    await requirePatientFile(tx, id);
     const res = await tx.query(
       `update identity.patients set given_name = $2, family_name = $3, name_norm = $4, name_provisional = false,
               updated_at = now() where id = $1 and name_provisional`,

@@ -81,6 +81,18 @@
       {
         "name": "quality",
         "description": "Rôle quality (voir services/api/src/auth/permissions.ts)"
+      },
+      {
+        "name": "mortuary",
+        "description": "Rôle mortuary (voir services/api/src/auth/permissions.ts)"
+      },
+      {
+        "name": "kitchen",
+        "description": "Rôle kitchen (voir services/api/src/auth/permissions.ts)"
+      },
+      {
+        "name": "fhir",
+        "description": "Export FHIR : compte de service seulement, jamais une personne (docs/runbooks/export-fhir.md)"
       }
     ]
   },
@@ -140,6 +152,29 @@
       "enabled": true,
       "publicClient": false,
       "secret": "${CHU_LAB_BRIDGE_SECRET}",
+      "serviceAccountsEnabled": true,
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "protocol": "openid-connect",
+      "protocolMappers": [
+        {
+          "name": "chu-api-audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "included.custom.audience": "chu-api",
+            "access.token.claim": "true",
+            "id.token.claim": "false"
+          }
+        }
+      ],
+      "fullScopeAllowed": false
+    },
+    {
+      "clientId": "chu-fhir-export",
+      "name": "Export FHIR en lecture (compte de service, rôle fhir seulement) : DÉSACTIVÉ à la livraison",
+      "enabled": false,
+      "publicClient": false,
       "serviceAccountsEnabled": true,
       "standardFlowEnabled": false,
       "directAccessGrantsEnabled": false,
@@ -355,6 +390,12 @@
       "realmRoles": ["lab"]
     },
     {
+      "username": "service-account-chu-fhir-export",
+      "enabled": true,
+      "serviceAccountClientId": "chu-fhir-export",
+      "realmRoles": ["fhir"]
+    },
+    {
       "username": "service-account-chu-admin-api",
       "enabled": true,
       "serviceAccountClientId": "chu-admin-api",
@@ -411,6 +452,38 @@
       "email": "dev-quality@chu.invalid"
     },
     {
+      "username": "dev-mortuary",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "dev-mortuary",
+      "lastName": "Fictif",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "${CHU_DEV_USER_PASSWORD}",
+          "temporary": false
+        }
+      ],
+      "realmRoles": ["mortuary"],
+      "email": "dev-mortuary@chu.invalid"
+    },
+    {
+      "username": "dev-kitchen",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "dev-kitchen",
+      "lastName": "Fictif",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "${CHU_DEV_USER_PASSWORD}",
+          "temporary": false
+        }
+      ],
+      "realmRoles": ["kitchen"],
+      "email": "dev-kitchen@chu.invalid"
+    },
+    {
       "username": "dev-hr",
       "enabled": true,
       "emailVerified": true,
@@ -460,12 +533,18 @@
         "storekeeper",
         "hr",
         "biomedical",
-        "quality"
+        "quality",
+        "mortuary",
+        "kitchen"
       ]
     },
     {
       "client": "chu-lab-bridge",
       "roles": ["lab"]
+    },
+    {
+      "client": "chu-fhir-export",
+      "roles": ["fhir"]
     },
     {
       "client": "chu-dev-cli",
@@ -483,7 +562,9 @@
         "storekeeper",
         "hr",
         "biomedical",
-        "quality"
+        "quality",
+        "mortuary",
+        "kitchen"
       ]
     }
   ],

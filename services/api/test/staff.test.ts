@@ -402,6 +402,15 @@ test("congés : demande par l'agent, décision par un autre, gardes sur la péri
     200,
   );
 
+  // Rattachée à une fiche, la personne agit sous son nom ; sans fiche, sous son identifiant de connexion.
+  const named = await call("doctor", "GET", "/api/me", undefined, "dr-conge");
+  const member = (await call("hr", "GET", `/api/staff/${doc.id}`, undefined, HR)).body;
+  assert.equal(named.body.name, member.name ?? member.member?.name);
+  assert.notEqual(
+    (await call("doctor", "GET", "/api/me", undefined, "sans-fiche")).body.name,
+    named.body.name,
+  );
+
   const s1 = await shift(doc.id, at(30, 8), at(30, 16));
   assert.equal(s1.status, 201, s1.raw);
   const req = await call(

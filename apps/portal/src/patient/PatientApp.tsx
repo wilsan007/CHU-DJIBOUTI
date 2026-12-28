@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
-import { ApiError } from "../api.ts";
+import { ApiError, untilLoaded } from "../api.ts";
 import { label, t, useLang } from "../i18n.ts";
 import { Icon, Mark, type IconName } from "../icons.tsx";
 import { tint } from "../shell/windows.tsx";
-import { EnvBanner, LanguageButton, OfflineBanner, ThemeButton } from "../shell/parts.tsx";
+import { NetBanner } from "../shell/NetBanner.tsx";
+import { EnvBanner, LanguageButton, ThemeButton } from "../shell/parts.tsx";
 import {
   Btn,
   ConfirmHost,
@@ -67,7 +68,7 @@ export function PatientApp(): ReactNode {
         {t("common.skip")}
       </a>
       <EnvBanner />
-      <OfflineBanner />
+      <NetBanner />
       <header className="bar">
         <Mark size={34} />
         <strong className="patient-brand">{t("patient.brand")}</strong>
@@ -228,11 +229,12 @@ function Home({ onExpired }: { onExpired: () => void }): ReactNode {
   const [tab, setTab] = useState<Tab>("appointments");
   const [me, setMe] = useState<{ name: string; identifier: string } | null>(null);
   useEffect(() => {
-    papi<{ name: string; identifier: string }>("/api/portal/me")
-      .then(setMe)
-      .catch((e) => {
+    return untilLoaded(
+      () => papi<{ name: string; identifier: string }>("/api/portal/me").then(setMe),
+      (e) => {
         if (e instanceof ApiError && e.status === 401) onExpired();
-      });
+      },
+    );
   }, [onExpired]);
   return (
     <>
@@ -257,17 +259,16 @@ function Home({ onExpired }: { onExpired: () => void }): ReactNode {
 const useLoad = <T,>(path: string, onExpired: () => void) => {
   const [data, setData] = useState<T | null>(null);
   const [error, setError] = useState<unknown>(null);
-  const load = useCallback(async () => {
-    try {
-      setData(await papi<T>(path));
-    } catch (e) {
+  const read = useCallback(async () => setData(await papi<T>(path)), [path]);
+  const fail = useCallback(
+    (e: unknown) => {
       if (e instanceof ApiError && e.status === 401) onExpired();
       else setError(e);
-    }
-  }, [path, onExpired]);
-  useEffect(() => {
-    void load();
-  }, [load]);
+    },
+    [onExpired],
+  );
+  const load = useCallback(() => read().catch(fail), [read, fail]);
+  useEffect(() => untilLoaded(read, fail), [read, fail]);
   return { data, error, reload: load };
 };
 
@@ -286,24 +287,37 @@ function Appointments({ onExpired }: { onExpired: () => void }): ReactNode {
   const [dep, setDep] = useState("");
   const [pid, setPid] = useState("");
   const [date, setDate] = useState("");
-  const [slots, setSlots] = useState<{ startsAt: string }[]>([]);
+  const [slots, setSlots] = useState<{ startsAt: string }[] | null>(null);
   const [error, setError] = useState<unknown>(null);
   const [notice, setNotice] = useState("");
   useEffect(() => {
-    papi<{ practitioners: Practitioner[] }>("/api/portal/practitioners")
-      .then((r) => setPractitioners(r.practitioners))
-      .catch(() => setPractitioners([]));
+    return untilLoaded(() =>
+      papi<{ practitioners: Practitioner[] }>("/api/portal/practitioners").then((r) =>
+        setPractitioners(r.practitioners),
+      ),
+    );
   }, []);
   // P9-05 : choisir le service avant le médecin ; seuls les services ouverts en ligne sont proposés (un seul : pas de choix à faire).
   const departments = [...new Map(practitioners.map((p) => [p.departmentCode, p])).values()];
   const service = departments.length === 1 ? departments[0]?.departmentCode : dep;
   const doctors = practitioners.filter((p) => p.departmentCode === service);
   useEffect(() => {
-    setSlots([]);
-    if (pid && date)
-      papi<{ slots: { startsAt: string }[] }>(`/api/portal/practitioners/${pid}/slots?date=${date}`)
-        .then((r) => setSlots(r.slots))
-        .catch(setError);
+    setSlots(null);
+    if (!pid || !date) return undefined;
+    let stale = false;
+    const stop = untilLoaded(
+      () =>
+        papi<{ slots: { startsAt: string }[] }>(
+          `/api/portal/practitioners/${pid}/slots?date=${date}`,
+        ).then((r) => {
+          if (!stale) setSlots(r.slots);
+        }),
+      setError,
+    );
+    return () => {
+      stale = true;
+      stop();
+    };
   }, [pid, date]);
   const act = async (fn: () => Promise<unknown>, message: string): Promise<void> => {
     setError(null);
@@ -312,7 +326,7 @@ function Appointments({ onExpired }: { onExpired: () => void }): ReactNode {
       await fn();
       setNotice(message);
       await list.reload();
-      setSlots([]);
+      setSlots(null);
       setDate("");
     } catch (e) {
       if (e instanceof ApiError && e.status === 401) onExpired();
@@ -375,7 +389,7 @@ function Appointments({ onExpired }: { onExpired: () => void }): ReactNode {
                 setDep(e.target.value);
                 setPid("");
                 setDate("");
-                setSlots([]);
+                setSlots(null);
               }}
             >
               <option value="">{t("patient.appointments.chooseService")}</option>
@@ -407,11 +421,11 @@ function Appointments({ onExpired }: { onExpired: () => void }): ReactNode {
             onChange={(e) => setDate(e.target.value)}
           />
         </label>
-        {pid && date && slots.length === 0 && (
+        {pid && date && slots?.length === 0 && (
           <p className="muted">{t("patient.appointments.noslot")}</p>
         )}
         <div className="slots">
-          {slots.map((s) => (
+          {slots?.map((s) => (
             <button
               key={s.startsAt}
               data-slot={s.startsAt}

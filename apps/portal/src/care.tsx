@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { api, ApiError, invalidFields } from "./api.ts";
 import { t } from "./i18n.ts";
-import { Btn, ErrorBox, Modal, Notice, ScrollTable, SearchBox, useDraft } from "./ui.tsx";
+import { Btn, ErrorBox, Modal, Notice, ScrollTable, SearchBox, useDraft, Deceased } from "./ui.tsx";
 
 /** Pièces communes aux dossiers de suivi (maternité, enfant, vaccination) : formulaire, tableau, annulation, courbe. */
 
@@ -32,6 +32,7 @@ export interface Person {
   birthDate: string | null;
   ageEstimated?: boolean;
   sex: string | null;
+  deceasedAt?: string | null;
 }
 export interface CareRow {
   id: string;
@@ -411,12 +412,16 @@ interface Hit {
   familyName: string | null;
   birthDate: string | null;
   ageEstimated?: boolean;
+  deceasedAt?: string | null;
 }
 export function PatientSearch({
   label,
+  living = false,
   onPick,
 }: {
   label: string;
+  /** Pour un nouvel acte : un patient décédé est montré mais ne se choisit pas, et le bouton dit pourquoi. */
+  living?: boolean;
   onPick: (id: string, name: string) => void;
 }): ReactNode {
   const [q, setQ] = useState("");
@@ -448,8 +453,9 @@ export function PatientSearch({
       <ul className="list">
         {hits?.map((p) => (
           <li key={p.id}>
-            <button
+            <Btn
               className="row"
+              why={living && p.deceasedAt ? t("why.deceased") : null}
               onClick={() => {
                 setQ("");
                 onPick(p.id, [p.givenName, p.familyName].filter(Boolean).join(" ") || p.identifier);
@@ -460,8 +466,9 @@ export function PatientSearch({
               </strong>{" "}
               <span className="muted">
                 {p.identifier} · {showBirth(p)}
-              </span>
-            </button>
+              </span>{" "}
+              <Deceased at={p.deceasedAt} />
+            </Btn>
           </li>
         ))}
       </ul>

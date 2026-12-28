@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { api } from "./api.ts";
+import { api, untilLoaded } from "./api.ts";
 import { PatientSearch } from "./care.tsx";
 import { label, t } from "./i18n.ts";
 import { Icon } from "./icons.tsx";
@@ -61,21 +61,18 @@ export function Quote(): ReactNode {
   const [error, setError] = useState<unknown>(null);
 
   useEffect(() => {
-    let stale = false;
-    Promise.all([api<Payer[]>("/api/catalog/payers"), api<Act[]>("/api/catalog/acts")])
-      .then(([allPayers, allActs]) => {
-        if (stale) return;
-        const p = allPayers.filter((x) => x.active);
-        setPayers(p);
-        setPayer(p[0]?.code ?? "");
-        setActs(allActs.filter((x) => x.active));
-      })
-      .catch((e: unknown) => {
-        if (!stale) setError(e);
-      });
-    return () => {
-      stale = true;
-    };
+    return untilLoaded(
+      () =>
+        Promise.all([api<Payer[]>("/api/catalog/payers"), api<Act[]>("/api/catalog/acts")]).then(
+          ([allPayers, allActs]) => {
+            const p = allPayers.filter((x) => x.active);
+            setPayers(p);
+            setPayer(p[0]?.code ?? "");
+            setActs(allActs.filter((x) => x.active));
+          },
+        ),
+      setError,
+    );
   }, []);
 
   const body = useMemo(
@@ -173,7 +170,7 @@ export function Quote(): ReactNode {
         onChange={(e) => setFilter(e.target.value)}
       />
       {full && <Callout tone="warn">{t("quote.full", { n: MAX_LINES })}</Callout>}
-      {needle && hits.length === 0 && (
+      {needle && acts.length > 0 && hits.length === 0 && (
         <p className="muted">{t("common.noMatch", { q: filter.trim() })}</p>
       )}
       {!full && hits.length > 0 && (

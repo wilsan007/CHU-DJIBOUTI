@@ -322,6 +322,28 @@ export async function currentIsolations(db: Db) {
     .map((r) => ({ stayId: r.stay_id, kinds: r.kinds }));
 }
 
+/** Séances : dossiers en isolement et lequel, pour les patients hospitalisés. Ni germe, ni site. */
+export async function isolatedPatients(db: Db | Tx): Promise<Map<string, Isolation[]>> {
+  const res = await db.query<{ stay_id: string; patient_id: string; kinds: Isolation[] }>(
+    `select stay_id, patient_id, array_agg(distinct isolation order by isolation) as kinds
+       from quality.infections where isolation is not null group by stay_id, patient_id`,
+  );
+  if (res.rows.length === 0) return new Map();
+  const places = await stayPlaces(
+    db,
+    res.rows.map((r) => r.stay_id),
+  );
+  const people = await patientSummaries(
+    db,
+    res.rows.map((r) => r.patient_id),
+  );
+  return new Map(
+    res.rows
+      .filter((r) => places.get(r.stay_id)?.inBed)
+      .map((r) => [people.get(r.patient_id)?.id ?? r.patient_id, r.kinds]),
+  );
+}
+
 export async function infectionCounts(db: Db, from: string, to: string) {
   const res = await db.query<{
     total: number;

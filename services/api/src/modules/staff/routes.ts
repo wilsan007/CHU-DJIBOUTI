@@ -2,7 +2,7 @@ import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import type { Db } from "../../db.ts";
 import { DomainError } from "../../errors.ts";
-import { contextOf, parseWith, requirePermission } from "../../http.ts";
+import { contextOf, parseWith, requireAnyPermission, requirePermission } from "../../http.ts";
 import { ROLES, type Role } from "../../auth/permissions.ts";
 import type { UserDirectory } from "../admin/directory.ts";
 import { createUser as createAccount } from "../admin/service.ts";
@@ -28,6 +28,7 @@ import {
   setStatus,
   updateMember,
 } from "./service.ts";
+import { availability, planning } from "./engagements.ts";
 
 const date = z.iso.date();
 const instant = z.string().datetime({ offset: true });
@@ -147,6 +148,47 @@ export async function registerStaffRoutes(
         request.query,
       );
       return { shifts: await listShifts(db, q) };
+    },
+  );
+  const period = z
+    .object({ from: instant, to: instant })
+    .refine((p) => new Date(p.to) > new Date(p.from), "la fin précède le début");
+  // Qui est libre sur ce créneau, et sinon pourquoi : sert à composer une tournée, une équipe de bloc, une séance.
+  app.get(
+    "/api/staff/availability",
+    { preHandler: requireAnyPermission("stay:manage", "theatre:manage", "staff:roster") },
+    async (request) => {
+      const q = parseWith(
+        z
+          .object({
+            kind: z.enum(["appointment", "round", "operation", "rehab"]),
+            department: z.string().trim().min(1).max(20),
+            ref: z.string().max(60).optional(),
+          })
+          .and(period),
+        request.query,
+      );
+      const { ref, ...rest } = q;
+      return { staff: await availability(db, { ...rest, ...(ref ? { ref } : {}) }) };
+    },
+  );
+  // Planning commun : rendez-vous, tournées, interventions, séances et gardes. Aucun nom de patient.
+  app.get(
+    "/api/staff/planning",
+    { preHandler: requirePermission("staff:roster-read") },
+    async (request) => {
+      const q = parseWith(
+        z.object({ mine: z.enum(["true"]).optional() }).and(period),
+        request.query,
+      );
+      const { mine, from, to } = q;
+      return {
+        items: await planning(db, {
+          from,
+          to,
+          ...(mine ? { userId: contextOf(request).user.id } : {}),
+        }),
+      };
     },
   );
   app.get(

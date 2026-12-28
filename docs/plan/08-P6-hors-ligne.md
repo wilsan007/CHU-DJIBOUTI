@@ -2,7 +2,7 @@
 
 ## Constat
 
-Aujourd'hui, le mode hors ligne n'existe pas : le portail affiche seulement un bandeau de coupure. La base et les serveurs sont hébergés hors de l'hôpital, donc une
+Aujourd'hui, le mode hors ligne n'existe pas : le portail signale la coupure et reprend seul au retour (P6-07, fait). La base et les serveurs sont hébergés hors de l'hôpital, donc une
 coupure Internet arrête tout. Seul le pont des automates garde ses messages en attente (`services/lab-bridge/src/forward.ts`).
 
 ## Principe retenu
@@ -116,9 +116,30 @@ encaissement hors ligne refusé.
 
 **Tests** : API arrêtée puis relancée, l'écran reprend sans rechargement et sans perdre une saisie.
 
+**Réalisé** : `apps/portal/src/net.ts` (état du lien, contrôle de `/health`), `shell/NetBanner.tsx`, `useLive` et `untilLoaded`.
+
+- Un appel resté sans réponse, puis un contrôle de `/health` raté : cela fait les deux échecs, en une à deux secondes. Un appel muet est
+  repéré après 10 secondes. Une seule adresse en panne ne déclenche pas le bandeau.
+- Au retour, seules les **lectures** sont refaites. Une action ne repart jamais toute seule ; refaite à la main, elle garde sa clé et n'est
+  enregistrée qu'une fois.
+- Toute lecture unique d'un écran passe par `untilLoaded`, rendue comme nettoyage du `useEffect`. Un écran qui n'a pas pu lire le dit : il
+  n'affiche jamais « aucun patient » à la place.
+- Il faut un serveur : ce lot ne permet **pas** de travailler hors ligne (P6-01 à P6-06).
+
 ## P6-08 : fiches papier de secours
 
 - `GET /api/downtime/ward?department=`, droit `stay:read` : liste imprimable des hospitalisés (lit, allergies, ordres actifs, dernières constantes).
 - Impression au début de chaque garde. Fiches vierges bilingues : admission, relevé, demande, reçu numéroté.
 - Écran de **rattrapage** : saisie après coup avec l'heure réelle et la mention « saisi après une panne ».
 - Mettez à jour `docs/bascule/plan-de-bascule.md`, partie panne, et faites un exercice par trimestre.
+
+**Fait** (règles à confirmer : Q50, Q51 ; le premier exercice reste à faire par le CHU). Module `downtime`, migration `0076_downtime.sql`, écran « Panne et fiches papier », fiche 25. Différences avec le texte ci-dessus :
+
+- **`POST /api/downtime/ward-prints`** (droit `stay:read`) au lieu de `GET /ward?department=` : chaque impression prend des numéros de fiche et laisse une ligne d'audit par patient. Le choix se fait par **unité** (celle des lits), pas par service.
+- La fiche de l'unité donne aussi les prises des 24 heures suivantes, l'heure d'édition, la limite, et des lignes numérotées à remplir.
+- **Une ligne de fiche se ressaisit une seule fois** (numéro de fiche et numéro de ligne, uniques en base). Une fiche sans numéro imprimé reçoit un numéro écrit à la main (`M-…`).
+- **Soins** : le module concerné enregistre le soin à l'heure réelle, avec tous ses contrôles, dans la même transaction que l'origine papier. L'entrée au lit et la note du médecin ne permettaient pas de dire l'heure réelle : elles l'acceptent maintenant, **depuis la ressaisie seulement**.
+- **Admission, demande, paiement** : la fiche est réservée, la saisie se fait dans l'écran habituel, puis la fiche est reliée au numéro obtenu. Leur heure dans le système reste celle de la saisie ; l'heure réelle est gardée avec la fiche.
+- **Pas couvert** : la sortie d'un patient, les résultats d'analyses et la délivrance des médicaments n'ont pas d'heure réelle. Une sortie faite sur papier avant minuit et saisie le lendemain compte une nuit de trop (Q51).
+- **Fiches vierges sans serveur** : `apps/portal/public/secours/*.html`, écrites par `node services/api/src/blank-forms-cli.ts` à partir du même code que les fiches numérotées ; un essai refuse des fichiers en retard.
+- **Lien avec P6-04** : le lot hors ligne doit ajouter `/secours/*` aux fichiers gardés par l'application installée. Les routes de `downtime` ne passent pas par les saisies en attente de P6-06.

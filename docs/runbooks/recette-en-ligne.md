@@ -34,7 +34,7 @@ Stock, recettes d'actes, lits (6 lits de base), personnel : à saisir en suivant
 
 ## Pour une recette durable (plusieurs jours, plusieurs testeurs)
 
-Un Codespace n'est pas fait pour cela : utiliser le déploiement préparé dans `deploy/fly/` (non essayé) ou un petit serveur.
+Un Codespace n'est pas fait pour cela : utiliser le déploiement préparé dans `deploy/fly/` (essayé une fois, le 4 novembre 2026) ou un petit serveur.
 
 ## Sur un Mac, sans Internet (répétition ou secours)
 

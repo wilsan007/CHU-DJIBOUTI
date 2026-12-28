@@ -38,3 +38,32 @@ export async function writeAudit(
     ],
   );
 }
+
+/** Plusieurs lignes en une requête (la base peut être distante) : une lecture qui porte sur beaucoup de patients. */
+export async function writeAudits(
+  tx: Tx | Db,
+  ctx: RequestContext,
+  entries: readonly AuditEntry[],
+): Promise<void> {
+  if (entries.length === 0) return;
+  await tx.query(
+    `insert into audit.log (actor_id, actor_roles, action, entity_type, entity_id, patient_id, request_id, detail)
+     select $1, $2, e.action, e.entity_type, e.entity_id, e.patient_id, $3, e.detail
+       from jsonb_to_recordset($4::jsonb)
+         as e(action text, entity_type text, entity_id text, patient_id uuid, detail jsonb)`,
+    [
+      ctx.user.id,
+      ctx.user.roles,
+      ctx.requestId,
+      JSON.stringify(
+        entries.map((e) => ({
+          action: e.action,
+          entity_type: e.entityType,
+          entity_id: e.entityId ?? null,
+          patient_id: e.patientId ?? null,
+          detail: e.detail ?? {},
+        })),
+      ),
+    ],
+  );
+}

@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
-import { api, can } from "../api.ts";
+import { api, can, untilLoaded } from "../api.ts";
 import { AllergyTools, type Allergy } from "../AllergyTools.tsx";
 import { duration, showAge, showTime } from "../care.tsx";
 import { DepartmentPicker, useDepartment } from "../department.tsx";
 import { label, t } from "../i18n.ts";
 import { Icon } from "../icons.tsx";
 import { Outline } from "../outline.tsx";
+import { PatientSessions } from "../sessions.tsx";
 import { SpecialtyHistory } from "../SpecialtyForms.tsx";
 import {
   Allergies,
@@ -23,6 +24,7 @@ import {
   useDraft,
   useLive,
   useLiveFor,
+  Deceased,
 } from "../ui.tsx";
 import { useChoice } from "../shell/windows.tsx";
 import { FindDocuments } from "../Documents.tsx";
@@ -41,7 +43,7 @@ interface Entry {
   encounterId: string | null;
   /** Admission payée à la caisse ; faux : le patient doit passer à la caisse avant la consultation. */
   settled?: boolean;
-  patient?: { name: string; identifier: string };
+  patient?: { name: string; identifier: string; deceasedAt?: string | null };
 }
 interface Act {
   code: string;
@@ -55,6 +57,7 @@ interface Banner {
   identifier: string;
   age: number | null;
   ageEstimated?: boolean;
+  deceasedAt?: string | null;
   allergies: Allergy[];
 }
 interface LabResult {
@@ -145,6 +148,7 @@ export function Doctor(): ReactNode {
                     >
                       <span className="row-top">
                         <strong>{e.patient?.name}</strong>
+                        <Deceased at={e.patient?.deceasedAt} />
                         <span className="code">{e.ticket}</span>
                       </span>
                       <span className="row-flags">
@@ -273,6 +277,7 @@ function PatientPanel({
       <PatientBand
         name={banner?.name ?? entry.patient?.name}
         id={banner?.identifier ?? entry.patient?.identifier}
+        deceasedAt={banner?.deceasedAt ?? entry.patient?.deceasedAt}
         meta={showAge(banner)}
       >
         <Allergies list={banner?.allergies} />
@@ -286,6 +291,7 @@ function PatientPanel({
       {can("lab:read") && <Results patientId={entry.patientId} />}
       {can("imaging:read") && <ImagingReports patientId={entry.patientId} />}
       {can("clinical:read") && <SpecialtyHistory patientId={entry.patientId} />}
+      {can("session:read") && <PatientSessions patientId={entry.patientId} />}
       {entry.encounterId && (
         <ConsultationPanel
           patientId={entry.patientId}
@@ -451,9 +457,13 @@ export function OrderForm({
   };
 
   useEffect(() => {
-    void Promise.all(ORDER_GROUPS.map((c) => api<Act[]>(`/api/catalog/acts?category=${c}`)))
-      .then((lists) => setActs(lists.flat()))
-      .catch(setError);
+    return untilLoaded(
+      () =>
+        Promise.all(ORDER_GROUPS.map((c) => api<Act[]>(`/api/catalog/acts?category=${c}`))).then(
+          (lists) => setActs(lists.flat()),
+        ),
+      setError,
+    );
   }, []);
 
   const send = async (): Promise<void> => {

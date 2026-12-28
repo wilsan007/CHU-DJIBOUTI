@@ -674,6 +674,106 @@ export async function setRecipe(
 }
 
 /**
+ * Dépôt où un service prélève ce qu'il utilise. Le bloc a le sien si le CHU l'a créé ; sinon il partage la
+ * réserve d'hospitalisation (décision Q34).
+ */
+export async function depotOf(tx: Tx | Db, department: string): Promise<string | null> {
+  const res = await tx.query<{ code: string }>(
+    `select code from stock.depots where active and serves_department = any($1::text[])
+      order by (serves_department = $2) desc limit 1`,
+    [department === "BLOC" ? ["BLOC", "HOSP"] : [department], department],
+  );
+  return res.rows[0]?.code ?? null;
+}
+
+export interface Usage {
+  depot: string;
+  label: string;
+  lots: { lotId: string; quantity: number }[];
+  missing: number;
+  shortfallId: number | null;
+}
+
+/**
+ * Article déjà utilisé pour un patient (dose donnée, matériel d'une intervention) : il sort de la réserve du service, premier
+ * périmé premier sorti. Le soin est fait : ce que le stock ne couvre pas est signalé à la pharmacie, à régulariser.
+ */
+export async function consumeForPatient(
+  tx: Tx,
+  ctx: RequestContext,
+  input: {
+    itemCode: string;
+    quantity: number;
+    department: string;
+    patientId: string;
+    refType: string;
+    refId: string;
+  },
+): Promise<Usage> {
+  const item = await requireItem(tx, input.itemCode);
+  const depot = await depotOf(tx, input.department);
+  if (!depot)
+    throw new DomainError(
+      "no_depot",
+      `Aucun dépôt n'approvisionne le service ${input.department} : la pharmacie doit d'abord en créer un.`,
+      409,
+    );
+  const out = await consumeIn(tx, ctx, {
+    ...input,
+    depot,
+    kind: "consume",
+    allowShortfall: true,
+  });
+  let shortfallId: number | null = null;
+  if (out.missing > 0) {
+    const res = await tx.query<{ id: string }>(
+      `insert into stock.shortfalls (item_code, depot_code, missing, patient_id, ref_type, ref_id)
+       values ($1, $2, $3, $4, $5, $6) returning id`,
+      [item.code, depot, out.missing, input.patientId, input.refType, input.refId],
+    );
+    shortfallId = Number(res.rows[0]?.id);
+  }
+  await writeAudit(tx, ctx, {
+    action: "stock.consume-patient",
+    entityType: "stock_item",
+    entityId: item.code,
+    patientId: input.patientId,
+    detail: { depot, quantity: input.quantity, missing: out.missing, ref: input.refId },
+  });
+  return { depot, label: item.labelFr, lots: out.lots, missing: out.missing, shortfallId };
+}
+
+/** Saisie annulée (article non utilisé) : chaque lot revient dans son dépôt par un mouvement, et le manque est clos. */
+export async function returnUsage(
+  tx: Tx,
+  ctx: RequestContext,
+  input: Pick<Usage, "depot" | "lots" | "shortfallId"> & {
+    patientId: string;
+    refType: string;
+    refId: string;
+    reason: string;
+  },
+): Promise<void> {
+  for (const l of input.lots)
+    await move(tx, ctx, {
+      depot: input.depot,
+      lotId: l.lotId,
+      quantity: l.quantity,
+      kind: "adjustment",
+      reason: input.reason,
+      refType: input.refType,
+      refId: input.refId,
+      patientId: input.patientId,
+    });
+  if (input.shortfallId)
+    await tx.query(
+      `update stock.shortfalls set resolved_at = now(), resolved_by = $2, resolution = $3
+        where id = $1 and resolved_at is null`,
+      [input.shortfallId, ctx.user.id, input.reason],
+    );
+}
+
+/**
  * Consommation d'un acte réalisé : la recette est prélevée dans le dépôt du service, premier périmé premier sorti.
  * L'acte est déjà fait : si le stock ne couvre pas, ce qui existe est prélevé et le manque est enregistré à régulariser.
  */
@@ -694,11 +794,7 @@ export async function consumeForAct(
     [input.actCode],
   );
   if (recipe.rows.length === 0) return { consumed: 0, shortfalls: 0 };
-  const depot = await tx.query<{ code: string }>(
-    "select code from stock.depots where serves_department = $1 and active",
-    [input.department],
-  );
-  const depotCode = depot.rows[0]?.code;
+  const depotCode = await depotOf(tx, input.department);
   if (!depotCode) {
     await writeAudit(tx, ctx, {
       action: "stock.consume-skipped",

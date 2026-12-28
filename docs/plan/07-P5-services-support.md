@@ -42,6 +42,15 @@ Une déclaration par erreur se corrige par une annulation motivée réservée à
 
 **Tests** : aucun rappel envoyé après un décès ; deux déclarations ; décès daté dans le futur ; remise médico-légale bloquée.
 
+**Fait** (mise en service : D-11, Q42 et Q43). Module `mortuary`, écran `Deaths.tsx`, pièces communes dans `deaths.tsx`. Les tables de la migration font foi : elles
+diffèrent du bloc ci-dessus (médico-légal « pas encore dit », enfant mort-né, places, vérifications, annulation, registre qui ne s'efface pas). En plus du ticket :
+
+- décès aux urgences sans séjour, personne arrivée décédée ou non identifiée, enfant mort-né inscrit depuis l'accouchement ;
+- séjour fermé, lit rendu, facture due gardée, opérations et ordonnances arrêtées ; mention « Décédé le … » là où le patient est montré ou choisi, tout nouvel acte refusé ;
+- correction motivée par un médecin ; annulation motivée par l'administration, qui rouvre le séjour ou le passage aux urgences ;
+- cause lue des seuls médecins ; direction : des nombres sans nom ; deux dossiers déclarés décédés ne se fusionnent pas ;
+- imprimé marqué « document interne, à valider » et liste des vérifications livrée vide, tant que le CHU n'a pas répondu.
+
 ## P5-02 : événements indésirables et hygiène
 
 **Migration** : `0066_quality.sql`. Module `quality`. Décision D-12.
@@ -57,7 +66,7 @@ Une déclaration par erreur se corrige par une annulation motivée réservée à
 
 ## P5-03 : séances (dialyse et chimiothérapie)
 
-**Migration** : `0041_sessions.sql`. Module `sessions`, commun aux deux activités. Décisions D-13 (dialyse) et D-14 (cancérologie).
+**Migration** : `0072_sessions.sql`. Module `sessions`, commun aux deux activités. Décisions D-13 (dialyse) et D-14 (cancérologie).
 
 - `sessions.stations` (poste ou fauteuil), `sessions.programmes` (patient, type, fréquence, médecin), `sessions.sessions` (programme, poste, début, fin, statut, poids
   avant et après, observations), avec la même contrainte d'exclusion que P4-01 pour éviter deux patients sur un poste.
@@ -66,6 +75,15 @@ Une déclaration par erreur se corrige par une annulation motivée réservée à
   prescription de chimiothérapie demande un projet séparé, avec double validation par un pharmacien et un médecin.
 
 **Tests** : chevauchement ; absence ; séance sans paiement refusée ; statuts.
+
+**Réalisé** (27 décembre 2026), sans attendre P4-01 : la contrainte d'exclusion existait déjà pour les rendez-vous.
+
+- Droits `session:read`, `session:prescribe` (médecin), `session:plan` (médecin, infirmier), `session:run` (infirmier). Écran « Dialyse et chimiothérapie ».
+- La base refuse deux séances en même temps sur un poste **et** pour un patient ; une séance terminée ou annulée ne change plus.
+- Le médecin choisit l'acte du catalogue (catégorie « autre »). Une demande peut porter plusieurs séances : chaque séance commencée utilise une unité
+  payée, et le ticket se termine avec la dernière. Il ne se termine plus à la main tant qu'il reste des séances à faire dans un programme en cours.
+- Le stock sort à la fin de **chaque** séance (événement `TreatmentSessionCompleted`), pas en une fois à la fin du ticket.
+- Les autres modules passent par `modules/sessions/interface.ts` ; ce fichier n'importe aucun module, sinon les tickets et les séances s'appelleraient en rond.
 
 ## P5-04 à P5-07 : supports
 
@@ -82,6 +100,11 @@ Ces quatre tickets ont la même forme : une migration, un module, un écran, un 
 Les appareils médicaux restent dans P5-04 : un appareil n'est jamais dans les deux inventaires. Droits : `asset:read` et `asset:report` pour tout agent sauf la
 direction, `asset:manage` pour le magasinier et l'administrateur. **P5-07** : les ambulances sont
 seulement dans `ambulance.vehicles` ; `assets` les refuse et garde les autres véhicules.
+
+**P5-06, fait** (28 décembre 2026, module `meals`, écran « Cuisine », onglets « Repas » de l'hospitalisation, du séjour et des catalogues). Le lit, le régime,
+les allergies, le jeûne et les opérations sont relus à chaque affichage : la commande ne garde que la décision. À la préparation, la cuisine fige ce
+qu'elle a lu ; tout écart ensuite s'affiche comme un changement à prendre en compte. Rôle nouveau `kitchen` (`meals:manage`), droit `meals:order` pour
+médecins et infirmiers. Régimes, textures, aliments, repas, heures et menus sont livrés **vides** (D-15, Q48, Q49).
 
 Pour chacun : liste, création, changement d'état avec `for update`, audit, tests des droits, de la concurrence et des transitions interdites.
 

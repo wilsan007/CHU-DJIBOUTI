@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
-import { api, invalidFields } from "../api.ts";
+import { api, can, invalidFields } from "../api.ts";
 import {
   Fields,
   MeasureChart,
@@ -20,9 +20,11 @@ import {
   type Values,
   showAge,
 } from "../care.tsx";
+import { DeclareButton } from "../deaths.tsx";
 import { t } from "../i18n.ts";
 import { clearRequest, openPatient, requestedPatient } from "../nav.ts";
 import {
+  Capped,
   Allergies,
   Btn,
   Callout,
@@ -37,6 +39,7 @@ import {
   confirmAction,
   useDraft,
   useLive,
+  Deceased,
 } from "../ui.tsx";
 import { VaccinationCard } from "../Vaccination.tsx";
 
@@ -213,7 +216,8 @@ export function Maternity(): ReactNode {
         onClick={() => setPicked(r.patient?.id ?? null)}
         data-mother={r.patient?.id}
       >
-        <strong>{r.patient?.name ?? "—"}</strong> <span className="muted">{note}</span>
+        <strong>{r.patient?.name ?? "—"}</strong> <span className="muted">{note}</span>{" "}
+        <Deceased at={r.patient?.deceasedAt} />
         {r.risks && <span className="flag abnormal">{t("mat.risk")}</span>}
       </button>
     </li>
@@ -234,6 +238,7 @@ export function Maternity(): ReactNode {
               )}
             </h2>
             <ErrorBox error={live.error} />
+            <Capped list="pregnancies" count={live.data?.ongoing.length} />
             {!live.data && !live.error && <Skeleton />}
             {live.data?.ongoing.length === 0 && <p className="muted">{t("mat.ongoing.empty")}</p>}
             <ul className="list">
@@ -316,7 +321,12 @@ function Dossier({
   const ongoing = p?.status === "ongoing";
   return (
     <div className="stack" data-pregnancy={p?.status ?? "none"}>
-      <PatientBand name={patient.name} id={patient.identifier} meta={showAge(banner)}>
+      <PatientBand
+        name={patient.name}
+        id={patient.identifier}
+        meta={showAge(banner)}
+        deceasedAt={patient.deceasedAt}
+      >
         <Allergies list={banner.allergies} />
       </PatientBand>
       <ErrorBox error={live.error} />
@@ -426,7 +436,7 @@ function Dossier({
           )}
           {current === "delivery" &&
             (p.delivery ? (
-              <DeliveryCard delivery={p.delivery} onSaved={reload} />
+              <DeliveryCard delivery={p.delivery} mother={patient} onSaved={reload} />
             ) : ongoing ? (
               <DeliveryForm
                 pregnancyId={p.id}
@@ -695,9 +705,11 @@ function DeliveryForm({
 
 function DeliveryCard({
   delivery,
+  mother,
   onSaved,
 }: {
   delivery: Delivery;
+  mother: Person;
   onSaved: () => Promise<void>;
 }): ReactNode {
   const note: FieldSpec[] = [{ key: "note", type: "text", required: true }];
@@ -706,6 +718,21 @@ function DeliveryCard({
       <div className="card" data-delivery>
         <h3>{t("mat.delivery")}</h3>
         <Answers fields={DELIVERY} row={delivery} />
+        {delivery["motherOutcome"] === "deceased" &&
+          !mother.deceasedAt &&
+          can("stay:discharge") && (
+            <>
+              <Callout tone="warn">{t("deaths.motherNotDeclared")}</Callout>
+              <DeclareButton
+                subject={{
+                  patientId: mother.id,
+                  name: `${mother.name} (${mother.identifier})`,
+                }}
+                place="ward"
+                onDone={onSaved}
+              />
+            </>
+          )}
         {delivery.amendments.map((a) => (
           <Callout key={a.id}>
             <strong>{t("mat.amendment")}</strong> · {showTime(a.recordedAt)} ·{" "}
@@ -744,6 +771,16 @@ function DeliveryCard({
             >
               {t("mat.child.open")}
             </button>
+          )}
+          {n.vitalStatus === "stillborn" && can("stay:discharge") && (
+            <DeclareButton
+              subject={{
+                newbornId: n.id,
+                name: t("deaths.stillbornOf", { name: mother.name }),
+              }}
+              place="ward"
+              onDone={onSaved}
+            />
           )}
         </div>
       ))}

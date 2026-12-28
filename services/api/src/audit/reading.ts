@@ -2,6 +2,7 @@ import type { Db, Tx } from "../db.ts";
 
 /**
  * Volume de lecture tiré du journal d'audit. Une « lecture » : une action qui ouvre, relit ou imprime le dossier d'un patient.
+ * Chercher un patient dans le journal lui-même (`audit.read`) compte aussi : le journal dit qui il est et où il est suivi.
  * Ne renvoie que des nombres : ni nom, ni identifiant de patient.
  */
 const READING = "action ~ '\\.(read|history|print)$'";

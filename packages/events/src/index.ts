@@ -150,6 +150,18 @@ const serviceStep = z.object({
 export const DepartmentServiceStartedSchema = define("DepartmentServiceStarted", serviceStep);
 export const DepartmentServiceCompletedSchema = define("DepartmentServiceCompleted", serviceStep);
 
+/** Une séance (dialyse, chimiothérapie) est terminée : elle a utilisé UNE unité de l'acte payé sur ce ticket. */
+export const TreatmentSessionCompletedSchema = define(
+  "TreatmentSessionCompleted",
+  z.object({
+    sessionId: uuid,
+    sessionNumber: z.string().min(1),
+    ticketId: uuid,
+    actCode: z.string().min(1),
+    departmentCode: z.string().min(1),
+  }),
+);
+
 /* ------------------------------------------------------------ rendez-vous */
 
 export const AppointmentBookedSchema = define(
@@ -330,6 +342,15 @@ export const ImagingReportFinalizedSchema = define(
   }),
 );
 
+/**
+ * Décès déclaré. Ni cause, ni lieu, ni caractère médico-légal : ces informations ne sortent pas du registre des décès.
+ * `patientId` de l'événement : le dossier actif du défunt.
+ */
+export const PatientDiedSchema = define(
+  "PatientDied",
+  z.object({ deathId: uuid, diedAt: z.iso.datetime({ offset: true }) }).strict(),
+);
+
 /** Union de tous les événements connus. Les autres types sont ajoutés avec leur module. */
 export const EventSchema = z.discriminatedUnion("type", [
   PatientCreatedSchema,
@@ -342,6 +363,7 @@ export const EventSchema = z.discriminatedUnion("type", [
   ServiceOrderReleasedSchema,
   DepartmentServiceStartedSchema,
   DepartmentServiceCompletedSchema,
+  TreatmentSessionCompletedSchema,
   AppointmentBookedSchema,
   AppointmentCancelledSchema,
   WaitlistSlotOfferedSchema,
@@ -355,6 +377,7 @@ export const EventSchema = z.discriminatedUnion("type", [
   StayAdmittedSchema,
   StayDischargedSchema,
   ImagingReportFinalizedSchema,
+  PatientDiedSchema,
 ]);
 
 export type DomainEvent = z.infer<typeof EventSchema>;

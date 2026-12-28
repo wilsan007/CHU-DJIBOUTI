@@ -36,6 +36,7 @@ interface Row {
 const COLUMNS =
   "id, patient_id, encounter_id, department_code, ticket, priority, status, arrived_at, called_at";
 
+const minute = (d: Date): number => Math.floor(d.getTime() / 60_000);
 const toEntry = (r: Row, now: Date): QueueEntry => ({
   id: r.id,
   patientId: r.patient_id,
@@ -46,7 +47,8 @@ const toEntry = (r: Row, now: Date): QueueEntry => ({
   status: r.status,
   arrivedAt: r.arrived_at.toISOString(),
   calledAt: r.called_at ? r.called_at.toISOString() : null,
-  waitingMinutes: Math.max(0, Math.floor((now.getTime() - r.arrived_at.getTime()) / 60_000)),
+  // Minutes d'horloge : toute la file avance au même instant, donc la liste ne change qu'une fois par minute (voir etag.ts).
+  waitingMinutes: Math.max(0, minute(now) - minute(r.arrived_at)),
 });
 
 /**

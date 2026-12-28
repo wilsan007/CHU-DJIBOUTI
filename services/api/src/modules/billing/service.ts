@@ -193,6 +193,19 @@ export async function getEncounter(tx: Tx | Db, id: string): Promise<EncounterSu
   };
 }
 
+/** Interface pour les séances : la dernière admission encore ouverte de ces dossiers, à laquelle rattacher une demande. */
+export async function latestOpenEncounter(
+  tx: Tx | Db,
+  patientIds: readonly string[],
+): Promise<string | null> {
+  const res = await tx.query<{ id: string }>(
+    `select id from billing.encounters where patient_id = any($1::uuid[]) and status = 'open'
+      order by opened_at desc limit 1`,
+    [patientIds],
+  );
+  return res.rows[0]?.id ?? null;
+}
+
 /**
  * La facture d'admission (consultation) de cette admission est-elle payée à la caisse ? Les services s'en servent pour
  * appliquer la règle « on paie d'abord » à la consultation elle-même (sauf urgences, décidé par l'appelant).
@@ -243,6 +256,24 @@ export async function getInvoiceSummaryForOrder(
     receiptNumber: r.receipt_number,
     cashier: r.cashier_id ? { id: r.cashier_id, name: r.cashier_name } : null,
   };
+}
+
+/** Interface pour la ressaisie après une panne : facture d'admission ou reçu, retrouvés par leur numéro. */
+export async function findDocument(
+  tx: Tx | Db,
+  kind: "admission" | "receipt",
+  number: string,
+): Promise<{ id: string; patientId: string; amount: number; at: Date } | null> {
+  const res = await tx.query<{ id: string; patient_id: string; amount: number; at: Date }>(
+    kind === "receipt"
+      ? `select p.id, i.patient_id, p.amount, p.paid_at as at
+           from billing.payments p join billing.invoices i on i.id = p.invoice_id where p.receipt_number = $1`
+      : `select id, patient_id, patient_amount as amount, issued_at as at from billing.invoices
+          where number = $1 and kind = 'invoice' and encounter_id is not null and order_number is null`,
+    [number],
+  );
+  const r = res.rows[0];
+  return r ? { id: r.id, patientId: r.patient_id, amount: r.amount, at: r.at } : null;
 }
 
 /** Factures où le patient doit encore quelque chose, de la plus ancienne à la plus récente. */

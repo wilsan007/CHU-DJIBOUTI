@@ -8,6 +8,7 @@ import { PrintDialog } from "../Print.tsx";
 import { Quote } from "../Quote.tsx";
 import { Revenue } from "../Revenue.tsx";
 import {
+  Capped,
   Btn,
   Empty,
   ErrorBox,
@@ -20,6 +21,7 @@ import {
   fdj,
   useLive,
   useLiveFor,
+  Deceased,
 } from "../ui.tsx";
 
 interface Invoice {
@@ -31,7 +33,7 @@ interface Invoice {
   patientAmount: number;
   amountDue: number;
   discount: { amount: number; percent: number | null } | null;
-  patient?: { name: string; identifier: string };
+  patient?: { name: string; identifier: string; deceasedAt?: string | null };
   receipt?: { number: string; prints: number };
 }
 interface Paid {
@@ -209,6 +211,7 @@ function Desk(): ReactNode {
         </p>
       )}
       <ErrorBox error={error ?? live.error ?? print.error} />
+      <Capped list="invoices" count={live.data?.invoices.length} />
       <Notice keep={notice.keep}>{notice.text}</Notice>
       {closed && (
         <div className="actions">
@@ -450,7 +453,8 @@ function Debts(): ReactNode {
             <p className="item">
               <span className="grow">
                 <strong>{inv.patient?.name}</strong>{" "}
-                <span className="code muted">{inv.patient?.identifier}</span>
+                <span className="code muted">{inv.patient?.identifier}</span>{" "}
+                <Deceased at={inv.patient?.deceasedAt} />
               </span>
               <span className={inv.debt.days > 30 ? "flag critical" : "flag abnormal"}>
                 {inv.debt.days === 0 ? t("debts.today") : t("debts.days", { n: inv.debt.days })}
