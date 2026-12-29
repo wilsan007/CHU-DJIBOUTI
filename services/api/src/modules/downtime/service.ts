@@ -217,6 +217,10 @@ const overlapping = (error: unknown): unknown =>
       )
     : error;
 
+/** Deux déclarations au même instant se suivent : la seconde reçoit « déjà déclarée », jamais un interblocage de la base. */
+const lockOutages = (tx: Tx) =>
+  tx.query("select pg_advisory_xact_lock(hashtextextended('downtime:outages', 0))");
+
 export async function listOutages(db: Db) {
   const res = await db.query<OutageRow>(
     "select * from downtime.outages order by started_at desc limit 100",
@@ -231,6 +235,7 @@ export async function declareOutage(
 ) {
   try {
     return await withTransaction(db, async (tx) => {
+      await lockOutages(tx);
       const res = await tx.query<OutageRow>(
         `insert into downtime.outages (started_at, ended_at, note, declared_by, declared_by_name)
          values ($1, $2, $3, $4, $5) returning *`,
@@ -276,6 +281,7 @@ export async function changeTimes(
 ) {
   try {
     return await withTransaction(db, async (tx) => {
+      await lockOutages(tx);
       const before = await openOutage(tx, id, true);
       const outside = await tx.query(
         `select 1 from downtime.entries where outage_id = $1 and status <> 'abandoned' and kind <> 'void'

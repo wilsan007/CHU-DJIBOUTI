@@ -473,6 +473,8 @@ en même temps. Même essai, même Mac, avant puis après les corrections ; 2 42
   de 1 à 30 jours, audit sans contenu, refus pour la caisse, la réception et le laboratoire.
 - `dossier.mjs` : consultation close, compte rendu relu, analyse demandée, facture à la caisse, patient proposé à l'hospitalisation, puis nouvelle
   admission (plus de demande possible), recherche, téléphone, patient décédé (dossier lisible, demande refusée avec la raison).
+- Défaut ancien corrigé au passage : si la clôture d'une consultation était traitée avant l'admission (rattrapage après une panne, ou étapes
+  très rapprochées), le patient restait dans la file d'attente. Test dans l'ordre inverse, qui échoue sans la correction.
 - Écran contrôlé pour le médecin et l'infirmier, en français et en arabe (`audit-ui`, `responsive`, `click-all`).
 - **Non vérifié** : relecture de l'arabe par une personne arabophone.
 

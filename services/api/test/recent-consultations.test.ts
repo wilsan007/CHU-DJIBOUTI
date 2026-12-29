@@ -1,5 +1,10 @@
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
+import { Dispatcher } from "../src/events/dispatcher.ts";
+import {
+  closeQueueOnConsultation,
+  queueOnAdmission,
+} from "../src/modules/appointments/consumers.ts";
 import { createTestApp, type TestApp } from "./support/app.ts";
 import { createTestDatabase, type TestDatabase } from "./support/db.ts";
 import {
@@ -132,4 +137,26 @@ test("P0-06 : lecture tracée, sans contenu ; refusée hors des soins", async ()
   assert.deepEqual(log.rows[0].detail, { days: 7, count: 1 });
   for (const role of ["cashier", "reception", "lab"] as const)
     assert.equal((await call(role, "GET", "/api/consultations/recent")).status, 403, role);
+});
+
+test("file d'attente : une clôture traitée avant l'admission ne laisse pas le patient dans la file", async () => {
+  const c = await startConsultation(call, "dr-file", "Rapide");
+  await close(c.consultation.id, "dr-file");
+  const alone = (consumer: typeof queueOnAdmission) =>
+    new Dispatcher({ db: db.app, consumers: [consumer] }).drain();
+  await alone(closeQueueOnConsultation);
+  await alone(queueOnAdmission);
+  const entry = await db.owner.query(
+    "select status from appointments.queue_entries where encounter_id = $1",
+    [c.encounterId],
+  );
+  assert.deepEqual(entry.rows, [{ status: "done" }]);
+  // Consultation encore ouverte : le patient reste dans la file.
+  const open = await startConsultation(call, "dr-file", "Ouvert");
+  await alone(queueOnAdmission);
+  const kept = await db.owner.query(
+    "select status from appointments.queue_entries where encounter_id = $1",
+    [open.encounterId],
+  );
+  assert.notEqual(kept.rows[0].status, "done");
 });

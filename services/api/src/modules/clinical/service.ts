@@ -1177,6 +1177,15 @@ export async function encounterConsultations(tx: Tx | Db, encounterIds: readonly
   );
 }
 
+/** Interface pour la file d'attente : une consultation de cette admission est-elle close, sans autre en cours ? */
+export async function consultationFinished(tx: Tx | Db, encounterId: string): Promise<boolean> {
+  const res = await tx.query<{ done: boolean | null }>(
+    "select bool_and(status = 'closed') as done from clinical.consultations where encounter_id = $1",
+    [encounterId],
+  );
+  return res.rows[0]?.done === true;
+}
+
 /** Interface pour les autres modules : ce praticien a-t-il une consultation en cours avec ce patient ? */
 export async function hasOpenConsultation(
   tx: Tx | Db,

@@ -1,12 +1,51 @@
 import { localDate } from "../../common/time.ts";
 import { appendEvent } from "../../events/outbox.ts";
 import type { Consumer } from "../../events/dispatcher.ts";
-import { writeAudit } from "../../audit/audit.ts";
+import { writeAudit, type RequestContext } from "../../audit/audit.ts";
+import type { Tx } from "../../db.ts";
+import { consultationFinished } from "../clinical/service.ts";
 import { patientSummaries, deceasedFamily } from "../identity/interface.ts";
 import { enqueueArrival } from "./queue.ts";
 import { cancelAllAtDeath } from "./service.ts";
 
 const REMINDER_HOURS_BEFORE = Number(process.env.REMINDER_HOURS_BEFORE ?? 24);
+
+/**
+ * L'admission et la clôture sont traitées par deux consommateurs indépendants : après une panne, ou si tout va très vite,
+ * la clôture peut passer la première. Ce verrou les met l'un derrière l'autre pour une même admission ; le second voit donc
+ * toujours ce que le premier a fait.
+ */
+const lockEncounter = (tx: Tx, encounterId: string) =>
+  tx.query("select pg_advisory_xact_lock(hashtextextended('queue:' || $1, 0))", [encounterId]);
+
+/** Le patient sort de la file et son rendez-vous est honoré. */
+async function leaveQueue(
+  tx: Tx,
+  ctx: RequestContext,
+  encounterId: string,
+  patientId: string | null,
+): Promise<void> {
+  const res = await tx.query<{ id: string; appointment_id: string | null }>(
+    `update appointments.queue_entries set status = 'done'
+      where encounter_id = $1 and status in ('waiting', 'called', 'in_consultation')
+      returning id, appointment_id`,
+    [encounterId],
+  );
+  for (const row of res.rows) {
+    if (row.appointment_id) {
+      await tx.query(
+        "update appointments.appointments set status = 'completed' where id = $1 and status in ('booked', 'arrived')",
+        [row.appointment_id],
+      );
+    }
+    await writeAudit(tx, ctx, {
+      action: "queue.done-by-consultation",
+      entityType: "queue_entry",
+      entityId: row.id,
+      patientId,
+    });
+  }
+}
 
 /** Un patient admis entre dans la file d'attente de son service. */
 export const queueOnAdmission: Consumer = {
@@ -14,12 +53,14 @@ export const queueOnAdmission: Consumer = {
   types: ["EncounterStarted"],
   handle: async (event, tx, ctx) => {
     if (event.type !== "EncounterStarted" || !event.patientId) return;
+    const { encounterId } = event.payload;
+    await lockEncounter(tx, encounterId);
     const entry = await enqueueArrival(
       tx,
       {
         patientId: event.patientId,
         departmentCode: event.payload.departmentCode,
-        encounterId: event.payload.encounterId,
+        encounterId,
       },
       new Date(event.occurredAt),
     );
@@ -31,6 +72,9 @@ export const queueOnAdmission: Consumer = {
         patientId: event.patientId,
         detail: { ticket: entry.ticket, priority: entry.priority },
       });
+      // Consultation déjà close avant que l'admission soit traitée : sans cela, le patient resterait dans la file.
+      if (await consultationFinished(tx, encounterId))
+        await leaveQueue(tx, ctx, encounterId, event.patientId);
     }
   },
 };
@@ -112,26 +156,8 @@ export const closeQueueOnConsultation: Consumer = {
   types: ["ConsultationClosed"],
   handle: async (event, tx, ctx) => {
     if (event.type !== "ConsultationClosed") return;
-    const res = await tx.query<{ id: string; appointment_id: string | null }>(
-      `update appointments.queue_entries set status = 'done'
-        where encounter_id = $1 and status in ('waiting', 'called', 'in_consultation')
-        returning id, appointment_id`,
-      [event.payload.encounterId],
-    );
-    for (const row of res.rows) {
-      if (row.appointment_id) {
-        await tx.query(
-          "update appointments.appointments set status = 'completed' where id = $1 and status in ('booked', 'arrived')",
-          [row.appointment_id],
-        );
-      }
-      await writeAudit(tx, ctx, {
-        action: "queue.done-by-consultation",
-        entityType: "queue_entry",
-        entityId: row.id,
-        patientId: event.patientId,
-      });
-    }
+    await lockEncounter(tx, event.payload.encounterId);
+    await leaveQueue(tx, ctx, event.payload.encounterId, event.patientId);
   },
 };
 

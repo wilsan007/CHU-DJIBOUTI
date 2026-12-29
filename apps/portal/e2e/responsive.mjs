@@ -214,15 +214,22 @@ async function check(page, who, lang, view) {
       checks[size.name].defauts += 1;
       problems.push(`${size.name} ${lang} ${who} [${view}] ${p}`);
     }
-    // L'onglet actif doit rester visible dans sa barre, même après une rotation.
-    const lost = await page.evaluate(() => {
-      const bar = document.querySelector("main .subtabs");
-      const tab = bar?.querySelector(".active");
-      if (!bar || !tab) return null;
-      const a = bar.getBoundingClientRect();
-      const b = tab.getBoundingClientRect();
-      return b.left < a.left - 1 || b.right > a.right + 1 ? tab.textContent : null;
-    });
+    // L'onglet actif doit rester visible dans sa barre, même après une rotation. La barre se recale à l'image suivante :
+    // sur une machine chargée, cela peut dépasser l'attente ci-dessus. Un onglet vraiment perdu l'est encore après 2 secondes.
+    const lostTab = () =>
+      page.evaluate(() => {
+        const bar = document.querySelector("main .subtabs");
+        const tab = bar?.querySelector(".active");
+        if (!bar || !tab) return null;
+        const a = bar.getBoundingClientRect();
+        const b = tab.getBoundingClientRect();
+        return b.left < a.left - 1 || b.right > a.right + 1 ? tab.textContent : null;
+      });
+    let lost = await lostTab();
+    for (let i = 0; lost && i < 20; i += 1) {
+      await page.waitForTimeout(100);
+      lost = await lostTab();
+    }
     if (lost) {
       checks[size.name].defauts += 1;
       problems.push(`${size.name} ${lang} ${who} [${view}] onglet actif hors de vue : ${lost}`);
