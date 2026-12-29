@@ -20,5 +20,6 @@ export const LIMITS = {
   users: 500,
   deaths: 500,
   claims: 300,
+  recentConsultations: 100,
 } as const;
 export type Listed = keyof typeof LIMITS;

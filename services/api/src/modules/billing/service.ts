@@ -206,6 +206,16 @@ export async function latestOpenEncounter(
   return res.rows[0]?.id ?? null;
 }
 
+/** Interface pour les autres modules : parmi ces admissions, celles qui sont encore ouvertes (une seule requête). */
+export async function openEncounterIds(tx: Tx | Db, ids: readonly string[]): Promise<Set<string>> {
+  if (ids.length === 0) return new Set();
+  const res = await tx.query<{ id: string }>(
+    "select id from billing.encounters where id = any($1::uuid[]) and status = 'open'",
+    [[...new Set(ids)]],
+  );
+  return new Set(res.rows.map((r) => r.id));
+}
+
 /**
  * La facture d'admission (consultation) de cette admission est-elle payée à la caisse ? Les services s'en servent pour
  * appliquer la règle « on paie d'abord » à la consultation elle-même (sauf urgences, décidé par l'appelant).

@@ -17,7 +17,7 @@ Consigne à donner à l'agent pour chaque ticket :
 
 ## Ce qui est déjà prêt
 
-Les tickets P0-00 à P0-05, P2-01 à P2-07, P4-01 à P4-04, P5-05 et P9-01 à P9-09 sont **dans le code** : ne plus appliquer les fichiers de [`correctifs/`](correctifs/), gardés pour mémoire. Les vérifications réellement faites sont dans [`docs/verification.md`](../verification.md). Prochain numéro de migration libre pour un travail non prévu ici : **0075**. Les autres tickets sont des spécifications à coder. Les blocs SQL complets de ce plan ont été exécutés sans erreur sur une base jetable ; les tables décrites en texte ou en tableau ne l'ont pas été.
+Les tickets P0-00 à P0-06, P2-01 à P2-07, P4-01 à P4-04, P5-05 et P9-01 à P9-09 sont **dans le code** : ne plus appliquer les fichiers de [`correctifs/`](correctifs/), gardés pour mémoire. Les vérifications réellement faites sont dans [`docs/verification.md`](../verification.md). Prochain numéro de migration libre pour un travail non prévu ici : **0078**. Les autres tickets sont des spécifications à coder. Les blocs SQL complets de ce plan ont été exécutés sans erreur sur une base jetable ; les tables décrites en texte ou en tableau ne l'ont pas été.
 
 ## Ordre et statut
 
@@ -31,7 +31,7 @@ Statuts : à faire, en cours, en relecture, fait, bloqué. « Taille » : S (un 
 | P0-03                                      | Hospitalisation en urgence vitale (correctif)         | P0-02        |            | S      | fait                                  |
 | P0-04                                      | Écritures sans doublon (correctif)                    | P0-03        | 0024       | M      | fait                                  |
 | P0-05                                      | Codes SMS et migrations protégés (correctif)          | P0-04        |            | S      | fait                                  |
-| P0-06                                      | Dossier patient après la consultation                 | P0-01        |            | M      | à faire                               |
+| P0-06                                      | Dossier patient après la consultation                 | P0-01        | 0077       | M      | fait                                  |
 | [P1-01](03-P1-ecrans.md)                   | Patient non identifié, âge estimé                     | P0-00        |            | S      | fait                                  |
 | P1-03                                      | Agendas des praticiens                                | P0-00        |            | M      | fait                                  |
 | P1-02                                      | Rendez-vous et liste d'attente                        | P1-03        |            | M      | fait                                  |

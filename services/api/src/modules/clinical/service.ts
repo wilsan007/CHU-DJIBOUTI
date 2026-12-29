@@ -5,11 +5,12 @@ import { withTransaction, type Db, type Tx } from "../../db.ts";
 import { DomainError, notFound } from "../../errors.ts";
 import { SIGNATURES } from "../../common/files.ts";
 import { appendEvent } from "../../events/outbox.ts";
-import { admissionSettled, getEncounter } from "../billing/service.ts";
+import { admissionSettled, getEncounter, openEncounterIds } from "../billing/service.ts";
 import { requireDiagnosis, vitalLimits } from "../catalog/clinical.ts";
 import { requireDepartment } from "../catalog/service.ts";
 import {
   knownAgeInDays,
+  patientSummaries,
   relatedPatientIds,
   relatedPatientIdsOf,
   requireActivePatient,
@@ -1095,6 +1096,42 @@ export async function consultationSummaries(
     reason: r.reason,
     diagnosisCodes: r.codes ?? [],
   }));
+}
+
+/** Consultations récentes du praticien connecté : il retrouve ses patients une fois qu'ils ont quitté la file d'attente. */
+export async function recentConsultations(db: Db, ctx: RequestContext, days: number) {
+  return withTransaction(db, async (tx) => {
+    const res = await tx.query<
+      Pick<Row, "id" | "patient_id" | "encounter_id" | "opened_at" | "status">
+    >(
+      `select id, patient_id, encounter_id, opened_at, status from clinical.consultations
+        where practitioner_id = $1 and opened_at >= now() - make_interval(days => $2)
+        order by opened_at desc limit 100`,
+      [ctx.user.id, days],
+    );
+    const patients = await patientSummaries(
+      tx,
+      res.rows.map((r) => r.patient_id),
+    );
+    const open = await openEncounterIds(
+      tx,
+      res.rows.map((r) => r.encounter_id),
+    );
+    await writeAudit(tx, ctx, {
+      action: "consultation.recent",
+      entityType: "consultation",
+      detail: { days, count: res.rows.length },
+    });
+    return res.rows.map((r) => ({
+      id: r.id,
+      patientId: r.patient_id,
+      encounterId: r.encounter_id,
+      encounterOpen: open.has(r.encounter_id),
+      openedAt: r.opened_at.toISOString(),
+      status: r.status,
+      patient: patients.get(r.patient_id) ?? null,
+    }));
+  });
 }
 
 /** Interface pour le module des ordonnances : l'état d'une consultation. */

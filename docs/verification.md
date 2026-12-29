@@ -467,6 +467,15 @@ en même temps. Même essai, même Mac, avant puis après les corrections ; 2 42
 - Navigateur (`interface.mjs`) : relecture sans changement, onglet caché sans appel, reprise au retour, mention d'une liste pleine.
 - **Non vérifié** : serveur et réseau du CHU, vraie répartition des postes, compression sur Fly.io.
 
+### Dossier du patient après la consultation, P0-06 (28 décembre 2026)
+
+- `recent-consultations.test.ts` : praticien connecté seulement, admission ouverte puis fermée par une nouvelle, séjour créé après la clôture, période
+  de 1 à 30 jours, audit sans contenu, refus pour la caisse, la réception et le laboratoire.
+- `dossier.mjs` : consultation close, compte rendu relu, analyse demandée, facture à la caisse, patient proposé à l'hospitalisation, puis nouvelle
+  admission (plus de demande possible), recherche, téléphone, patient décédé (dossier lisible, demande refusée avec la raison).
+- Écran contrôlé pour le médecin et l'infirmier, en français et en arabe (`audit-ui`, `responsive`, `click-all`).
+- **Non vérifié** : relecture de l'arabe par une personne arabophone.
+
 ## Toujours non vérifié
 
 - **Tâche `navigateur` de GitHub Actions** : les six groupes passent sur GitHub (27 décembre 2026, 6 à 10 minutes chacun). L'envoi des journaux et captures après un échec n'y a pas encore servi.

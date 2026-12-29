@@ -378,7 +378,7 @@ export function FindDocuments(): ReactNode {
   );
 }
 
-function DocumentList({
+export function DocumentList({
   patientId,
   named = false,
 }: {

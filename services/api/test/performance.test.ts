@@ -125,6 +125,7 @@ const SOURCES: Record<keyof typeof LIMITS, [file: string, text: string]> = {
   users: ["admin/service.ts", "order by username, id limit #"],
   deaths: ["mortuary/service.ts", "order by died_at desc limit #"],
   claims: ["billing/claims.ts", "b.number desc limit #"],
+  recentConsultations: ["clinical/service.ts", "order by opened_at desc limit #`"],
 };
 test("listes pleines : le portail annonce la vraie limite du serveur", () => {
   for (const [name, [file, text]] of Object.entries(SOURCES)) {

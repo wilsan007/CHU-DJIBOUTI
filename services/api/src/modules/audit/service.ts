@@ -19,7 +19,7 @@ export const KINDS = ["read", "write", "export", "exceptional"] as const;
 export type Kind = (typeof KINDS)[number];
 /** Nature d'une action d'après son nom. La même expression sert en SQL (filtre) et ici (affichage) ; le reste est une écriture. */
 const PATTERNS: Record<Exclude<Kind, "write">, string> = {
-  read: "^dashboard\\.|[.-](read|list|history|lot-trace)$",
+  read: "^dashboard\\.|[.-](read|list|recent|history|lot-trace)$",
   export: "[.-](print|export|batch-export|voucher|statement)$|^lab\\.report$",
   exceptional:
     "^(lab\\.emergency-access|order\\.(emergency|release-emergency)|prescription\\.override|blood\\.(request\\.vital|unit\\.issue-vital))$",
