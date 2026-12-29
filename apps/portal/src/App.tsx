@@ -48,6 +48,11 @@ const SCREENS: Screen[] = [
     load: () => import("./screens/Doctor.tsx").then((m) => ({ default: m.Doctor })),
   },
   {
+    id: "record",
+    permission: "clinical:read",
+    load: () => import("./screens/Record.tsx").then((m) => ({ default: m.Record })),
+  },
+  {
     id: "lab",
     permission: "lab:write",
     load: () => import("./screens/Lab.tsx").then((m) => ({ default: m.Lab })),

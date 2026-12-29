@@ -135,6 +135,10 @@ peut lancer une migration sur la base en ligne depuis un poste.
 
 ## P0-06 : retrouver un dossier après la consultation
 
+**Fait** (28 décembre 2026). Écran « Dossiers patients », fiche 3. Différences avec le texte ci-dessous : migration
+`0077_recent_consultations.sql` (index par praticien), onglet **Documents** en plus, compte rendu dans une fenêtre à imprimer,
+demande impossible pour un patient décédé. Les résultats suivent les règles d'accès du laboratoire (D-18).
+
 **Pourquoi.** À la clôture, `closeQueueOnConsultation` retire le patient de la file. Le médecin n'a plus d'écran pour relire
 le dossier, voir un résultat arrivé plus tard, demander un examen oublié ou hospitaliser.
 

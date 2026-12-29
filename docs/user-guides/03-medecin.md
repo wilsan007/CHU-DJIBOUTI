@@ -33,7 +33,13 @@ service. Pour un autre patient, l'écran indique seulement que des résultats ex
 d'urgence »**, écrivez le **motif**, **« Ouvrir l'accès d'urgence »**. L'accès s'ouvre aussitôt, dure **12 heures** et reste
 enregistré à votre nom.
 
-**Hospitaliser** : écran « Hospitalisation » → « Nouveau séjour » (voir fiche infirmier).
+**Retrouver un dossier après la consultation** : écran **« Dossiers patients »**. « Mes patients récents » montre vos consultations
+des 7 derniers jours ; sinon, cherchez par nom, numéro ou téléphone. Vous y lisez l'**historique** (avec le **compte rendu** de
+chaque consultation clôturée), les **documents** joints, les **résultats** validés et l'**imagerie**. Tant que l'admission est ouverte, vous pouvez **demander
+une prestation oubliée**. « Admission terminée » : le patient doit repasser à l'accueil.
+
+**Hospitaliser** : écran « Hospitalisation » → « Nouveau séjour » (voir fiche infirmier). Un patient déjà sorti de la file se
+trouve en bas de la liste, sous « Mes patients récents ».
 
 **Maternité, enfant et vaccins** : écrans « Maternité » et « Carnet de l'enfant » (fiche 13).
 
@@ -81,7 +87,11 @@ enregistré à votre nom.
 مريض في الطوارئ تتابعه، أو مريض منوَّم في مصلحتك. لغيره من المرضى تخبرك الشاشة بوجود نتائج فقط. عند الحاجة: **«طلب اطلاع طارئ»**،
 اكتب **السبب**، ثم **«فتح الاطلاع الطارئ»**. يُفتح فورًا لمدة **12 ساعة** ويُسجَّل باسمك.
 
-**الإيواء**: شاشة «الاستشفاء» ← «إقامة جديدة» (انظر بطاقة الممرض).
+**العودة إلى ملف بعد الاستشارة**: شاشة **«ملفات المرضى»**. تعرض «مرضاي الأخيرون» استشاراتك خلال الأيام السبعة الأخيرة؛ وإلا فابحث
+بالاسم أو الرقم أو الهاتف. تقرأ فيها **السوابق** (مع **تقرير** كل استشارة مغلقة) و**الوثائق** المرفقة و**النتائج** المصادَق عليها و**التصوير**. ما دام القبول
+مفتوحًا يمكنك **طلب خدمة منسية**. «انتهى القبول»: على المريض أن يمر بالاستقبال من جديد.
+
+**الإيواء**: شاشة «الاستشفاء» ← «إقامة جديدة» (انظر بطاقة الممرض). المريض الذي غادر الطابور يوجد في أسفل القائمة تحت «مرضاي الأخيرون».
 
 **الأمومة والطفل واللقاحات**: شاشتا «الأمومة» و«دفتر الطفل» (البطاقة ١٣).
 

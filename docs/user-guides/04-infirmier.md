@@ -41,6 +41,9 @@ S'il s'agit d'un acte avec compte rendu (ex. fond d'œil), l'encadré du compte 
 l'examen »**. **« Terminer »** reste bloqué tant que la saisie n'est pas enregistrée ; sans compte rendu enregistré, la fin est
 aussi refusée par le serveur. Une correction après la fin crée une révision, l'ancienne est conservée (fiche 12).
 
+**Relire un dossier** : écran **« Dossiers patients »** (voir fiche 3) : historique, documents, résultats autorisés. Une demande n'y est
+possible que pour un patient de votre propre consultation récente, admission encore ouverte.
+
 **Maternité, enfant et vaccins** : écrans « Maternité » et « Carnet de l'enfant » (fiche 13).
 
 ## العربية
@@ -75,5 +78,8 @@ aussi refusée par le serveur. Une correction après la fin crée une révision,
 **الخدمات المطلوبة (بطاقات المصلحة)**: شاشة **«الخدمات المطلوبة»** ← اختر المصلحة ← **«بدء»** الخدمة. إذا كان الإجراء يتطلب
 تقريرًا (مثل قاع العين) يظهر مربع التقرير: املأه ثم **«حفظ الفحص»**. يبقى **«إنهاء»** معطّلًا ما دامت الكتابة غير محفوظة؛ وبدون
 تقرير محفوظ يرفض الخادم الإنهاء أيضًا. التصحيح بعد الإنهاء ينشئ مراجعة ويُحفظ القديم (البطاقة ١٢).
+
+**قراءة ملف**: شاشة **«ملفات المرضى»** (انظر البطاقة ٣): السوابق والوثائق والنتائج المسموح بها. لا يمكن طلب خدمة منها إلا لمريض من
+استشاراتك الأخيرة ما زال قبوله مفتوحًا.
 
 **الأمومة والطفل واللقاحات**: شاشتا «الأمومة» و«دفتر الطفل» (البطاقة ١٣).

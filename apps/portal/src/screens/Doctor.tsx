@@ -52,7 +52,7 @@ interface Act {
   tariff: number;
   category: string;
 }
-interface Banner {
+export interface Banner {
   name: string;
   identifier: string;
   age: number | null;
@@ -314,13 +314,21 @@ interface VisibleResults {
 }
 
 /** Résultats validés par le biologiste, pour le prescripteur et l'équipe en charge ; les autres peuvent ouvrir un accès d'urgence. */
-export function Results({ patientId }: { patientId: string }): ReactNode {
+export function Results({
+  patientId,
+  empty,
+}: {
+  patientId: string;
+  /** Affiché quand la liste, bien lue, est vide. */
+  empty?: ReactNode;
+}): ReactNode {
   const live = useLiveFor(
     useCallback(() => api<VisibleResults>(`/api/lab/patients/${patientId}/results`), [patientId]),
     5000,
   );
   const { results = [], hidden = 0, access } = live.data ?? {};
-  if (results.length === 0 && hidden === 0) return <ErrorBox error={live.error} />;
+  if (results.length === 0 && hidden === 0)
+    return live.data && !live.error ? empty : <ErrorBox error={live.error} />;
   const requests = new Map(results.map((r) => [r.requestId, r.requestNumber]));
   return (
     <div className="block" data-results>
@@ -443,7 +451,7 @@ export function OrderForm({
   entry,
   onSent,
 }: {
-  entry: Entry;
+  entry: Pick<Entry, "id" | "patientId" | "encounterId">;
   onSent: (m: string) => void;
 }): ReactNode {
   const [acts, setActs] = useState<Act[] | null>(null);
@@ -616,7 +624,13 @@ interface ImagingDetail {
 }
 
 /** Comptes rendus d'imagerie signés : lecture seule pour le médecin. */
-export function ImagingReports({ patientId }: { patientId: string }): ReactNode {
+export function ImagingReports({
+  patientId,
+  empty,
+}: {
+  patientId: string;
+  empty?: ReactNode;
+}): ReactNode {
   const live = useLive(
     useCallback(async () => {
       const list = (
@@ -633,7 +647,7 @@ export function ImagingReports({ patientId }: { patientId: string }): ReactNode 
   );
   const [failure, setFailure] = useState<unknown>(null);
   const items = live.data ?? [];
-  if (items.length === 0) return <ErrorBox error={live.error} />;
+  if (items.length === 0) return live.data && !live.error ? empty : <ErrorBox error={live.error} />;
   return (
     <div className="block" data-imaging-reports>
       <h3>{t("doctor.imaging")}</h3>

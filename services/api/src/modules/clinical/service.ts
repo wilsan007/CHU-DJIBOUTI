@@ -5,11 +5,12 @@ import { withTransaction, type Db, type Tx } from "../../db.ts";
 import { DomainError, notFound } from "../../errors.ts";
 import { SIGNATURES } from "../../common/files.ts";
 import { appendEvent } from "../../events/outbox.ts";
-import { admissionSettled, getEncounter } from "../billing/service.ts";
+import { admissionSettled, getEncounter, openEncounterIds } from "../billing/service.ts";
 import { requireDiagnosis, vitalLimits } from "../catalog/clinical.ts";
 import { requireDepartment } from "../catalog/service.ts";
 import {
   knownAgeInDays,
+  patientSummaries,
   relatedPatientIds,
   relatedPatientIdsOf,
   requireActivePatient,
@@ -1097,6 +1098,42 @@ export async function consultationSummaries(
   }));
 }
 
+/** Consultations récentes du praticien connecté : il retrouve ses patients une fois qu'ils ont quitté la file d'attente. */
+export async function recentConsultations(db: Db, ctx: RequestContext, days: number) {
+  return withTransaction(db, async (tx) => {
+    const res = await tx.query<
+      Pick<Row, "id" | "patient_id" | "encounter_id" | "opened_at" | "status">
+    >(
+      `select id, patient_id, encounter_id, opened_at, status from clinical.consultations
+        where practitioner_id = $1 and opened_at >= now() - make_interval(days => $2)
+        order by opened_at desc limit 100`,
+      [ctx.user.id, days],
+    );
+    const patients = await patientSummaries(
+      tx,
+      res.rows.map((r) => r.patient_id),
+    );
+    const open = await openEncounterIds(
+      tx,
+      res.rows.map((r) => r.encounter_id),
+    );
+    await writeAudit(tx, ctx, {
+      action: "consultation.recent",
+      entityType: "consultation",
+      detail: { days, count: res.rows.length },
+    });
+    return res.rows.map((r) => ({
+      id: r.id,
+      patientId: r.patient_id,
+      encounterId: r.encounter_id,
+      encounterOpen: open.has(r.encounter_id),
+      openedAt: r.opened_at.toISOString(),
+      status: r.status,
+      patient: patients.get(r.patient_id) ?? null,
+    }));
+  });
+}
+
 /** Interface pour le module des ordonnances : l'état d'une consultation. */
 export async function consultationRef(
   tx: Tx | Db,
@@ -1138,6 +1175,15 @@ export async function encounterConsultations(tx: Tx | Db, encounterIds: readonly
       },
     ]),
   );
+}
+
+/** Interface pour la file d'attente : une consultation de cette admission est-elle close, sans autre en cours ? */
+export async function consultationFinished(tx: Tx | Db, encounterId: string): Promise<boolean> {
+  const res = await tx.query<{ done: boolean | null }>(
+    "select bool_and(status = 'closed') as done from clinical.consultations where encounter_id = $1",
+    [encounterId],
+  );
+  return res.rows[0]?.done === true;
 }
 
 /** Interface pour les autres modules : ce praticien a-t-il une consultation en cours avec ce patient ? */

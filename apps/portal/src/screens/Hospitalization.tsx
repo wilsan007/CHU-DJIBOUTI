@@ -39,6 +39,7 @@ import { Summary } from "./stay/Summary.tsx";
 import { StayMeals } from "./stay/Meals.tsx";
 import { Treatments } from "./stay/Treatments.tsx";
 import { WardMeals } from "./WardMeals.tsx";
+import type { RecentConsultation } from "./Record.tsx";
 
 const NIGHT_ACT = "HOSP-1J";
 
@@ -770,6 +771,7 @@ function MoveBed({
 
 function NewStay({ onCreated }: { onCreated: (id: string, number: string) => void }): ReactNode {
   const [queue, setQueue] = useState<QueueEntry[]>([]);
+  const [recent, setRecent] = useState<RecentConsultation[]>([]);
   const [acts, setActs] = useState<Act[]>([]);
   const [entry, setEntry] = useState("");
   const [initial, setInitial] = useState<Set<string>>(new Set());
@@ -798,13 +800,31 @@ function NewStay({ onCreated }: { onCreated: (id: string, number: string) => voi
   useEffect(() => {
     return untilLoaded(() => api<Act[]>("/api/catalog/acts").then(setActs));
   }, []);
+  useEffect(() => {
+    if (!can("clinical:write")) return;
+    return untilLoaded(
+      () =>
+        api<{ consultations: RecentConsultation[] }>("/api/consultations/recent").then((r) =>
+          setRecent(r.consultations),
+        ),
+      setError,
+    );
+  }, []);
+  // Patients vus récemment, déjà sortis de la file, dont l'admission est encore ouverte : chaque admission une seule fois.
+  // Les deux listes ont l'admission pour valeur : le choix reste le même quelle que soit celle qui arrive la première.
+  const seen = recent.filter(
+    (c, i) =>
+      c.encounterOpen &&
+      !queue.some((q) => q.encounterId === c.encounterId) &&
+      recent.findIndex((x) => x.encounterId === c.encounterId) === i,
+  );
   const [filter, setFilter] = useState("");
   const night = acts.find((a) => a.code === NIGHT_ACT);
   const others = acts.filter(
     (a) => (a.category === "other" || a.category === "hospitalization") && a.code !== NIGHT_ACT,
   );
   const create = async (): Promise<void> => {
-    const e = queue.find((x) => x.id === entry);
+    const e = [...queue, ...seen].find((x) => x.encounterId === entry);
     if (!e) return;
     setError(null);
     try {
@@ -841,10 +861,19 @@ function NewStay({ onCreated }: { onCreated: (id: string, number: string) => voi
         >
           <option value="">{t("hosp.new.choose")}</option>
           {queue.map((q) => (
-            <option key={q.id} value={q.id}>
+            <option key={q.id} value={q.encounterId ?? ""}>
               {q.ticket} · {q.patient?.name}
             </option>
           ))}
+          {seen.length > 0 && (
+            <optgroup label={t("record.recent")}>
+              {seen.map((c) => (
+                <option key={c.id} value={c.encounterId}>
+                  {c.patient?.identifier} · {c.patient?.name}
+                </option>
+              ))}
+            </optgroup>
+          )}
         </select>
       </label>
       <div className="checks">

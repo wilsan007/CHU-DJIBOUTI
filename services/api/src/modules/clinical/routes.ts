@@ -15,6 +15,7 @@ import {
   listTemplates,
   patientDocuments,
   patientBanner,
+  recentConsultations,
   recordVital,
   removeDiagnosis,
   saveConsultation,
@@ -35,6 +36,7 @@ const Save = z.object({
   exam: z.string().max(5000).optional(),
   notes: z.string().max(10000).optional(),
 });
+const Recent = z.object({ days: z.coerce.number().int().min(1).max(30).default(7) });
 const Vital = z.object({
   kind: z.enum(["weight", "height", "systolic", "diastolic", "temperature", "pulse", "spo2"]),
   value: z.number().finite(),
@@ -99,6 +101,17 @@ export async function registerClinicalRoutes(app: FastifyInstance, db: Db): Prom
       // 204 : l'admission existe mais aucune consultation n'est commencée (le panneau propose de la commencer).
       return found ?? reply.status(204).send();
     },
+  );
+  app.get(
+    "/api/consultations/recent",
+    { preHandler: requirePermission("clinical:write") },
+    async (request) => ({
+      consultations: await recentConsultations(
+        db,
+        contextOf(request),
+        parseWith(Recent, request.query).days,
+      ),
+    }),
   );
   app.get(
     "/api/consultations/:id",
