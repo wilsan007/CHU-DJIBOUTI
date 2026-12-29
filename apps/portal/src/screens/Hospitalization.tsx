@@ -811,6 +811,7 @@ function NewStay({ onCreated }: { onCreated: (id: string, number: string) => voi
     );
   }, []);
   // Patients vus récemment, déjà sortis de la file, dont l'admission est encore ouverte : chaque admission une seule fois.
+  // Les deux listes ont l'admission pour valeur : le choix reste le même quelle que soit celle qui arrive la première.
   const seen = recent.filter(
     (c, i) =>
       c.encounterOpen &&
@@ -823,7 +824,7 @@ function NewStay({ onCreated }: { onCreated: (id: string, number: string) => voi
     (a) => (a.category === "other" || a.category === "hospitalization") && a.code !== NIGHT_ACT,
   );
   const create = async (): Promise<void> => {
-    const e = queue.find((x) => x.id === entry) ?? seen.find((x) => x.id === entry);
+    const e = [...queue, ...seen].find((x) => x.encounterId === entry);
     if (!e) return;
     setError(null);
     try {
@@ -860,14 +861,14 @@ function NewStay({ onCreated }: { onCreated: (id: string, number: string) => voi
         >
           <option value="">{t("hosp.new.choose")}</option>
           {queue.map((q) => (
-            <option key={q.id} value={q.id}>
+            <option key={q.id} value={q.encounterId ?? ""}>
               {q.ticket} · {q.patient?.name}
             </option>
           ))}
           {seen.length > 0 && (
             <optgroup label={t("record.recent")}>
               {seen.map((c) => (
-                <option key={c.id} value={c.id}>
+                <option key={c.id} value={c.encounterId}>
                   {c.patient?.identifier} · {c.patient?.name}
                 </option>
               ))}

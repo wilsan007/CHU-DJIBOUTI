@@ -108,6 +108,51 @@ try {
     .locator("optgroup[label='Mes patients récents'] option", { hasText: `Essai${suffix}` })
     .waitFor({ state: "attached" });
 
+  // Consultation en cours, donc dans les deux listes : la file arrive après « Mes patients récents », le choix est gardé.
+  const twice = (
+    await api("dev-reception", "/api/patients", {
+      method: "POST",
+      body: {
+        givenName: "Double",
+        familyName: `Liste${suffix}`,
+        sex: "male",
+        birthDate: "1985-02-10",
+        phone: `0077${suffix}9`,
+        confirmNotDuplicate: true,
+      },
+      expect: 201,
+    })
+  ).data;
+  const encounterId = (await admission(twice.id)).data.encounter.id;
+  await payPending(twice.id);
+  await api("dev-doctor", "/api/consultations", {
+    method: "POST",
+    body: { patientId: twice.id, encounterId },
+    expect: 201,
+  });
+  let release;
+  const held = new Promise((resolve) => (release = resolve));
+  await doc.route("**/api/queue?*", async (route) => {
+    await held;
+    await route.continue();
+  });
+  await doc.reload();
+  await doc.click("nav[aria-label='principal'] button:has-text('Hospitalisation')");
+  await doc.click("[data-tab='new']");
+  const choice = doc.locator('select[aria-label="Patient de la file d\'attente"]');
+  const mine = choice.locator("option", { hasText: `Liste${suffix}` });
+  await choice.locator("optgroup option", { hasText: `Liste${suffix}` }).waitFor({
+    state: "attached",
+  });
+  await choice.selectOption(await mine.getAttribute("value"));
+  release();
+  await choice
+    .locator(":scope > option", { hasText: `Liste${suffix}` })
+    .waitFor({ state: "attached" });
+  assert.equal(await mine.count(), 1, "une seule fois dans la liste");
+  assert.equal(await choice.inputValue(), encounterId, "choix gardé");
+  await doc.unroute("**/api/queue?*");
+
   // Nouvelle admission : l'ancienne est terminée. Le patient est de nouveau dans la file, plus de demande depuis le dossier.
   await admission(patient.id);
   await open();
