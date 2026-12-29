@@ -15,6 +15,8 @@
     "format:check": "prettier --check .",
     "typecheck": "tsc --noEmit -p tsconfig.json && pnpm --filter @chu/portal typecheck",
     "test": "node tools/test-runner/src/cli.ts",
+    "coverage": "NODE_V8_COVERAGE=\"$PWD/coverage/raw\" node tools/test-runner/src/cli.ts && node tools/coverage/src/cli.ts",
+    "coverage:report": "node tools/coverage/src/cli.ts",
     "check:repo": "node tools/repo-check/src/cli.ts",
     "seed": "node tools/seed/src/cli.ts",
     "check": "pnpm run check:repo && pnpm run format:check && pnpm run lint && pnpm run typecheck && pnpm run test"

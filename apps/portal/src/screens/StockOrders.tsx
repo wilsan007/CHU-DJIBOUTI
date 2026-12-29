@@ -243,9 +243,9 @@ function Receive({
   onClose: () => void;
   onDone: () => Promise<void>;
 }): ReactNode {
-  const depots = useDepots();
-  const [depot, setDepot] = useState("");
   const [error, setError] = useState<unknown>(null);
+  const depots = useDepots(setError);
+  const [depot, setDepot] = useState("");
   const waiting = order.lines.filter((l) => l.received < l.ordered);
   const [rows, setRows] = useState<Arrival[]>(() =>
     waiting.map((l, key) => ({ key, itemCode: l.itemCode, lot: "", expires: "", qty: "" })),

@@ -83,11 +83,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        groupe: [soins, gestion, ecrans-1, ecrans-2, ecrans-3, ecrans-4]
+        groupe: [soins, gestion, complements, pannes, ecrans-1, ecrans-2, ecrans-3, ecrans-4]
     env:
       # Hors du dossier du dépôt ; seuls les journaux et les captures sont gardés, jamais les mots de passe tirés au hasard.
       STACK_DIR: /tmp/chu-essais
       LOGS_DIR: /tmp/chu-resultats/journaux
+      COVERAGE_DIR: ${{ github.workspace }}/coverage/raw
       # Les groupes d'écrans prendraient des milliers de captures : leur journal nomme déjà l'écran et l'élément en cause.
       SHOTS_DIR: ${{ !startsWith(matrix.groupe, 'ecrans') && '/tmp/chu-resultats/captures' || '' }}
     steps:
@@ -119,6 +120,46 @@ jobs:
           name: navigateur-${{ matrix.groupe }}
           path: /tmp/chu-resultats
           retention-days: 7
+      - uses: actions/upload-artifact@v4
+        with:
+          name: couverture-${{ matrix.groupe }}
+          path: coverage/raw
+          retention-days: 1
+
+  # Couverture de tout le projet : tests Node et navigateur réunis (docs/tests/couverture.md). Refuse une baisse sous le minimum.
+  couverture:
+    needs: navigateur
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: ci-only-password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      TEST_DATABASE_ADMIN_URL: postgres://postgres:ci-only-password@localhost:5432/postgres
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: couverture-*
+          path: coverage/raw
+          merge-multiple: true
+      - run: pnpm run coverage
+      - run: node tools/coverage/src/cli.ts --minimum=96 | tee -a "$GITHUB_STEP_SUMMARY"
+        shell: bash
 
   supervision:
     runs-on: ubuntu-latest

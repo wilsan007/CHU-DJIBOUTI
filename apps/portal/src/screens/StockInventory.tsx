@@ -133,9 +133,9 @@ export function StockInventory({ me }: { me: Me }): ReactNode {
 }
 
 function Start({ onStart }: { onStart: (s: Sheet) => void }): ReactNode {
-  const depots = useDepots();
-  const [depot, setDepot] = useState("");
   const [error, setError] = useState<unknown>(null);
+  const depots = useDepots(setError);
+  const [depot, setDepot] = useState("");
   const [html, setHtml] = useState<string | null>(null);
   const url = `/api/stock/inventory/sheet`;
   const run = async (what: () => Promise<void>): Promise<void> => {

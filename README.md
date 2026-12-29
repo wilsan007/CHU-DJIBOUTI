@@ -30,6 +30,7 @@ défaut dans un conteneur `postgres:16` supprimé à la fin.
 ```bash
 make install      # dépendances
 make check        # contrôle du dépôt, style, types, analyse, tests
+make couverture   # part du code exécutée par les tests (docs/tests/couverture.md)
 make seed         # 200 patients fictifs dans tools/seed/out/dataset.json
 ```
 

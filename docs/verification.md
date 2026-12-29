@@ -467,6 +467,18 @@ en même temps. Même essai, même Mac, avant puis après les corrections ; 2 42
 - Navigateur (`interface.mjs`) : relecture sans changement, onglet caché sans appel, reprise au retour, mention d'une liste pleine.
 - **Non vérifié** : serveur et réseau du CHU, vraie répartition des postes, compression sur Fly.io.
 
+### Couverture de tout le projet (29 décembre 2026)
+
+- **97,2 %** des lignes exécutées (79 345 sur 81 671) ; portail 96,4 %, API 98,9 %. Avant réunion avec les lots du 28 décembre : 98,2 %, contre 51,4 % au départ, quand
+  le portail n'était pas mesuré.
+  Règle de calcul et commandes : [`tests/couverture.md`](tests/couverture.md). 719 tests Node : 718 réussis du premier coup, le dernier
+  corrigé puis rejoué seul (le contrôle du dépôt est devenu plus strict).
+- Les huit groupes du navigateur ont été joués sur des piles neuves. Deux essais trop fragiles (`smoke`, `cas-gestion`) et un ancien format de date ont été corrigés,
+  puis rejoués avec succès.
+- **Défaut trouvé et corrigé** : aux stocks, « Réception » et « Transferts » restaient muets quand la liste des dépôts ne se chargeait pas.
+- **Reste à couvrir** : `tools/load` (0 %), l'outil de sauvegarde (83 %), des réglages de la réanimation, des repas et du bloc.
+- **Non vérifié** : la tâche `couverture` sur GitHub ; les images DICOM sont essayées ici avec des réponses simulées. Une ligne exécutée n'est pas forcément contrôlée.
+
 ## Toujours non vérifié
 
 - **Tâche `navigateur` de GitHub Actions** : les six groupes passent sur GitHub (27 décembre 2026, 6 à 10 minutes chacun). L'envoi des journaux et captures après un échec n'y a pas encore servi.

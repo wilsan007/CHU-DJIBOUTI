@@ -2,7 +2,7 @@ import js from "@eslint/js";
 import tseslint from "typescript-eslint";
 
 export default tseslint.config(
-  { ignores: ["**/node_modules/**", "**/out/**", "**/dist/**", "pnpm-lock.yaml"] },
+  { ignores: ["**/node_modules/**", "**/out/**", "**/dist/**", "coverage/**", "pnpm-lock.yaml"] },
   js.configs.recommended,
   ...tseslint.configs.recommended,
   {

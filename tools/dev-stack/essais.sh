@@ -16,6 +16,11 @@ export SMS_GATEWAY_URL="http://127.0.0.1:4599/sms" SMS_GATEWAY_AUTHORIZATION="Be
 export SECURITY_SCAN_INTERVAL_MS=2000
 # Jamais une autre base que celle de la pile, même si le poste en a une dans son environnement.
 unset DATABASE_URL DATABASE_ADMIN_URL DATABASE_MIGRATOR_URL PUBLIC_URL
+# COVERAGE_DIR=dossier : relève le code exécuté par le portail, l'API et le pont du laboratoire (docs/tests/couverture.md).
+if [ -n "${COVERAGE_DIR:-}" ]; then
+  mkdir -p "$COVERAGE_DIR"; COVERAGE_DIR="$(cd "$COVERAGE_DIR" && pwd)"
+  export COVERAGE_DIR NODE_V8_COVERAGE="$COVERAGE_DIR"
+fi
 if [ "${1:-}" = --arreter ]; then tools/dev-stack/stack.sh stop; exit 0; fi
 
 apps/portal/e2e/run-all.sh --verifier

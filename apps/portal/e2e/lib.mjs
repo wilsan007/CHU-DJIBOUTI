@@ -1,9 +1,14 @@
 // Outils communs des tests de bout en bout : jetons Keycloak, appels d'API, connexion dans le navigateur.
 import { createRequire } from "node:module";
 import assert from "node:assert/strict";
+import { withCoverage } from "../../../tools/coverage/src/browser.mjs";
 
 const require = createRequire(import.meta.url);
-export const { chromium } = require("playwright");
+const { chromium: plain } = require("playwright");
+/** Avec COVERAGE_DIR, chaque page note le code du portail qu'elle exécute (docs/tests/couverture.md). */
+export const chromium = process.env.COVERAGE_DIR
+  ? withCoverage(plain, process.env.COVERAGE_DIR)
+  : plain;
 
 export const PORTAL = process.env.PORTAL_URL ?? "http://localhost:8080";
 export const KEYCLOAK = process.env.KEYCLOAK_URL ?? "http://localhost:8081";
@@ -115,6 +120,27 @@ export const settled = (page) =>
     undefined,
     { timeout: 8000 },
   );
+
+/**
+ * Étapes indépendantes : une étape en échec est affichée, les suivantes sont jouées quand même, et `finish()` échoue s'il y en a.
+ * STEP="texte" n'en joue qu'une (mise au point).
+ */
+export function steps() {
+  const failed = [];
+  return {
+    step: async (name, run) => {
+      if (process.env.STEP && !name.includes(process.env.STEP)) return;
+      try {
+        await run();
+        console.log(`  ✔ ${name}`);
+      } catch (e) {
+        failed.push(name);
+        console.error(`  ✘ ${name}\n${e?.stack ?? e}`);
+      }
+    },
+    finish: () => assert.deepEqual(failed, [], "étapes en échec"),
+  };
+}
 
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 

@@ -18,7 +18,7 @@ tools/seed/out/
 # Outillage
 node_modules/
 dist/
-coverage/
+/coverage/
 .DS_Store
 *.log
 
