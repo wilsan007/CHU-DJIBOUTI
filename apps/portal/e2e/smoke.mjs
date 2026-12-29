@@ -193,8 +193,9 @@ try {
   await orderCard.locator("button:has-text('Encaisser')").click();
   await cashier.waitForSelector("[role=status]:has-text('Payé. Reçu')");
   const labToken = await token("dev-lab");
+  // D'autres tickets peuvent attendre au laboratoire : c'est celui de cette demande qui doit arriver.
   let tickets = [];
-  for (let i = 0; i < 20 && tickets.length === 0; i += 1) {
+  for (let i = 0; i < 20 && !tickets.some((x) => x.orderNumber === orderNumber); i += 1) {
     await new Promise((r) => setTimeout(r, 500));
     tickets = (
       await (

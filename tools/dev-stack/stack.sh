@@ -82,7 +82,8 @@ start() {
   sleep 2
 
   export DATABASE_ADMIN_URL="postgres://postgres:$admin@127.0.0.1:$PG_PORT/postgres" CHU_MIGRATOR_PASSWORD="m$admin" CHU_APP_PASSWORD="a$admin"
-  (cd "$ROOT" && pnpm --filter @chu/api bootstrap >/dev/null && DATABASE_MIGRATOR_URL="postgres://chu_migrator:m$admin@127.0.0.1:$PG_PORT/chu" pnpm --filter @chu/api migrate >/dev/null)
+  # Node directement, sans pnpm : pnpm retire NODE_V8_COVERAGE, et la couverture de l'API serait perdue (docs/tests/couverture.md).
+  (cd "$ROOT/services/api" && node src/bootstrap-cli.ts >/dev/null && DATABASE_MIGRATOR_URL="postgres://chu_migrator:m$admin@127.0.0.1:$PG_PORT/chu" node src/migrate-cli.ts >/dev/null)
 
   rm -rf "$KEYCLOAK_HOME/data/h2" "$KEYCLOAK_HOME/data/transaction-logs"
   mkdir -p "$KEYCLOAK_HOME/data/import"; sed "s#http://localhost:8080#http://localhost:$WEB_PORT#g" "$ROOT/infra/keycloak/realm-chu.json" > "$KEYCLOAK_HOME/data/import/realm-chu.json"
@@ -93,11 +94,11 @@ start() {
   wait_for keycloak "http://localhost:$KC_PORT$KC_PATH/realms/chu"
   if [ -n "$PUBLIC_URL" ]; then allow_public_redirect "$dev"; fi
 
-  ( cd "$ROOT" && DATABASE_URL="postgres://chu_app:a$admin@127.0.0.1:$PG_PORT/chu" AUTH_ISSUER="$ISSUER_BASE/realms/chu" AUTH_AUDIENCE=chu-api \
+  ( cd "$ROOT/services/api" && DATABASE_URL="postgres://chu_app:a$admin@127.0.0.1:$PG_PORT/chu" AUTH_ISSUER="$ISSUER_BASE/realms/chu" AUTH_AUDIENCE=chu-api \
     AUTH_JWKS_URL="http://localhost:$KC_PORT$KC_PATH/realms/chu/protocol/openid-connect/certs" PORT="$API_PORT" \
     KEYCLOAK_ADMIN_URL="http://localhost:$KC_PORT$KC_PATH" KEYCLOAK_ADMIN_CLIENT_SECRET="$kcadmin" \
     PORTAL_JWT_SECRET="${PORTAL_JWT_SECRET:-$(rand)$(rand)}" \
-    detach pnpm --filter @chu/api start > "$STACK_DIR/api.log" 2>&1 < /dev/null ) &
+    detach node src/server.ts > "$STACK_DIR/api.log" 2>&1 < /dev/null ) &
   echo $! > "$STACK_DIR/api.pid"
   ( cd "$ROOT/apps/portal" && API_URL="http://localhost:$API_PORT" KC_URL="http://localhost:$KC_PORT" VITE_OIDC_AUTHORITY="$PORTAL_AUTH" detach pnpm exec vite --port "$WEB_PORT" --strictPort > "$STACK_DIR/portal.log" 2>&1 < /dev/null ) &
   echo $! > "$STACK_DIR/portal.pid"

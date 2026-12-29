@@ -24,6 +24,8 @@ const USERS = process.env.ONLY
       "dev-direction",
       "dev-admin",
     ];
+/** PANNE=1 (scénario pannes.mjs) : le serveur refuse toute écriture ; chaque bouton doit alors expliquer son échec. */
+const PANNE = Boolean(process.env.PANNE);
 const SKIP = /déconnecter|logout|العربية|Français|se déconnecter|تسجيل الخروج/i;
 const problems = [];
 let clicks = 0;
@@ -41,12 +43,18 @@ try {
     page.on("response", (r) => {
       if (r.status() >= 400 && r.request().method() !== "GET")
         events.push({
-          kind: r.status() >= 500 ? "5xx" : "4xx",
+          kind: r.status() >= 500 && !PANNE ? "5xx" : "4xx",
           text: `${r.status()} ${r.request().method()} ${new URL(r.url()).pathname}`,
         });
-      if (r.status() >= 500)
+      if (r.status() >= 500 && !PANNE)
         events.push({ kind: "5xx", text: `${r.status()} ${new URL(r.url()).pathname}` });
     });
+    if (PANNE)
+      await page.route("**/api/**", (route) =>
+        route.request().method() === "GET"
+          ? route.continue()
+          : route.fulfill({ status: 503, contentType: "text/html", body: "<html>503</html>" }),
+      );
     page.context().on("page", (p) => setTimeout(() => p.close().catch(() => {}), 400)); // impressions ouvertes dans un onglet
 
     const nav = page.locator("nav[aria-label='principal'] button");

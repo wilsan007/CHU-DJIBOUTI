@@ -320,13 +320,13 @@ function ExpiryLine({ lot: e }: { lot: Alerts["expiry"][number] }): ReactNode {
 }
 
 function Receive(): ReactNode {
-  const depots = useDepots();
+  const [error, setError] = useState<unknown>(null);
+  const depots = useDepots(setError);
   const [depot, setDepot] = useState("");
   const [item, setItem] = useState<Item | null>(null);
   const [lot, setLot] = useState("");
   const [expires, setExpires] = useState("");
   const [qty, setQty] = useState("");
-  const [error, setError] = useState<unknown>(null);
   const [notice, setNotice] = useState("");
   useEffect(() => {
     if (!depot && depots[0]) setDepot(depots[0].code);
@@ -418,13 +418,13 @@ function Receive(): ReactNode {
 }
 
 function Transfer(): ReactNode {
-  const depots = useDepots();
+  const [error, setError] = useState<unknown>(null);
+  const depots = useDepots(setError);
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
   const [lots, setLots] = useState<Lot[]>([]);
   const [lotId, setLotId] = useState("");
   const [qty, setQty] = useState("");
-  const [error, setError] = useState<unknown>(null);
   const [notice, setNotice] = useState("");
   useEffect(() => {
     if (!from && depots[0]) setFrom(depots[0].code);

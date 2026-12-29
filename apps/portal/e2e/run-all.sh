@@ -10,9 +10,12 @@ set -euo pipefail
 cd "$(dirname "$0")/../../.."
 E2E=apps/portal/e2e
 
-GROUPES="soins gestion ecrans-1 ecrans-2 ecrans-3 ecrans-4"
+GROUPES="soins gestion complements pannes ecrans-1 ecrans-2 ecrans-3 ecrans-4"
 soins="smoke lab-pharmacy consultation hosp-imaging lits specialites maternite-enfant urgences-rendez-vous acces-analyses laboratoire ambulances qualite lab-bridge"
 gestion="parcours-complet patient-portal caisse caisse-qr stock staff stock-commandes patients-doublons import-patients catalogues creances dettes biomedical biens direction-admin securite double-authentification interface"
+# Écrans et cas que les parcours ci-dessus ne touchent pas (docs/tests/couverture.md).
+complements="catalogues-fiches cas-gestion cas-soins"
+pannes="pannes"
 # Ces trois-là parcourent tous les écrans d'un rôle : ils se partagent les rôles, après quelques scénarios qui remplissent les écrans.
 REMPLIR="smoke lab-pharmacy hosp-imaging"
 ECRANS="audit-ui responsive click-all"
@@ -25,7 +28,7 @@ HORS="lib screens-shots pacs https-auth"
 
 verifier() {
   local bon=0 f nom r tous
-  tous=" $soins $gestion $REMPLIR $ECRANS $HORS "
+  tous=" $soins $gestion $complements $pannes $REMPLIR $ECRANS $HORS "
   for f in "$E2E"/*.mjs; do
     nom="$(basename "$f" .mjs)"
     case "$tous" in *" $nom "*) ;; *) echo "Scénario absent des groupes de run-all.sh : $nom" >&2; bon=1 ;; esac
@@ -78,6 +81,8 @@ for groupe in ${*:-$GROUPES}; do
   case "$groupe" in
     soins) for f in $soins; do jouer "$f"; done ;;
     gestion) for f in $gestion; do jouer "$f"; done ;;
+    complements) for f in $complements; do jouer "$f"; done ;;
+    pannes) for f in $pannes; do jouer "$f"; done ;;
     ecrans-[1-4])
       eval "roles=\$roles_${groupe#ecrans-}"
       for f in $REMPLIR; do jouer "$f"; done

@@ -1,4 +1,4 @@
-.PHONY: help install check lint format typecheck test essais seed check-repo migrate api up down smoke backup restore
+.PHONY: help install check lint format typecheck test couverture essais seed check-repo migrate api up down smoke backup restore
 
 help: ## Liste les commandes disponibles
 	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  make %-12s %s\n", $$1, $$2}'
@@ -20,6 +20,11 @@ typecheck: ## Vérifie les types
 
 test: ## Lance les tests
 	pnpm run test
+
+couverture: ## Mesure la couverture (KEYCLOAK_HOME fourni : navigateur compris ; voir docs/tests/couverture.md)
+	rm -rf coverage/raw
+	@test -z "$(KEYCLOAK_HOME)" || COVERAGE_DIR=coverage/raw tools/dev-stack/essais.sh
+	pnpm run coverage
 
 essais: ## Rejoue les parcours dans un vrai navigateur (KEYCLOAK_HOME et GROUPE=soins, par exemple)
 	tools/dev-stack/essais.sh $(GROUPE)

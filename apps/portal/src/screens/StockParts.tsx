@@ -30,14 +30,17 @@ export const managedKinds = (me: Me): string[] =>
 export const wholeNumber = (s: string): number =>
   /^\d{1,7}$/.test(s.trim()) ? Number(s.trim()) : Number.NaN;
 
-/** Dépôts ouverts. */
-export function useDepots(): Depot[] {
+/** Dépôts ouverts. `onError` : pour un écran qui ne charge rien d'autre, et resterait vide sans dire pourquoi. */
+export function useDepots(onError?: (e: unknown) => void): Depot[] {
   const [depots, setDepots] = useState<Depot[]>([]);
   useEffect(() => {
     api<{ depots: Depot[] }>("/api/stock/depots")
       .then((r) => setDepots(r.depots.filter((d) => d.active)))
-      .catch(() => setDepots([]));
-  }, []);
+      .catch((e: unknown) => {
+        setDepots([]);
+        onError?.(e);
+      });
+  }, [onError]);
   return depots;
 }
 

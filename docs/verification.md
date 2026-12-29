@@ -286,6 +286,15 @@ Chaque ligne a un test automatique, sauf indication contraire.
 - **Scénario `responsive` corrigé** : il prenait le dernier écran de la barre pour « Comptes » ; « Sécurité » a pris cette place. Il le cherche maintenant par son nom.
 - **Non vérifié** : tâche « Dépendances » et Dependabot sur GitHub (actifs après fusion), vrai téléphone, limites sur l'activité réelle du CHU (Q40), audit extérieur, relecture de l'arabe.
 
+### Couverture de tout le projet (28 décembre 2026)
+
+- **98,2 %** des lignes exécutées (53 180 sur 54 149), contre 51,4 % avant avec la même règle, quand le portail n'était pas mesuré. Portail 97,7 %, API 99,2 %.
+  Règle de calcul et commandes : [`tests/couverture.md`](tests/couverture.md). 513 tests Node sur 513.
+- Les huit groupes du navigateur ont été joués sur des piles neuves. Deux essais trop fragiles ont échoué (`smoke`, une étape de `cas-gestion`) : corrigés, puis rejoués
+  avec succès.
+- **Défaut trouvé et corrigé** : aux stocks, « Réception » et « Transferts » restaient muets quand la liste des dépôts ne se chargeait pas.
+- **Non vérifié** : la tâche `couverture` sur GitHub ; les images DICOM sont essayées ici avec des réponses simulées. Une ligne exécutée n'est pas forcément contrôlée.
+
 ## Toujours non vérifié
 
 - **Tâche `navigateur` de GitHub Actions** : les six groupes passent sur GitHub (27 décembre 2026, 6 à 10 minutes chacun). L'envoi des journaux et captures après un échec n'y a pas encore servi.
