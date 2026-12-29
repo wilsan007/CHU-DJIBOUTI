@@ -9,7 +9,9 @@ import { admissionSettled, getEncounter } from "../billing/service.ts";
 import { requireDiagnosis, vitalLimits } from "../catalog/clinical.ts";
 import { requireDepartment } from "../catalog/service.ts";
 import {
+  knownAgeInDays,
   relatedPatientIds,
+  relatedPatientIdsOf,
   requireActivePatient,
   survivingPatient,
 } from "../identity/interface.ts";
@@ -406,7 +408,9 @@ export async function recordVital(
   return withTransaction(db, async (tx) => {
     const row = await lock(tx, id);
     requireDraft(row);
-    const limits = (await vitalLimits(tx)).get(input.kind);
+    const limits = (
+      await vitalLimits(tx, await knownAgeInDays(tx, row.patient_id, new Date()))
+    ).get(input.kind);
     if (!limits) throw new DomainError("unknown_vital", `Constante inconnue : ${input.kind}.`, 400);
     if (input.value < limits.hardMin || input.value > limits.hardMax) {
       throw new DomainError(
@@ -819,7 +823,15 @@ export interface Allergy {
 
 /** Interface pour les autres modules : allergies actives du patient (et de ses dossiers fusionnés). */
 export async function activeAllergies(tx: Tx | Db, patientId: string): Promise<Allergy[]> {
-  const ids = await relatedPatientIds(tx, patientId);
+  return (await activeAllergiesOf(tx, [patientId])).get(patientId) ?? [];
+}
+
+/** Allergies actives de plusieurs patients en une fois, pour les listes de travail. Chaque patient demandé a son entrée. */
+export async function activeAllergiesOf(
+  tx: Tx | Db,
+  patientIds: readonly string[],
+): Promise<Map<string, Allergy[]>> {
+  const families = await relatedPatientIdsOf(tx, patientIds);
   const res = await tx.query<{
     id: string;
     patient_id: string;
@@ -830,9 +842,9 @@ export async function activeAllergies(tx: Tx | Db, patientId: string): Promise<A
   }>(
     `select id, patient_id, substance_class, label, severity, recorded_at from clinical.allergies
       where patient_id = any($1::uuid[]) and status = 'active' order by recorded_at`,
-    [ids],
+    [[...new Set([...families.values()].flat())]],
   );
-  return res.rows.map((r) => ({
+  const found = res.rows.map((r) => ({
     id: r.id,
     patientId: r.patient_id,
     substanceClass: r.substance_class,
@@ -840,6 +852,37 @@ export async function activeAllergies(tx: Tx | Db, patientId: string): Promise<A
     severity: r.severity,
     recordedAt: r.recorded_at.toISOString(),
   }));
+  const byOwner = new Map<string, Allergy[]>();
+  for (const a of found) byOwner.set(a.patientId, [...(byOwner.get(a.patientId) ?? []), a]);
+  return new Map(
+    [...families].map(([asked, family]) => [
+      asked,
+      family
+        .flatMap((id) => byOwner.get(id) ?? [])
+        .sort((a, b) => a.recordedAt.localeCompare(b.recordedAt)),
+    ]),
+  );
+}
+
+/** Ce qu'un écran de soins affiche d'une allergie. */
+export type AllergyView = Pick<Allergy, "id" | "substanceClass" | "label" | "severity">;
+const allergyView = (a: Allergy): AllergyView => ({
+  id: a.id,
+  substanceClass: a.substanceClass,
+  label: a.label,
+  severity: a.severity,
+});
+
+/**
+ * Allergies à montrer pendant un acte (prélèvement, examen, soin au lit), par patient. À n'appeler que depuis des
+ * lectures réservées aux soignants : l'accueil et la caisse ne voient pas les allergies.
+ */
+export async function careAllergies(
+  tx: Tx | Db,
+  patientIds: readonly string[],
+): Promise<Map<string, AllergyView[]>> {
+  const all = await activeAllergiesOf(tx, patientIds);
+  return new Map([...all].map(([id, list]) => [id, list.map(allergyView)]));
 }
 
 /** Même classe d'allergie, quelle que soit la casse : « Penicillin » saisi à la main doit déclencher l'alerte de « penicillin ». */
@@ -927,14 +970,8 @@ export async function patientBanner(db: Db, ctx: RequestContext, ref: string) {
     sex: patient.sex,
     age,
     ageEstimated: patient.ageEstimated,
-    allergies: allergies
-      ? allergies.map((a) => ({
-          id: a.id,
-          substanceClass: a.substanceClass,
-          label: a.label,
-          severity: a.severity,
-        }))
-      : null,
+    deceasedAt: patient.deceasedAt,
+    allergies: allergies ? allergies.map(allergyView) : null,
     redirectedFrom: patient.redirectedFrom ?? null,
   };
 }

@@ -5,6 +5,7 @@ import { itemLabel, t } from "../i18n.ts";
 import { Icon } from "../icons.tsx";
 import { PrintDialog } from "../Print.tsx";
 import {
+  Capped,
   Btn,
   Empty,
   ErrorBox,
@@ -109,6 +110,7 @@ export function StockOrders({ me }: { me: Me }): ReactNode {
           </div>
         </div>
         <ErrorBox error={error ?? live.error} />
+        <Capped list="purchaseOrders" count={live.data?.length} />
         {!live.data && !live.error && <Skeleton rows={5} />}
         {live.data?.length === 0 && (
           <div className="card">

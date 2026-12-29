@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { api, type Me } from "../api.ts";
+import { api, type Me, untilLoaded } from "../api.ts";
 import { itemLabel, t } from "../i18n.ts";
-import { SearchBox } from "../ui.tsx";
+import { ErrorBox, SearchBox } from "../ui.tsx";
 
 /** Pièces communes aux onglets du stock. */
 
@@ -34,12 +34,13 @@ export const wholeNumber = (s: string): number =>
 export function useDepots(onError?: (e: unknown) => void): Depot[] {
   const [depots, setDepots] = useState<Depot[]>([]);
   useEffect(() => {
-    api<{ depots: Depot[] }>("/api/stock/depots")
-      .then((r) => setDepots(r.depots.filter((d) => d.active)))
-      .catch((e: unknown) => {
-        setDepots([]);
-        onError?.(e);
-      });
+    return untilLoaded(
+      () =>
+        api<{ depots: Depot[] }>("/api/stock/depots").then((r) =>
+          setDepots(r.depots.filter((d) => d.active)),
+        ),
+      onError,
+    );
   }, [onError]);
   return depots;
 }
@@ -94,14 +95,16 @@ export function LotSearch({
 }): ReactNode {
   const [q, setQ] = useState("");
   const [hits, setHits] = useState<FoundLot[] | null>(null);
+  const [error, setError] = useState<unknown>(null);
   useEffect(() => {
     setHits(null);
+    setError(null);
     if (q.trim().length < 2) return undefined;
     let current = true;
     const timer = setTimeout(() => {
       api<{ lots: FoundLot[] }>(`/api/stock/lots?q=${encodeURIComponent(q.trim())}`)
         .then((r) => current && setHits(r.lots))
-        .catch(() => current && setHits([]));
+        .catch((e: unknown) => current && setError(e));
     }, 250);
     return () => {
       current = false;
@@ -112,6 +115,7 @@ export function LotSearch({
   return (
     <div className="picker">
       <SearchBox aria-label={text} value={q} onChange={(e) => setQ(e.target.value)} />
+      <ErrorBox error={error} />
       {shown?.length === 0 && <p className="muted">{t("common.noMatch", { q: q.trim() })}</p>}
       <ul className="list">
         {shown?.map((l) => (
@@ -149,6 +153,7 @@ export function ItemPicker({
 }): ReactNode {
   const [q, setQ] = useState("");
   const [hits, setHits] = useState<Item[]>([]);
+  const [error, setError] = useState<unknown>(null);
   useEffect(() => {
     if (q.trim().length < 2) {
       setHits([]);
@@ -156,8 +161,14 @@ export function ItemPicker({
     }
     const timer = setTimeout(() => {
       api<{ items: Item[] }>(`/api/stock/items?q=${encodeURIComponent(q.trim())}`)
-        .then((r) => setHits(kinds ? r.items.filter((i) => kinds.includes(i.kind)) : r.items))
-        .catch(() => setHits([]));
+        .then((r) => {
+          setHits(kinds ? r.items.filter((i) => kinds.includes(i.kind)) : r.items);
+          setError(null);
+        })
+        .catch((e: unknown) => {
+          setHits([]);
+          setError(e);
+        });
     }, 250);
     return () => clearTimeout(timer);
   }, [q, kinds]);
@@ -168,6 +179,7 @@ export function ItemPicker({
         value={q}
         onChange={(e) => setQ(e.target.value)}
       />
+      <ErrorBox error={error} />
       <ul className="list">
         {hits.map((i) => (
           <li key={i.code}>

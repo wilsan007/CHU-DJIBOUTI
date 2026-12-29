@@ -22,6 +22,10 @@
 
 **Tout agent : « Mon espace »** : ma fiche, mes gardes, mes congés, **demande de congé** (de, à, motif).
 
+**Qui fait quoi** : l'onglet du même nom montre, jour par jour, ce qui occupe chaque personne (garde, rendez-vous, tournée,
+intervention, séance), sans nom de patient. **Une personne ne peut pas être prévue à deux endroits à la fois** : le système refuse.
+Pour être planifié, un soignant doit avoir une **fiche d'agent rattachée à son compte**.
+
 ## العربية
 
 **الشاشة: «الموظفون»** (الموارد البشرية) · **«فضائي»** (الجميع)
@@ -41,3 +45,6 @@
 ٤. **الوضعية**: «موقوف» أو «مغادر» **يعطّل حساب الدخول** فورًا؛ و«نشط» يعيده.
 
 **كل موظف: «فضائي»**: ملفي، مناوباتي، إجازاتي، **طلب إجازة** (من، إلى، السبب).
+
+**«من يفعل ماذا»**: يعرض ما يشغل كل شخص يوميًا دون أسماء المرضى. **لا يمكن برمجة شخص في مكانين في الوقت نفسه**. يجب أن يكون للمعالج
+**ملف موظف مرتبط بحسابه**.

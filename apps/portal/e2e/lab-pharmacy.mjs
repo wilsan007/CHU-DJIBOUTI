@@ -124,6 +124,14 @@ try {
   const lab = await login(browser, "dev-lab");
   const card = lab.locator(`[data-request='${request.number}']`);
   await card.waitFor();
+  // L'allergie ajoutée par le médecin apparaît d'elle-même sur la carte de prélèvement.
+  await card.locator("text=Allergies : aucune enregistrée").waitFor();
+  await api("dev-doctor", `/api/patients/${patient.id}/allergies`, {
+    method: "POST",
+    body: { substanceClass: "latex", label: "latex", severity: "severe" },
+    expect: 201,
+  });
+  await card.locator("[data-allergies]:has-text('latex')").waitFor();
   await shot(lab, "10-labo-a-prelever");
 
   // Mauvaise carte : refusé. Bonne carte : prélevé, étiquette ouverte.
@@ -157,6 +165,7 @@ try {
   await sp.locator("input[placeholder='SP1.S-000001.00']").fill(payload);
   await sp.locator("button:has-text('Réceptionner')").click();
   await sp.locator(".badge:has-text('Reçu')").waitFor();
+  await sp.locator("[data-allergies]:has-text('latex')").waitFor();
 
   // Résultat : drapeau « Haut » ; validation technique par le technicien ; pas de validation biologique pour lui.
   await sp.locator("input[aria-label='Résultat GLY']").fill("7.2");

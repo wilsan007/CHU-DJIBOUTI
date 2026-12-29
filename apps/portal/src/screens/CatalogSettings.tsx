@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { AGE_UNITS, ageFromDays, ageRange, ageToDays, type AgeUnit } from "../ages.ts";
 import { ApiError, api } from "../api.ts";
 import { RecordForm, inputs, showDate, showValue, type FieldSpec, type Values } from "../care.tsx";
 import { label, t } from "../i18n.ts";
@@ -466,7 +467,7 @@ export function DosageSettings(): ReactNode {
 
 /* ------------------------------------------------------------------ seuils des constantes */
 
-interface Limit {
+interface Bounds {
   kind: string;
   hardMin: number;
   hardMax: number;
@@ -476,47 +477,171 @@ interface Limit {
   validatedBy: string | null;
   validatedOn: string | null;
 }
+type Limit = Bounds;
+interface AgeLimit extends Bounds {
+  id: number;
+  ageMinDays: number;
+  ageMaxDays: number;
+}
 const bound = (key: string): FieldSpec => ({
   key,
   label: `limset.${key}`,
   type: "number",
   required: true,
 });
-const LIMIT: FieldSpec[] = [
-  bound("hardMin"),
-  bound("warnMin"),
-  bound("warnMax"),
-  bound("hardMax"),
-  ...VALIDATION,
+const BOUNDS = [bound("hardMin"), bound("warnMin"), bound("warnMax"), bound("hardMax")];
+const LIMIT: FieldSpec[] = [...BOUNDS, ...VALIDATION];
+const ageUnit = (key: string): FieldSpec => ({
+  key,
+  label: `limset.${key}`,
+  type: "choice",
+  options: AGE_UNITS,
+  optionPrefix: "limset.unit.",
+  required: true,
+});
+/** Sans nom ni date de validation, la tranche reste un brouillon : ces deux champs sont donc facultatifs. */
+const AGE_LIMIT: FieldSpec[] = [
+  bound("ageMin"),
+  ageUnit("ageMinUnit"),
+  bound("ageMax"),
+  ageUnit("ageMaxUnit"),
+  ...BOUNDS,
+  ...VALIDATION.map((f) => ({ ...f, required: false })),
 ];
+const usual = (l: Bounds): string => {
+  const n = (v: number): string => showValue(bound("hardMin"), v);
+  return t("limset.usual", { min: n(l.warnMin), max: n(l.warnMax) });
+};
+const validatedText = (l: Bounds): string =>
+  t("eset.validated", { by: l.validatedBy ?? "—", on: showDate(l.validatedOn) });
+const ageInputs = (l: AgeLimit): Values => {
+  const [min, max] = [ageFromDays(l.ageMinDays), ageFromDays(l.ageMaxDays)];
+  return inputs(AGE_LIMIT, {
+    ...l,
+    ageMin: min.n,
+    ageMinUnit: min.unit,
+    ageMax: max.n,
+    ageMaxUnit: max.unit,
+  });
+};
+/** Saisie → demande : un nombre illisible part tel quel, l'API le refuse. */
+function ageBody({ ageMin, ageMinUnit, ageMax, ageMaxUnit, kind: _kind, ...rest }: Values): Values {
+  const days = (n: unknown, unit: unknown): unknown =>
+    typeof n === "number" ? ageToDays(n, unit as AgeUnit) : n;
+  return { ...rest, ageMinDays: days(ageMin, ageMinUnit), ageMaxDays: days(ageMax, ageMaxUnit) };
+}
+
+/** Tranches d'âge : elles remplacent les seuils généraux, constante par constante, une fois validées. */
+function AgeLimits({
+  kinds,
+  ages,
+  reload,
+}: {
+  kinds: string[];
+  ages: AgeLimit[];
+  reload: () => Promise<void>;
+}): ReactNode {
+  const quick = useQuick(reload);
+  const save = async (path: string, method: string, body: Values): Promise<string> => {
+    try {
+      const saved = await api<AgeLimit>(path, { method, body });
+      await reload();
+      return t(saved.validated ? "limset.age.applied" : "limset.age.drafted");
+    } catch (e) {
+      if (e instanceof ApiError && e.code === "age_range_overlap") {
+        const { ageMinDays, ageMaxDays } = e.details as AgeLimit;
+        const range = ageRange(ageMinDays, ageMaxDays);
+        throw new ApiError(409, e.code, t("limset.age.overlap", { range }), null);
+      }
+      throw e;
+    }
+  };
+  const remove = async (l: AgeLimit): Promise<void> => {
+    if (await confirmAction(t("limset.age.confirm"), t("limset.age.remove")))
+      await quick.run(
+        () => api(`/api/catalog/vital-limits/${l.kind}/ages/${l.id}`, { method: "DELETE" }),
+        t("limset.age.removed"),
+      );
+  };
+  const order = [...ages].sort((a, b) => kinds.indexOf(a.kind) - kinds.indexOf(b.kind));
+  const kind: FieldSpec = {
+    key: "kind",
+    label: "limset.kind",
+    type: "choice",
+    options: kinds,
+    optionPrefix: "consult.vital.",
+    required: true,
+  };
+  return (
+    <div className="card" data-age-limits>
+      <h2>{t("limset.age.title")}</h2>
+      <p className="muted">{t("limset.age.help")}</p>
+      {quick.view}
+      <details className="setting">
+        <summary>{t("limset.age.new")}</summary>
+        <RecordForm
+          draftKey="limit-age:new"
+          fields={[kind, ...AGE_LIMIT]}
+          initial={() => ({ ageMinUnit: "days", ageMaxUnit: "days" })}
+          submit={t("limset.age.create")}
+          onSubmit={(v) =>
+            save(`/api/catalog/vital-limits/${String(v.kind)}/ages`, "POST", ageBody(v))
+          }
+        />
+      </details>
+      {ages.length === 0 && <p className="muted">{t("limset.age.none")}</p>}
+      {order.map((l) => (
+        <details
+          key={l.id}
+          className="setting"
+          data-age-limit={`${l.kind}:${l.ageMinDays}-${l.ageMaxDays}`}
+        >
+          <summary>
+            <strong>{t(`consult.vital.${l.kind}`)}</strong> {ageRange(l.ageMinDays, l.ageMaxDays)}{" "}
+            <span className="muted">{usual(l)}</span>{" "}
+            {l.validated ? (
+              <span className="muted">{validatedText(l)}</span>
+            ) : (
+              <span className="flag abnormal">{t("limset.age.draft")}</span>
+            )}
+          </summary>
+          <RecordForm
+            draftKey={`limit-age:${l.id}`}
+            fields={AGE_LIMIT}
+            initial={() => ageInputs(l)}
+            submit={t("limset.age.save")}
+            onSubmit={(v) =>
+              save(`/api/catalog/vital-limits/${l.kind}/ages/${l.id}`, "PUT", ageBody(v))
+            }
+          />
+          <button className="quiet-danger" onClick={() => void remove(l)}>
+            {t("limset.age.remove")}
+          </button>
+        </details>
+      ))}
+    </div>
+  );
+}
 
 export function VitalLimitSettings(): ReactNode {
   const live = useLive(
-    useCallback(
-      async () => (await api<{ limits: Limit[] }>("/api/catalog/vital-limits")).limits,
-      [],
-    ),
+    useCallback(() => api<{ limits: Limit[]; ages: AgeLimit[] }>("/api/catalog/vital-limits"), []),
     60_000,
   );
   if (!live.data) return <Loading error={live.error} />;
-  const n = (v: number): string => showValue(bound("hardMin"), v);
   return (
     <div className="stack" data-limit-settings>
       <Callout tone="warn">{t("limset.warning")}</Callout>
       <ErrorBox error={live.error} />
       <div className="card">
         <h2>{t("cat.tab.limits")}</h2>
-        {live.data.map((l) => (
+        {live.data.limits.map((l) => (
           <details key={l.kind} className="setting" data-limit={l.kind}>
             <summary>
               <strong>{t(`consult.vital.${l.kind}`)}</strong>{" "}
-              <span className="muted">
-                {t("limset.usual", { min: n(l.warnMin), max: n(l.warnMax) })}
-              </span>{" "}
+              <span className="muted">{usual(l)}</span>{" "}
               {l.validated ? (
-                <span className="muted">
-                  {t("eset.validated", { by: l.validatedBy ?? "—", on: showDate(l.validatedOn) })}
-                </span>
+                <span className="muted">{validatedText(l)}</span>
               ) : (
                 <span className="flag abnormal">{t("limset.example")}</span>
               )}
@@ -535,6 +660,11 @@ export function VitalLimitSettings(): ReactNode {
           </details>
         ))}
       </div>
+      <AgeLimits
+        kinds={live.data.limits.map((l) => l.kind)}
+        ages={live.data.ages}
+        reload={live.reload}
+      />
     </div>
   );
 }

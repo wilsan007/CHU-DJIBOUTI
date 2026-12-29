@@ -13,7 +13,7 @@ la décision d'architecture est dans [`docs/adr/0001-noyau-applicatif-leger.md`]
 | Section 3 : préparation (versions, dépôt, intégration continue, secrets, données fictives)                                                                              | Faite                                                                                        |
 | Phase 0 : audit et cadrage                                                                                                                                              | À faire sur le terrain ; modèles prêts dans `docs/audit/`                                    |
 | Socle : API, migrations, audit, événements, Keycloak, Nginx (HTTPS), sauvegarde chiffrée et restauration                                                                | Fait et essayé ; reste le certificat réel, la copie hors site et la durée sur le volume réel |
-| Supervision (Prometheus, alertes, Grafana)                                                                                                                              | Prometheus et 3 alertes en place ; aucun tableau de bord Grafana                             |
+| Supervision (Prometheus, alertes, Grafana)                                                                                                                              | 10 alertes et tableau de bord prêts ; destinataire à fournir (Q38)                           |
 | Modules : identité, facturation, rendez-vous, consultation, ordonnances, pharmacie, laboratoire, imagerie, hospitalisation, stocks, personnel, comptes, tableau de bord | Faits et testés avec des données fictives                                                    |
 | Portail du personnel et espace patient (`apps/portal`)                                                                                                                  | Faits, français et arabe                                                                     |
 | Pont des automates de laboratoire, serveur d'images DICOM                                                                                                               | Faits, essayés avec des appareils simulés seulement                                          |
@@ -58,15 +58,16 @@ make down                                       # arrête tout et efface la base
 | `tools/dev-stack`                                                     | Pile locale et parcours de bout en bout                                  |
 | `tools/backup`                                                        | Sauvegarde, restauration et exercices                                    |
 | `tools/seed`                                                          | Générateur de données fictives, reproductible                            |
-| `tools/repo-check`                                                    | Refuse les secrets et fichiers sensibles dans le dépôt                   |
+| `tools/repo-check`                                                    | Refuse les secrets, les liens morts et un `.env.example` incomplet       |
 | `tools/test-runner`                                                   | Lance les tests, avec un PostgreSQL temporaire au besoin                 |
+| `tools/load`                                                          | Essai de charge : 200 000 patients fictifs, 100 postes, base jetable     |
 | `docs`                                                                | Versions, décisions (ADR), procédures, audit, questions ouvertes         |
 | `services/notifications`, `services/reporting`, `apps/patient-portal` | Emplacements réservés, sans code (fonctions dans l'API et `apps/portal`) |
 
 ## Règles de travail
 
 Reprises du plan, section 2 : code et commits en anglais, interface en français et en arabe, une branche par ticket,
-aucune fusion sans relecture et sans tests verts, aucun secret dans le dépôt (`.env.example` ne contient que des noms).
+aucune fusion sans relecture et sans tests verts, aucun secret dans le dépôt (`.env.example` ne contient que des noms et des valeurs par défaut).
 
 Les valeurs cliniques (doses, seuils, plages) sont des exemples tant qu'un référent médical ne les a pas validées
 (étiquette `A-VALIDER-MEDECIN`). Les questions ouvertes sont dans [`docs/questions.md`](docs/questions.md).

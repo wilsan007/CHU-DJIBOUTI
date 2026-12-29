@@ -15,6 +15,8 @@ const USERS = [
   "dev-hr",
   "dev-biomedical",
   "dev-quality",
+  "dev-mortuary",
+  "dev-kitchen",
   "dev-direction",
   "dev-admin",
 ];

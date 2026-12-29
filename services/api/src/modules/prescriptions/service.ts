@@ -10,6 +10,7 @@ import {
   patientSummaries,
   relatedPatientIds,
   requireActivePatient,
+  survivingActivePatient,
   survivingPatient,
   type PatientSummary,
 } from "../identity/interface.ts";
@@ -599,7 +600,7 @@ export async function revisePrescription(
     const old = found.rows[0];
     if (!old) throw notFound("Ordonnance");
     requireChangeable(old, ctx);
-    const patientId = (await survivingPatient(tx, old.patient_id)).id;
+    const patientId = (await survivingActivePatient(tx, old.patient_id)).id;
     const prescription = await insertPrescription(tx, ctx, {
       patientId,
       consultationId: old.consultation_id,
@@ -648,6 +649,28 @@ export async function cancelPrescription(
   });
 }
 
+/** Patient décédé : ses ordonnances pas encore servies ne sont plus à délivrer. */
+export async function cancelAllAtDeath(
+  tx: Tx,
+  ctx: RequestContext,
+  patientIds: readonly string[],
+): Promise<void> {
+  const res = await tx.query<{ id: string; number: string; patient_id: string }>(
+    `update prescriptions.prescriptions
+        set status = 'cancelled', cancel_reason = 'Patient décédé', cancelled_by = $2, cancelled_by_name = $3, cancelled_at = now()
+      where patient_id = any($1::uuid[]) and status = 'pending' returning id, number, patient_id`,
+    [patientIds, ctx.user.id, ctx.user.name],
+  );
+  for (const r of res.rows)
+    await writeAudit(tx, ctx, {
+      action: "prescription.cancel",
+      entityType: "prescription",
+      entityId: r.id,
+      patientId: r.patient_id,
+      detail: { number: r.number },
+    });
+}
+
 /** Renouvellement : copie d'une ancienne ordonnance dans une consultation ouverte, avec les contrôles d'aujourd'hui. */
 export async function renewPrescription(
   db: Db,
@@ -682,7 +705,7 @@ export async function renewPrescription(
         "Cette ordonnance est déjà renouvelée dans cette consultation.",
         409,
       );
-    const patient = await survivingPatient(tx, old.patient_id);
+    const patient = await survivingActivePatient(tx, old.patient_id);
     await requireOwnDraftConsultation(tx, ctx, patient.id, input.consultationId);
     const lines = (await linesOf(tx, id)).map((l) => ({
       drugCode: l.drugCode,

@@ -63,6 +63,13 @@ const payOrder = async (orderNumber) => {
   return inv;
 };
 
+const addAllergy = (patientId, substanceClass, label) =>
+  api("dev-doctor", `/api/patients/${patientId}/allergies`, {
+    method: "POST",
+    body: { substanceClass, label, severity: "severe" },
+    expect: 201,
+  });
+
 const browser = await chromium.launch();
 try {
   await importCatalogs();
@@ -74,7 +81,7 @@ try {
   await api("dev-cashier", "/api/billing/cash-sessions/open", { method: "POST" });
 
   // ---------- Hospitalisation ----------
-  await newPatient("Hospi");
+  const hospi = await newPatient("Hospi");
   const doc = await login(browser, "dev-doctor");
   await doc.click("nav[aria-label='principal'] button:has-text('Hospitalisation')");
   await doc.click("[data-tab='new']");
@@ -93,6 +100,9 @@ try {
     .locator("[data-orders] [data-order-status='pending'], [data-orders] li")
     .first()
     .waitFor();
+  await panel.locator("text=Allergies : aucune enregistrée").waitFor();
+  await addAllergy(hospi.patient.id, "penicillin", "pénicilline");
+  await panel.locator("[data-allergies]:has-text('pénicilline')").waitFor();
   await shot(doc, "hosp-1-awaiting");
   const stayNumber = await panel.getAttribute("data-stay-panel");
 
@@ -121,6 +131,7 @@ try {
   await np.locator("select[aria-label='Lit']").selectOption({ index: 1 });
   await np.locator("button:has-text('Admettre au lit')").click();
   await np.locator("[data-projected]").waitFor();
+  await np.locator("[data-allergies]:has-text('pénicilline')").waitFor();
   await shot(nurse, "hosp-2-admitted");
 
   // Lits : le lit est occupé.
@@ -208,11 +219,16 @@ try {
   await payOrder(ord.number);
   const card = tech.locator(`[data-exam]:has-text('Essai${suffix}')`);
   await card.waitFor({ timeout: 20000 });
+  // Avant de commencer l'examen, le manipulateur voit l'allergie.
+  await card.locator("text=Allergies : aucune enregistrée").waitFor();
+  await addAllergy(b.patient.id, "iodine", "produit de contraste iodé");
+  await card.locator("[data-allergies]:has-text('contraste iodé')").waitFor();
   await card.locator("input[type='datetime-local']").fill("2026-11-10T09:30");
   await card.locator("button:has-text('Programmer')").click();
   await card.locator(".badge:has-text('Programmé'), .badge:has-text('programm')").first().waitFor();
   await card.locator('button:has-text("Commencer l\'examen")').click();
   await card.locator("[data-image-count]").waitFor();
+  await card.locator("[data-allergies]:has-text('contraste iodé')").waitFor();
   const png = `/tmp/chu-e2e-${suffix}.png`;
   writeFileSync(png, PNG);
   await card.locator("input[type='file']").setInputFiles(png);

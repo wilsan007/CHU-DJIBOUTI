@@ -59,7 +59,8 @@ Pour son propre téléphone, un administrateur demande à un autre administrateu
 ## 5. Compte compromis, ou alerte « accès abusif »
 
 1. « Comptes » : **désactiver**. L'accès est coupé à la requête suivante, même avec une session ouverte.
-2. Notez l'heure. Dans la base, ce que le compte a fait (lecture seule) :
+2. Notez l'heure. Écran « Journal d'audit » : choisissez la période et la personne pour voir ce que le compte a fait. À défaut, dans la base
+   (lecture seule) :
 
    ```sql
    select at, action, entity_type, patient_id from audit.log

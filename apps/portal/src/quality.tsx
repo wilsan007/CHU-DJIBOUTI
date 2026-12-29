@@ -107,8 +107,8 @@ export const INFECTION_FIELDS: readonly FieldSpec[] = [
 ];
 export const ISOLATIONS = ["contact", "droplet", "air", "protective"] as const;
 
-/** Séjours en isolement, pour la liste et le plan des lits. */
-export function useIsolations(): Map<string, string[]> {
+/** Séjours en isolement, pour la liste et le plan des lits. Une lecture ratée se dit : un patient isolé ne doit pas passer pour un autre. */
+export function useIsolations(): { of: Map<string, string[]>; error: unknown } {
   const live = useLive(
     useCallback(
       async () =>
@@ -121,7 +121,7 @@ export function useIsolations(): Map<string, string[]> {
     ),
     15_000,
   );
-  return new Map((live.data ?? []).map((i) => [i.stayId, i.kinds]));
+  return { of: new Map((live.data ?? []).map((i) => [i.stayId, i.kinds])), error: live.error };
 }
 export const IsolationFlags = ({ kinds }: { kinds: string[] | undefined }): ReactNode =>
   kinds?.map((k) => (

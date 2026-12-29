@@ -2,7 +2,7 @@ import { writeAudit, type RequestContext } from "../../audit/audit.ts";
 import { nextNumber } from "../../common/numbering.ts";
 import type { Db, Tx } from "../../db.ts";
 import { DomainError, notFound } from "../../errors.ts";
-import { patientSummaries, requireActivePatient } from "../identity/interface.ts";
+import { patientSummaries, requirePatientFile } from "../identity/interface.ts";
 import type { MissionInput } from "./schemas.ts";
 
 /**
@@ -165,7 +165,7 @@ export async function createMissionIn(
   input: MissionInput,
   transferEncounterId: string | null = null,
 ): Promise<Mission> {
-  if (input.patientId) await requireActivePatient(tx, input.patientId);
+  if (input.patientId) await requirePatientFile(tx, input.patientId);
   const number = await nextNumber(tx, "ambulance", "mission", "MA");
   if (transferEncounterId) {
     const known = await tx.query<{ number: string }>(

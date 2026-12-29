@@ -1,0 +1,7 @@
+{
+  "name": "@chu/load",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "description": "Essai de charge sur une base jetable de patients fictifs : temps de réponse des lectures avec 100 postes actifs"
+}

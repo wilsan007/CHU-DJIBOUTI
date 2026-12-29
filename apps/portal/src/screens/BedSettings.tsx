@@ -2,6 +2,7 @@ import { useCallback, useState, type ReactNode } from "react";
 import { api } from "../api.ts";
 import { BedTree, FLOORS, floorName, type Place } from "../beds.tsx";
 import { RecordForm, inputs, type FieldSpec, type Values } from "../care.tsx";
+import { LevelFlag, LEVELS, type Level } from "../icu.tsx";
 import { t } from "../i18n.ts";
 import { Btn, ErrorBox, Notice, Skeleton, useLive } from "../ui.tsx";
 
@@ -10,6 +11,7 @@ interface Bed extends Place {
   label: string;
   active: boolean;
   taken: boolean;
+  level: Level;
 }
 
 /** Plan des lits du CHU : service, étage, chambre. L'administrateur voit qu'un lit est occupé, jamais par qui. */
@@ -60,6 +62,14 @@ export function BedSettings(): ReactNode {
     },
     { key: "label", label: "bedset.label", type: "line", required: true },
   ];
+  const level: FieldSpec = {
+    key: "level",
+    label: "icu.level",
+    type: "choice",
+    options: LEVELS,
+    optionPrefix: "icu.level.",
+    required: true,
+  };
   /** Un champ vidé efface l'étage ou la chambre ; il ne garde pas l'ancienne valeur en silence. */
   const body = (v: Values): Values => ({
     ...v,
@@ -89,8 +99,12 @@ export function BedSettings(): ReactNode {
         <summary>{t("bedset.new")}</summary>
         <RecordForm
           draftKey="bed:new"
-          fields={[{ key: "code", label: "cat.code", type: "line", required: true }, ...fields]}
-          initial={() => ({})}
+          fields={[
+            { key: "code", label: "cat.code", type: "line", required: true },
+            ...fields,
+            level,
+          ]}
+          initial={() => ({ level: "ward" })}
           submit={t("bedset.create")}
           onSubmit={async (v) => {
             const code = String(v.code).toUpperCase();
@@ -109,12 +123,15 @@ export function BedSettings(): ReactNode {
               <summary>
                 <strong>{b.label}</strong> <span className="muted">{b.code}</span>{" "}
                 {!b.active && <span className="flag">{t("cat.inactive")}</span>}
-                {b.taken && <span className="flag">{t("bedset.occupied")}</span>}
+                {b.taken && <span className="flag">{t("bedset.occupied")}</span>}{" "}
+                <LevelFlag level={b.level} />
               </summary>
+              {b.taken && <p className="muted">{t("icu.level.locked")}</p>}
               <RecordForm
                 draftKey={`bed:${b.code}`}
-                fields={fields}
-                initial={() => inputs(fields, b as unknown as Values)}
+                // Reclasser un lit occupé ferait entrer ou sortir le patient de réanimation sans qu'il ait bougé.
+                fields={b.taken ? fields : [...fields, level]}
+                initial={() => inputs([...fields, level], b as unknown as Values)}
                 submit={t("common.save")}
                 onSubmit={async (v) => {
                   await put(b.code, body(v));

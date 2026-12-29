@@ -11,6 +11,7 @@
   },
   "dependencies": {
     "@chu/events": "workspace:*",
+    "@chu/fhir-types": "workspace:*",
     "fastify": "^5.12.8",
     "jose": "^6.2.15",
     "pg": "^8.23.1",

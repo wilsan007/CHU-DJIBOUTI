@@ -34,6 +34,8 @@ export function setLang(lang: Lang): void {
   listeners.forEach((l) => l());
 }
 
+export const getLang = (): Lang => current;
+
 export function useLang(): Lang {
   return useSyncExternalStore(
     (cb) => {
@@ -49,6 +51,12 @@ export function t(key: string, params: Record<string, string | number> = {}): st
   const text = dictionaries[current][key] ?? key;
   return text.replace(/\{(\w+)\}/g, (_, name: string) => String(params[name] ?? `{${name}}`));
 }
+
+/** Fins de clés qui existent sous ce préfixe, dans l'ordre du dictionnaire (listes de choix tirées des libellés). */
+export const keysUnder = (prefix: string): string[] =>
+  Object.keys(fr)
+    .filter((k) => k.startsWith(prefix))
+    .map((k) => k.slice(prefix.length));
 
 /** Choisit le libellé de la langue courante (catalogues bilingues). */
 export function label(fr: string, ar: string | null | undefined): string {

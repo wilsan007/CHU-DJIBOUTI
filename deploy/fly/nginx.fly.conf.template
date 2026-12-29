@@ -1,5 +1,11 @@
 # Derrière le mandataire de Fly (HTTPS terminé en amont). Variables : API_UPSTREAM, IDP_UPSTREAM (noms .internal de Fly).
 server_tokens off;
+# Listes et code du portail compressés : nettement moins à envoyer sur un réseau lent.
+gzip on;
+gzip_proxied any;
+gzip_vary on;
+gzip_min_length 1024;
+gzip_types application/json application/javascript text/javascript text/css text/csv image/svg+xml;
 limit_req_zone $http_fly_client_ip zone=general:10m rate=20r/s;
 limit_req_zone $http_fly_client_ip zone=otp:10m rate=10r/m;
 map $request_uri $login_key {

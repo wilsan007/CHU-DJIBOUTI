@@ -20,6 +20,7 @@ import {
   standardDosages,
   vitalLimits,
 } from "./clinical.ts";
+import { removeVitalAgeRange, saveVitalAgeRange, vitalAgeRanges } from "./vital-ages.ts";
 
 const Search = z.object({
   q: z.string().trim().min(1).max(100),
@@ -50,6 +51,14 @@ const VitalLimitSchema = z.object({
   validatedBy: z.string().trim().min(2).max(100),
   validatedOn: pastDate,
 });
+/** 150 ans : borne haute d'une tranche « et plus ». */
+const ageDays = z.number().int().min(0).max(54_787);
+const VitalAgeSchema = VitalLimitSchema.partial({ validatedBy: true, validatedOn: true })
+  .extend({ ageMinDays: ageDays, ageMaxDays: ageDays })
+  .refine((v) => (v.validatedBy === undefined) === (v.validatedOn === undefined), {
+    message: "Le nom et la date de validation vont ensemble.",
+    path: ["validatedOn"],
+  });
 const RowId = z.coerce.number().int().positive();
 
 export async function registerClinicalCatalogRoutes(app: FastifyInstance, db: Db): Promise<void> {
@@ -98,6 +107,7 @@ export async function registerClinicalCatalogRoutes(app: FastifyInstance, db: Db
     { preHandler: requirePermission("catalog:read") },
     async () => ({
       limits: [...(await vitalLimits(db)).values()],
+      ages: await vitalAgeRanges(db),
     }),
   );
 
@@ -166,5 +176,43 @@ export async function registerClinicalCatalogRoutes(app: FastifyInstance, db: Db
         (request.params as { kind: string }).kind,
         parseWith(VitalLimitSchema, request.body),
       ),
+  );
+  app.post(
+    "/api/catalog/vital-limits/:kind/ages",
+    { preHandler: requirePermission("catalog:manage") },
+    async (request, reply) =>
+      reply
+        .status(201)
+        .send(
+          await saveVitalAgeRange(
+            db,
+            contextOf(request),
+            (request.params as { kind: string }).kind,
+            parseWith(VitalAgeSchema, request.body),
+          ),
+        ),
+  );
+  app.put(
+    "/api/catalog/vital-limits/:kind/ages/:id",
+    { preHandler: requirePermission("catalog:manage") },
+    async (request) => {
+      const { kind, id } = request.params as { kind: string; id: string };
+      return saveVitalAgeRange(
+        db,
+        contextOf(request),
+        kind,
+        parseWith(VitalAgeSchema, request.body),
+        parseWith(RowId, id),
+      );
+    },
+  );
+  app.delete(
+    "/api/catalog/vital-limits/:kind/ages/:id",
+    { preHandler: requirePermission("catalog:manage") },
+    async (request) => {
+      const { kind, id } = request.params as { kind: string; id: string };
+      await removeVitalAgeRange(db, contextOf(request), kind, parseWith(RowId, id));
+      return { ok: true };
+    },
   );
 }

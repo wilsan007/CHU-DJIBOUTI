@@ -17,14 +17,25 @@ const PATHS = {
   hosp: "M3 5v14M3 15h18v4M21 15v-2.5a3 3 0 0 0-3-3h-7V15M7 12.5a1.8 1.8 0 1 0 0-3.6 1.8 1.8 0 0 0 0 3.6z",
   maternity: "M12 3a3 3 0 1 0 0 6a3 3 0 0 0 0-6M9 21v-5c-2-1-2-6 3-6c6 0 6 7 2 8v3M12 14h.01",
   emergency: "M12 3l9.5 16.5h-19zM12 9.5v5M9.5 12h5",
+  audit:
+    "M6 3h9l4 4v5M6 3v18h6M9 8h5M9 12h4M16.5 19a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM18.7 18.2L21 20.5",
   quality: "M12 3l7 3v5.5c0 4.4-3 8-7 9.5-4-1.5-7-5.1-7-9.5V6zM8.8 12l2.3 2.3 4.2-4.4",
+  // Une feuille de registre : aucun signe religieux.
+  deaths: "M6 3h9l3 3v15H6zM15 3v3h3M9 10.5h6M9 14h6M9 17.5h3",
   security: "M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3M12 14.5v2.5",
   ambulance:
     "M2 16V7h11v9M13 10h4l4 3.5V16h-2M2 16h2M8 16h7M6 18a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM17 18a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM7.5 8.5v4M5.5 10.5h4",
+  sessions:
+    "M6 11V7a3 3 0 0 1 3-3h3v9M6 11H4v6h14v-4h-6M6 17v3M16 17v3M18 4c1.6 2 2.4 3.1 2.4 4.2a2.4 2.4 0 0 1-4.8 0C15.6 7.1 16.4 6 18 4z",
   appointments: "M4 6h16v14H4zM4 10h16M8 3v4M16 3v4M12 12.5v3l2 1.2",
   schedules: "M4 5h16v15H4zM4 9.5h16M9.3 9.5V20M14.6 9.5V20M4 14.7h16",
   child:
     "M12 4a5 5 0 1 0 0 10a5 5 0 0 0 0-10M10 9h.01M14 9h.01M10.5 11.5c1 .7 2 .7 3 0M7 21c0-3 2-5 5-5s5 2 5 5M12 4c0-1 1-2 2-1",
+  theatre: "M4 9h16v2H4zM7 11v3M17 11v3M12 11v9M8 20h8M12 3v3M8.5 6h7",
+  sterilization:
+    "M5 5h14v15H5zM12 16.5a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM8 5V3h8v2M10.5 12.5l1.2 1.2 2-2.2",
+  blood: "M12 3c3.6 4.3 6 7.6 6 10.8A6 6 0 0 1 6 13.8C6 10.6 8.4 7.3 12 3zM12 11v6M9 14h6",
+  kitchen: "M3 17h18M5 17a7 7 0 0 1 14 0M12 10V7.5M10.5 7.5h3M6 20h12",
   material: "M18 3l3 3M19.5 4.5L16 8M13 5l6 6M14.5 6.5l-8 8V18h3.5l8-8M6.5 18L3 21M11 10l1.5 1.5",
   assets:
     "M3 5h12v9H3zM6 18h6M9 14v4M5.5 9.5h2l1.2-2 1.6 4 1-2h1.2M18 9v11M18 14.5h3.5V20M18 17.5h3.5",
@@ -58,6 +69,7 @@ const PATHS = {
   offline:
     "M3 3l18 18M8.5 15.5a5 5 0 0 1 5.5-1M5 12a10 10 0 0 1 4-2.4M13 9a10 10 0 0 1 6 3M2.5 8.5A15 15 0 0 1 6 6.3M10 5a15 15 0 0 1 11.5 3.5M12 19v.1",
   table: "M4 5h16v14H4zM4 10h16M4 14.5h16M10 10v9",
+  downtime: "M6 3h9l4 4v14H6zM14.5 3v4.5H19M9 12h7M9 15.5h7M9 8h2",
   chart: "M4 20h16M7 16v-4M12 16V7M17 16v-6",
 } as const;
 

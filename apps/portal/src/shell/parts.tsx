@@ -1,4 +1,4 @@
-import { useSyncExternalStore, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { setLang, t, useLang } from "../i18n.ts";
 import { Icon, Mark } from "../icons.tsx";
 import { setTheme, THEMES, useTheme, type Theme } from "../theme.ts";
@@ -11,27 +11,6 @@ export function EnvBanner(): ReactNode {
       {text}
     </div>
   ) : null;
-}
-
-/** Poste coupé du réseau : le dire tout de suite évite de croire qu'une action est passée. */
-export function OfflineBanner(): ReactNode {
-  const online = useSyncExternalStore(
-    (cb) => {
-      window.addEventListener("online", cb);
-      window.addEventListener("offline", cb);
-      return () => {
-        window.removeEventListener("online", cb);
-        window.removeEventListener("offline", cb);
-      };
-    },
-    () => navigator.onLine,
-  );
-  return online ? null : (
-    <div className="offline" role="alert">
-      <Icon name="offline" />
-      {t("common.offline")}
-    </div>
-  );
 }
 
 export function LanguageButton(): ReactNode {

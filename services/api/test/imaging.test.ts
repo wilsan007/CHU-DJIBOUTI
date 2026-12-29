@@ -285,3 +285,26 @@ test("F8 : la caisse, le laboratoire et la réception n'ont pas accès à l'imag
   for (const role of ["cashier", "lab", "reception", "direction", "pharmacy"] as const)
     assert.equal((await call(role, "GET", "/api/imaging/requests")).status, 403, role);
 });
+
+test("allergies du patient sur la liste et le détail de l'examen", async () => {
+  const r = await released();
+  const id = r.requests[0]?.id as string;
+  const seen = async () => {
+    const list = await call("imaging", "GET", "/api/imaging/requests", undefined, TECH);
+    const one = await call("imaging", "GET", `/api/imaging/requests/${id}`, undefined, RAD);
+    const row = list.body.requests.find((x: { id: string }) => x.id === id);
+    return [row.allergies, one.body.allergies].map((l: { label: string }[]) =>
+      l.map((a) => a.label),
+    );
+  };
+  assert.deepEqual(await seen(), [[], []]);
+  const add = await call("doctor", "POST", `/api/patients/${r.patient.id}/allergies`, {
+    substanceClass: "iodine",
+    label: "produit de contraste iodé",
+    severity: "severe",
+  });
+  assert.equal(add.status, 201, add.raw);
+  assert.deepEqual(await seen(), [["produit de contraste iodé"], ["produit de contraste iodé"]]);
+  for (const role of ["reception", "cashier"] as const)
+    assert.equal((await call(role, "GET", "/api/imaging/requests")).status, 403, role);
+});

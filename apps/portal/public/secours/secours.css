@@ -1,0 +1,208 @@
+/* Fiches papier de secours (P6-08) : A4, noir et blanc, sans police ni image à charger. Aucune couleur ne porte un sens. */
+@page {
+  size: A4 portrait;
+  margin: 12mm 10mm 14mm;
+  @bottom-left {
+    content: "CHU Djibouti · fiche de secours · ورقة طوارئ";
+    font:
+      9px system-ui,
+      sans-serif;
+  }
+  @bottom-right {
+    content: "Page " counter(page) " / " counter(pages);
+    font:
+      10px system-ui,
+      sans-serif;
+  }
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  font:
+    11px/1.35 system-ui,
+    sans-serif;
+  color: #000;
+  background: #fff;
+  margin: 0;
+}
+h1 {
+  font-size: 17px;
+  margin: 2px 0;
+}
+h3 {
+  font-size: 12px;
+  margin: 8px 0 3px;
+  break-after: avoid;
+}
+p,
+ul,
+ol {
+  margin: 4px 0;
+}
+ul,
+ol {
+  padding-inline-start: 18px;
+}
+small,
+.label {
+  font-size: 9.5px;
+}
+.ar {
+  display: block;
+  direction: rtl;
+  text-align: right;
+}
+.ar-in {
+  display: inline-block;
+  direction: rtl;
+}
+.page {
+  break-after: page;
+}
+.page:last-child {
+  break-after: auto;
+}
+.top {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  border-bottom: 2px solid #000;
+  padding-bottom: 4px;
+}
+.number {
+  border: 2px solid #000;
+  padding: 4px 8px;
+  min-width: 48mm;
+  max-width: 75mm;
+}
+.number strong {
+  display: block;
+  font-size: 15px;
+}
+.limits,
+.note {
+  border: 1px solid #000;
+  padding: 3px 6px;
+}
+.danger {
+  text-decoration: underline;
+}
+.fields {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0 12px;
+  margin-bottom: 6px;
+}
+.field {
+  border-bottom: 1px solid #000;
+  min-height: 9mm;
+  padding-top: 2px;
+}
+.field.wide {
+  grid-column: 1 / -1;
+}
+.field .value {
+  display: block;
+}
+table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.sheet {
+  break-before: page;
+}
+.sheet > thead > tr > td {
+  padding: 0 0 4px;
+}
+.sheet > tbody > tr > td {
+  padding: 0;
+}
+thead {
+  display: table-header-group;
+  break-inside: avoid;
+}
+.grid th,
+.grid td {
+  border: 1px solid #000;
+  padding: 2px 4px;
+  text-align: start;
+  vertical-align: top;
+}
+.grid th {
+  font-size: 9.5px;
+}
+.grid tr {
+  break-inside: avoid;
+}
+.grid .line {
+  width: 9mm;
+  text-align: center;
+  font-weight: 700;
+}
+.grid .time {
+  width: 24mm;
+}
+.grid .who {
+  width: 30mm;
+}
+.grid .result {
+  width: 27mm;
+}
+.write > td {
+  height: 8.5mm;
+}
+.write.tall > td {
+  height: 13mm;
+}
+.write.big > td {
+  height: 20mm;
+}
+.slash {
+  display: block;
+  text-align: center;
+}
+.box {
+  display: inline-block;
+  width: 3.2mm;
+  height: 3.2mm;
+  border: 1px solid #000;
+  vertical-align: middle;
+}
+.tick {
+  display: inline-block;
+  margin-inline-end: 8px;
+  white-space: nowrap;
+}
+.vital {
+  display: inline-block;
+  margin-inline-end: 10px;
+}
+.sign {
+  display: flex;
+  gap: 24px;
+  margin-top: 8mm;
+}
+.sign div {
+  flex: 1;
+  border-top: 1px solid #000;
+}
+.copy {
+  font-weight: 700;
+}
+hr {
+  border: 0;
+  border-top: 1px dashed #000;
+  margin: 4mm 0;
+}
+@media screen {
+  body {
+    max-width: 210mm;
+    margin: 0 auto;
+    padding: 12px;
+  }
+  .page,
+  .sheet {
+    margin-bottom: 24px;
+  }
+}

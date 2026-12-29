@@ -109,7 +109,7 @@ const ticketsOf = async (role, department, status) =>
   ).data;
 
 // ---------------------------------------------------------------------------------------------------------------------
-group("0. Connexion et droits des 14 rôles");
+group("0. Connexion et droits des 15 rôles");
 const ROLES = [
   "reception",
   "cashier",
@@ -122,6 +122,8 @@ const ROLES = [
   "storekeeper",
   "biomedical",
   "quality",
+  "mortuary",
+  "kitchen",
   "hr",
   "direction",
   "admin",
@@ -134,9 +136,17 @@ for (const role of ROLES)
     expect(me[role].permissions.length > 0, "aucune permission");
   });
 await step(
-  "l'espace d'un rôle n'ouvre pas les dossiers d'un autre (RH, magasin, biomédical, direction : pas de patient)",
+  "l'espace d'un rôle n'ouvre pas les dossiers d'un autre (RH, magasin, biomédical, cuisine, direction : pas de patient)",
   async () => {
-    for (const role of ["hr", "storekeeper", "biomedical", "quality", "direction"])
+    for (const role of [
+      "hr",
+      "storekeeper",
+      "biomedical",
+      "quality",
+      "mortuary",
+      "kitchen",
+      "direction",
+    ])
       await denied(role, "GET", "/api/patients?q=Amina");
   },
 );
@@ -932,6 +942,10 @@ const MATRIX = {
       "/api/staff/leaves",
     ],
     no: ["/api/patients?q=Amina", "/api/stock/levels", "/api/billing/invoices"],
+  },
+  kitchen: {
+    ok: ["/api/meals/settings"],
+    no: ["/api/patients?q=Amina", "/api/stays", "/api/beds", "/api/billing/invoices"],
   },
   direction: {
     ok: ["/api/dashboard", "/api/billing/reports/revenue?from=2026-01-01&to=2026-12-31"],

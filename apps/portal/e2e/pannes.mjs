@@ -23,6 +23,8 @@ const USERS = process.env.ONLY?.split(",") ?? [
   "dev-quality",
   "dev-direction",
   "dev-admin",
+  "dev-kitchen",
+  "dev-mortuary",
 ];
 const down = (route) =>
   route.fulfill({ status: 503, contentType: "text/html", body: "<html>503</html>" });

@@ -1,6 +1,6 @@
 import { writeAudit, type RequestContext } from "../../audit/audit.ts";
 import { withTransaction, type Db } from "../../db.ts";
-import { requireActivePatient } from "./interface.ts";
+import { requirePatientFile } from "./interface.ts";
 import { PATIENT_COLUMNS, toPatient, type Patient, type PatientRow } from "./types.ts";
 
 export interface DuplicatePair {
@@ -69,8 +69,8 @@ export async function markDistinct(
 ): Promise<void> {
   await withTransaction(db, async (tx) => {
     const [first, second] = [...ids].sort() as [string, string];
-    const a = await requireActivePatient(tx, first);
-    const b = await requireActivePatient(tx, second);
+    const a = await requirePatientFile(tx, first);
+    const b = await requirePatientFile(tx, second);
     const res = await tx.query(
       `insert into identity.distinct_pairs (first_id, second_id, created_by, created_by_name)
        values ($1, $2, $3, $4) on conflict do nothing`,

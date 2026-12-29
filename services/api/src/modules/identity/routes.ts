@@ -10,7 +10,6 @@ import type { Db } from "../../db.ts";
 import {
   CreatePatientSchema,
   CreateProvisionalSchema,
-  LinkSchema,
   CorrectPatientSchema,
   DistinctSchema,
   DuplicatesSchema,
@@ -23,7 +22,6 @@ import {
   getCard,
   getPatient,
   getPatientByCard,
-  linkProvisional,
   searchPatients,
   setReminderPreference,
 } from "./service.ts";
@@ -151,17 +149,6 @@ export async function registerIdentityRoutes(app: FastifyInstance, db: Db): Prom
     async (request) => {
       const { payload } = request.params as { payload: string };
       return getPatientByCard(db, contextOf(request), payload);
-    },
-  );
-
-  // F1-5 : rattachement d'un dossier provisoire à un vrai dossier.
-  app.post(
-    "/api/patients/:ref/link",
-    { preHandler: requirePermission("patient:link-provisional") },
-    async (request) => {
-      const { ref } = request.params as { ref: string };
-      const { patientId } = parseWith(LinkSchema, request.body);
-      return linkProvisional(db, contextOf(request), ref, patientId);
     },
   );
 

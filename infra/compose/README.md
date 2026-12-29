@@ -1,6 +1,6 @@
 # Docker Compose
 
-`docker-compose.dev.yml` : PostgreSQL, Keycloak, API, Nginx, Prometheus, Grafana. Mots de passe dans `.env` (voir `.env.example`).
+`docker-compose.dev.yml` : PostgreSQL, Keycloak, API, Nginx, Prometheus, Alertmanager, Grafana. Mots de passe dans `.env` (voir `.env.example`).
 
 Premier démarrage : lancer `postgres`, puis dans l'image de l'API (réseau `chu_interne`) `node src/bootstrap-cli.ts` et
 `node src/migrate-cli.ts` (variables : `services/api/src/bootstrap-cli.ts`), puis le reste.

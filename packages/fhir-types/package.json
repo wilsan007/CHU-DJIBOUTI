@@ -1,0 +1,11 @@
+{
+  "name": "@chu/fhir-types",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "description": "Types et contrôles des ressources FHIR R4 exportées (ticket P7-03)",
+  "dependencies": {
+    "zod": "^4.6.7"
+  },
+  "exports": "./src/index.ts"
+}

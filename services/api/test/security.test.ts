@@ -338,3 +338,11 @@ test("production : un réglage d'essai empêche le démarrage, sans écrire aucu
   assert.deepEqual(productionProblems({ ...bad, CHU_ENV: "dev" }), []);
   assert.equal(productionProblems({ CHU_ENV: "prod" }).length, 2, "réglages absents");
 });
+
+test("lecture inhabituelle : parcourir des patients par le journal d'audit alerte aussi", async () => {
+  await setLimits(60, 25, 200);
+  await reads("adm-journal", 26, 5, "audit.read");
+  const told: string[] = [];
+  await detectUnusualReading(db.app, (a) => told.push(a.userId));
+  assert.ok(told.includes("adm-journal"));
+});

@@ -21,6 +21,19 @@
 « Hospitalisation ». Prévenez le médecin, puis cliquez **« Accusé de réception »**. Vous lisez les résultats selon les mêmes règles
 que le médecin (fiche 3).
 
+**Soins de chaque jour** (onglet « Séjours » → le patient)
+
+- **« Soins infirmiers »** : constantes et observation. L'heure s'écrit sur 24 heures (« 830 » donne 08:30) ; vide, c'est
+  maintenant. Une valeur inhabituelle se confirme. Une erreur se **corrige** avec un motif :
+  l'ancienne valeur reste visible, barrée.
+- **« Traitements » → « Prises du jour »** : **« Donné »**, **« Refusé »** ou **« Non donné »** (motif). Un médicament donné sort du stock.
+- **« Rééducation »** : planifiez les séances payées avec un soignant libre, puis « Séance faite ».
+- **« Changer de lit »** : onglet « Séjour », avec un motif.
+
+**Stérilisation** : écran « Stérilisation ». « Cycles » → « Nouveau cycle » → cochez les plateaux → « Lancer le cycle », puis
+enregistrez les trois contrôles et la date limite. Un contrôle non conforme refuse le cycle. **« Rappeler ce cycle »** remet ses
+plateaux à stériliser ; la liste montre les patients opérés avec eux.
+
 **Matériel** : tout ce que vous utilisez (seringue, pansement, perfusion) s'enregistre dans « Matériel utilisé » (patient facultatif + motif).
 
 **Prestations (tickets du service)** : écran **« Prestations »** → choisissez le service → **« Commencer »** la prestation.
@@ -46,6 +59,16 @@ aussi refusée par le serveur. Une correction après la fin crée une révision,
 
 **التحاليل التي طلبتها**: تظهر **القيمة الحرجة** أو العيّنة المرفوضة أعلى شاشتي «الطوارئ» و«الإيواء». أخبر الطبيب ثم اضغط
 **«تأكيد الاستلام»**. تطّلع على النتائج وفق القواعد نفسها المطبقة على الطبيب (البطاقة ٣).
+
+**الرعاية اليومية** (الإقامات ← المريض)
+
+- **«التمريض»**: القياسات والملاحظة. القيمة غير المعتادة تُؤكَّد، والخطأ **يُصحَّح** بسبب وتبقى القيمة القديمة مشطوبة.
+- **«العلاجات» ← «جرعات اليوم»**: **«أعطيت»** أو **«رفض»** أو **«لم تعط»** (مع السبب). الدواء المعطى يخرج من المخزون.
+- **«إعادة التأهيل»**: برمج الجلسات المدفوعة مع معالج متاح ثم «أنجزت الجلسة».
+- **«تغيير السرير»**: في تبويب «الإقامة» مع السبب.
+
+**التعقيم**: شاشة «التعقيم» ← «الدورات» ← «دورة جديدة» ← اختر الصواني ← «بدء الدورة»، ثم سجّل الفحوص الثلاثة وتاريخ الانتهاء. فحص غير
+مطابق يرفض الدورة. **«سحب هذه الدورة»** يعيد صوانيها للتعقيم ويعرض المرضى المعنيين.
 
 **المعدات**: كل ما تستعمله (حقنة، ضمادة، مصل) يُسجَّل في «المعدات المستعملة» (المريض اختياري + السبب).
 

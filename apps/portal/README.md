@@ -44,6 +44,7 @@ node apps/portal/e2e/staff.mjs          # personnel : fiche, licence, planning, 
 node apps/portal/e2e/hosp-imaging.mjs   # hospitalisation (forfait, lit, soins, sortie) et imagerie (examen, image, compte rendu)
 apps/portal/e2e/run-all.sh [groupe]       # tout rejouer, ou un groupe (lit les secrets de la pile de test)
 node apps/portal/e2e/interface.mjs      # palette, raccourcis, thème, session expirée sans perte, coupure réseau, espace patient simulé
+node apps/portal/e2e/coupure.mjs        # serveur arrêté, muet, poste débranché : reprise sans rechargement (CHU_API_CONTROL=<script> pour un vrai arrêt)
 node apps/portal/e2e/responsive.mjs     # 320 à 1920 px, téléphone couché, zoom 200 %, texte 150 % ; français et arabe (ONLY=dev-doctor, SIZES=320,768, LANGS=fr, SHOTS_DIR=…)
 node apps/portal/e2e/pacs.mjs           # imagerie DICOM avec un vrai Orthanc (voir infra/orthanc/README.md pour les variables)
 node apps/portal/e2e/lab-bridge.mjs     # automates ASTM/HL7 simulés → pont → API

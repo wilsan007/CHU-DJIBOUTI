@@ -1040,6 +1040,10 @@ button.chip {
 .care-fields > .wide {
   grid-column: 1 / -1;
 }
+/* Boîte étroite : la date et l'heure du décès se lisent en entier. */
+[data-declare-death] .care-fields {
+  grid-template-columns: 1fr;
+}
 .field-error {
   display: block;
   color: var(--crit);
@@ -1348,4 +1352,140 @@ fieldset[data-arrival] > legend {
   gap: 0 8px;
   margin-block: 8px;
   color: var(--muted);
+}
+/* Suivi du séjour, tournées, bloc, stérilisation */
+.care-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(170px, 100%), 1fr));
+  gap: var(--s3);
+  align-items: end;
+}
+.care-grid :where(input, select) {
+  width: 100%;
+}
+.struck {
+  text-decoration: line-through;
+  color: var(--muted);
+}
+.prose {
+  white-space: pre-wrap;
+}
+.unusual {
+  font-weight: 700;
+  color: var(--warn);
+}
+.reason-box {
+  flex: 1 1 240px;
+  display: grid;
+  gap: var(--s2);
+}
+.day-picker {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: var(--s2);
+  max-width: 340px;
+}
+.day-picker > button {
+  min-width: var(--tap);
+  padding-inline: 12px;
+}
+.day-picker > input {
+  min-width: 10.5rem;
+}
+.day-picker > p {
+  grid-column: 1 / -1;
+  margin: 0;
+  text-align: center;
+}
+.period [data-time] {
+  width: 6.5em;
+}
+.vitals {
+  grid-template-columns: repeat(auto-fill, minmax(min(120px, 100%), 1fr));
+}
+.field-name {
+  display: block;
+  margin-block-end: 6px;
+  font-size: var(--t-sm);
+  font-weight: 600;
+  color: var(--muted);
+}
+.pair {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.pair input {
+  flex: 1 1 0;
+  min-width: 0;
+  padding-inline: 8px;
+}
+.charts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(250px, 100%), 1fr));
+  gap: var(--s4);
+}
+.charts:empty {
+  display: none;
+}
+/* Feuille de soins : les mesures sur une ligne, l'observation et l'auteur dessous. */
+.care-sheet :is(th, td) {
+  padding-inline: 8px;
+}
+.care-sheet th {
+  white-space: normal;
+}
+.care-sheet tbody + tbody {
+  border-block-start: 1px solid var(--line);
+}
+.care-sheet tbody > tr:first-child > td {
+  border-block-end: 0;
+}
+.care-sheet .struck {
+  text-decoration: none;
+}
+.care-sheet .struck :is(tr:first-child > td, .grow) {
+  text-decoration: line-through;
+}
+.care-sheet .sub > td {
+  padding-block-start: 0;
+}
+.care-sheet .sub p {
+  margin: 0 0 4px;
+}
+.dose-done {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2);
+}
+/* Mention « Saisi après une panne » : un badge qui s'ouvre sur la fiche d'origine */
+.paper-mark {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+/* Lien vers une fiche : une cible aussi large qu'un bouton, au doigt */
+[data-file] > a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: var(--tap);
+  min-height: var(--tap);
+}
+
+/* Compte rendu : les retours à la ligne tapés restent */
+.report-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* Séances : deux postes par ligne sur téléphone, la liste du jour reste proche */
+[data-station-map] .bedmap {
+  grid-template-columns: repeat(auto-fill, minmax(min(7.5rem, 100%), 1fr));
+}
+.day-picker + .segmented,
+h2 + .segmented {
+  margin-block-start: 10px;
 }

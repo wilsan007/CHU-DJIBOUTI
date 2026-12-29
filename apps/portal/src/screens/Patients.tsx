@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
-import { api } from "../api.ts";
+import { api, untilLoaded } from "../api.ts";
 import { PatientSearch, showDate, showTime } from "../care.tsx";
 import { t } from "../i18n.ts";
 import {
@@ -70,15 +70,12 @@ function Duplicates(): ReactNode {
   const [comparing, setComparing] = useState<[string, string] | null>(null);
   const [error, setError] = useState<unknown>(null);
   const [notice, setNotice] = useState("");
-  const load = useCallback(() => {
-    api<NonNullable<typeof list>>("/api/patients/duplicates")
-      .then((r) => {
-        setList(r);
-        setError(null);
-      })
-      .catch(setError);
+  const read = useCallback(async () => {
+    setList(await api<NonNullable<typeof list>>("/api/patients/duplicates"));
+    setError(null);
   }, []);
-  useEffect(load, [load]);
+  const load = (): void => void read().catch(setError);
+  useEffect(() => untilLoaded(read, setError), [read]);
 
   if (comparing)
     return (
@@ -232,9 +229,13 @@ function Compare({
   const [error, setError] = useState<unknown>(null);
   const [first, second] = ids;
   useEffect(() => {
-    api<{ patients: Overview[] }>(`/api/patients/compare?a=${first}&b=${second}`)
-      .then((r) => setFiles(r.patients))
-      .catch(setError);
+    return untilLoaded(
+      () =>
+        api<{ patients: Overview[] }>(`/api/patients/compare?a=${first}&b=${second}`).then((r) =>
+          setFiles(r.patients),
+        ),
+      setError,
+    );
   }, [first, second]);
 
   const kept = files?.find((p) => p.id === keep);

@@ -2,19 +2,20 @@ import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 
 import { t, useLang } from "./i18n.ts";
 
 export interface Point {
-  /** AAAA-MM-JJ */
+  /** Jour AAAA-MM-JJ, ou relevé AAAA-MM-JJTHH:MM (heure de Djibouti). */
   date: string;
   value: number | null;
 }
 
 const compact = new Intl.NumberFormat("fr-FR", { notation: "compact", maximumFractionDigits: 1 });
-const shortDay = (d: string): string => `${d.slice(8, 10)}/${d.slice(5, 7)}`;
+const hour = (d: string): string => (d.length > 10 ? ` ${d.slice(11, 16)}` : "");
+const shortDay = (d: string): string => `${d.slice(8, 10)}/${d.slice(5, 7)}${hour(d)}`;
 const longDay = (d: string, lang: string): string =>
-  new Date(`${d}T12:00:00Z`).toLocaleDateString(lang === "ar" ? "ar" : "fr-FR", {
+  new Date(`${d.slice(0, 10)}T12:00:00Z`).toLocaleDateString(lang === "ar" ? "ar" : "fr-FR", {
     weekday: "short",
     day: "numeric",
     month: "long",
-  });
+  }) + hour(d);
 
 /** Pas « rond » (1, 2, 2,5, 5 × 10ⁿ) pour deux à quatre graduations lisibles. */
 function step(span: number): number {
@@ -41,11 +42,14 @@ export function Trend({
   points,
   kind,
   format,
+  measure,
 }: {
   title: string;
   points: Point[];
   kind: "bar" | "line";
   format: (v: number) => string;
+  /** Mesure sans zéro utile (température, pouls) : l'axe se cale sur les valeurs lues. */
+  measure?: boolean;
 }): ReactNode {
   const lang = useLang();
   const box = useRef<HTMLDivElement>(null);
@@ -62,8 +66,8 @@ export function Trend({
   const n = points.length;
   const shown = Math.min(active ?? n - 1, n - 1);
   const values = points.flatMap((p) => (p.value === null ? [] : [p.value]));
-  const min = Math.min(0, ...values);
-  const max = Math.max(1, ...values);
+  const min = measure && values.length > 0 ? Math.min(...values) : Math.min(0, ...values);
+  const max = measure && values.length > 0 ? Math.max(min + 1, ...values) : Math.max(1, ...values);
   const s = step(max - min);
   const lo = Math.floor(min / s) * s;
   const hi = Math.ceil(max / s) * s;
@@ -76,6 +80,7 @@ export function Trend({
     return rtl ? width - v : v;
   };
   const y = (v: number): number => TOP + (1 - (v - lo) / (hi - lo)) * (H - TOP);
+  const floor = y(Math.max(lo, 0));
   const bar = Math.min(24, band - 2);
   const text = (i: number): string => {
     const p = points[i];
@@ -170,7 +175,7 @@ export function Trend({
               <g key={run[0]}>
                 <path
                   className="area"
-                  d={`M${x(run[0] ?? 0)} ${y(0)}L${run.map(at).join("L")}L${x(run.at(-1) ?? 0)} ${y(0)}z`}
+                  d={`M${x(run[0] ?? 0)} ${floor}L${run.map(at).join("L")}L${x(run.at(-1) ?? 0)} ${floor}z`}
                 />
                 <path className="stroke" d={`M${run.map(at).join("L")}`} />
                 {run.length === 1 && (
@@ -188,7 +193,7 @@ export function Trend({
           )}
           {points.map((p, i) =>
             i === 0 || i === n - 1 || i === Math.floor((n - 1) / 2) ? (
-              <text key={p.date} x={x(i)} y={H + 18} textAnchor="middle">
+              <text key={i} x={x(i)} y={H + 18} textAnchor="middle">
                 {shortDay(p.date)}
               </text>
             ) : null,

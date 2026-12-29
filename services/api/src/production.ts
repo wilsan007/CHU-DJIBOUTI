@@ -45,5 +45,9 @@ export function productionProblems(env: NodeJS.ProcessEnv): string[] {
     Boolean(env.PORTAL_JWT_SECRET) && !env.TRUST_PROXY,
     "TRUST_PROXY : sans lui, tous les patients partagent l'adresse de Nginx et la même limite de demandes de code.",
   );
+  check(
+    Boolean(env.FHIR_BASE_URL?.trim()) && !env.FHIR_BASE_URL?.trim().startsWith("https://"),
+    "FHIR_BASE_URL : l'export de données de santé doit passer par https.",
+  );
   return problems;
 }

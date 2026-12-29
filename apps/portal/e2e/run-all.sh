@@ -11,8 +11,8 @@ cd "$(dirname "$0")/../../.."
 E2E=apps/portal/e2e
 
 GROUPES="soins gestion complements pannes ecrans-1 ecrans-2 ecrans-3 ecrans-4"
-soins="smoke lab-pharmacy consultation hosp-imaging lits specialites maternite-enfant urgences-rendez-vous acces-analyses laboratoire ambulances qualite lab-bridge"
-gestion="parcours-complet patient-portal caisse caisse-qr stock staff stock-commandes patients-doublons import-patients catalogues creances dettes biomedical biens direction-admin securite double-authentification interface"
+soins="smoke lab-pharmacy consultation seuils-age hosp-imaging suivi-hospitalisation onglets-sejour fiches-secours repas reanimation lits specialites maternite-enfant urgences-rendez-vous acces-analyses laboratoire ambulances qualite seances sang deces lab-bridge"
+gestion="parcours-complet patient-portal caisse caisse-qr stock staff stock-commandes patients-doublons import-patients catalogues creances dettes biomedical biens direction-admin securite audit-journal double-authentification interface coupure"
 # Écrans et cas que les parcours ci-dessus ne touchent pas (docs/tests/couverture.md).
 complements="catalogues-fiches cas-gestion cas-soins"
 pannes="pannes"
@@ -20,7 +20,7 @@ pannes="pannes"
 REMPLIR="smoke lab-pharmacy hosp-imaging"
 ECRANS="audit-ui responsive click-all"
 roles_1="dev-doctor dev-cashier dev-hr"
-roles_2="dev-nurse dev-direction dev-quality"
+roles_2="dev-nurse dev-direction dev-quality dev-kitchen dev-mortuary"
 roles_3="dev-reception dev-lab dev-biologist dev-imaging"
 roles_4="dev-pharmacy dev-storekeeper dev-biomedical dev-admin patient"
 # Hors des groupes : outils communs, captures, et scénarios qui demandent un autre serveur (Orthanc, Nginx en HTTPS).

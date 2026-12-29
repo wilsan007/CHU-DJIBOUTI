@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
-import { api, type Me } from "../api.ts";
+import { api, type Me, untilLoaded } from "../api.ts";
 import { showTime } from "../care.tsx";
 import { label, t } from "../i18n.ts";
 import { Icon } from "../icons.tsx";
@@ -161,16 +161,18 @@ function One({
   );
   useEffect(() => {
     if (!configure) return;
-    Promise.all([
-      api<{ mappings: Mapping[] }>(`${url}/mappings`),
-      api<{ tests: TestRow[] }>("/api/lab/tests"),
-    ])
-      .then(([m, x]) => {
-        setRows(m.mappings);
-        // Un automate envoie des nombres : une analyse rendue en texte ne peut pas être reliée.
-        setTests(x.tests.filter((y) => y.valueKind === "numeric"));
-      })
-      .catch(setError);
+    return untilLoaded(
+      () =>
+        Promise.all([
+          api<{ mappings: Mapping[] }>(`${url}/mappings`),
+          api<{ tests: TestRow[] }>("/api/lab/tests"),
+        ]).then(([m, x]) => {
+          setRows(m.mappings);
+          // Un automate envoie des nombres : une analyse rendue en texte ne peut pas être reliée.
+          setTests(x.tests.filter((y) => y.valueKind === "numeric"));
+        }),
+      setError,
+    );
   }, [configure, url]);
   const set = (i: number, patch: Partial<Mapping>): void =>
     setRows((rows ?? []).map((r, j) => (j === i ? { ...r, ...patch } : r)));

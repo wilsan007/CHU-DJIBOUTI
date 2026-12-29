@@ -5,6 +5,7 @@ import { nextNumber } from "../../common/numbering.ts";
 import { withTransaction, type Db, type Tx } from "../../db.ts";
 import { DomainError, notFound } from "../../errors.ts";
 import { appendEvent } from "../../events/outbox.ts";
+import { careAllergies } from "../clinical/service.ts";
 import { patientSummaries, relatedPatientIds } from "../identity/interface.ts";
 import { completeTicketIn, startTicketIn, ticketContext } from "../orders/service.ts";
 
@@ -124,9 +125,14 @@ export async function listRequests(
     db,
     res.rows.map((r) => r.patient_id),
   );
+  const allergies = await careAllergies(
+    db,
+    res.rows.map((r) => r.patient_id),
+  );
   const requests = res.rows.map((r) => ({
     ...view(r),
     patient: people.get(r.patient_id) ?? null,
+    allergies: allergies.get(r.patient_id) ?? [],
   }));
   const truncated = res.rows.filter((r) => r.status !== "reported").length > OPEN_WORK_MAX;
   return { requests, truncated };
@@ -391,6 +397,7 @@ export async function getRequest(db: Db, ctx: RequestContext, id: string) {
         ).rows
       : [];
   const person = (await patientSummaries(db, [r.patient_id])).get(r.patient_id) ?? null;
+  const allergies = await careAllergies(db, [r.patient_id]);
   await writeAudit(db as unknown as Tx, ctx, {
     action: "imaging.read",
     entityType: "imaging_request",
@@ -400,6 +407,7 @@ export async function getRequest(db: Db, ctx: RequestContext, id: string) {
   return {
     ...view(r),
     patient: person,
+    allergies: allergies.get(r.patient_id) ?? [],
     reports: reports.map((x) => ({
       version: x.version,
       findings: x.findings,

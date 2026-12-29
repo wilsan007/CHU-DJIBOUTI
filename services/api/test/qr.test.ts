@@ -63,6 +63,7 @@ test("page de la carte : QR décodé = code de la carte, sans donnée personnell
     note: "secret",
     reminderOptOut: false,
     createdAt: new Date().toISOString(),
+    deceasedAt: null,
   });
   const decoded = decodeSvg(svgIn(html, "card"));
   assert.equal(decoded, cardPayload("000321"));

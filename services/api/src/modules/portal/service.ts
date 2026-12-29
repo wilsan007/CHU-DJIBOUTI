@@ -219,7 +219,8 @@ export async function authenticatePatient(
   );
   if (!row.rowCount) throw denied();
   const summary = (await patientSummaries(db, [sub])).get(sub);
-  if (!summary || summary.id !== sub) throw denied(); // dossier fusionné : se reconnecter avec le dossier conservé
+  // Dossier fusionné : se reconnecter avec le dossier conservé. Patient décédé : plus d'accès.
+  if (!summary || summary.id !== sub || summary.deceasedAt) throw denied();
   return { patientId: sub, sid };
 }
 
@@ -230,6 +231,18 @@ export const patientCtx = (patientId: string, requestId: string): RequestContext
 
 export async function logout(db: Db, session: PatientSession): Promise<void> {
   await db.query("update portal.sessions set revoked_at = now() where id = $1", [session.sid]);
+}
+
+/** Coupe les connexions ouvertes et les codes en attente de ces dossiers. */
+export async function closeAccessIn(tx: Tx, patientIds: readonly string[]): Promise<void> {
+  await tx.query(
+    "update portal.sessions set revoked_at = now() where patient_id = any($1::uuid[]) and revoked_at is null",
+    [patientIds],
+  );
+  await tx.query(
+    "update portal.otp_challenges set consumed_at = now() where patient_id = any($1::uuid[]) and consumed_at is null",
+    [patientIds],
+  );
 }
 
 /* ------------------------------------------------------------------ données du patient connecté */

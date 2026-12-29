@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
-import { api, type Me } from "../api.ts";
+import { api, type Me, untilLoaded } from "../api.ts";
+import { showDay } from "../inpatient.tsx";
 import { label, t } from "../i18n.ts";
 import { Icon } from "../icons.tsx";
 import {
+  Capped,
   Btn,
   Empty,
   ErrorBox,
@@ -17,6 +19,7 @@ import {
   useDraft,
   useLive,
 } from "../ui.tsx";
+import { Planning } from "./Planning.tsx";
 
 const CATEGORIES = [
   "physician",
@@ -82,14 +85,12 @@ interface Leave {
   reason: string | null;
 }
 
-type Tab = "members" | "roster" | "leaves";
+type Tab = "members" | "roster" | "planning" | "leaves";
 
 function useDepartments(): Department[] {
   const [list, setList] = useState<Department[]>([]);
   useEffect(() => {
-    api<Department[]>("/api/catalog/departments")
-      .then(setList)
-      .catch(() => setList([]));
+    return untilLoaded(() => api<Department[]>("/api/catalog/departments").then(setList));
   }, []);
   return list;
 }
@@ -105,7 +106,7 @@ const localHour = (iso: string): string =>
 export function Staff({ me }: { me: Me }): ReactNode {
   const [tab, setTab] = useState<Tab>("members");
   const tabs: Tab[] = me.permissions.includes("leave:approve")
-    ? ["members", "roster", "leaves"]
+    ? ["members", "roster", "planning", "leaves"]
     : ["members"];
   return (
     <section>
@@ -119,6 +120,7 @@ export function Staff({ me }: { me: Me }): ReactNode {
       />
       {tab === "members" && <Members canManage={me.permissions.includes("staff:manage")} />}
       {tab === "roster" && <Roster />}
+      {tab === "planning" && <Planning />}
       {tab === "leaves" && <Leaves />}
     </section>
   );
@@ -150,6 +152,7 @@ function Members({ canManage }: { canManage: boolean }): ReactNode {
         list={
           <>
             <ErrorBox error={live.error} />
+            <Capped list="staff" count={live.data?.length} />
             <SearchBox
               aria-label={t("staff.search")}
               value={q}
@@ -418,16 +421,11 @@ function MemberPanel({
   const [account, setAccount] = useState("");
   const [q, setQ] = useState({ kind: "diploma", title: "", number: "", expiresOn: "" });
 
-  const load = useCallback(async () => {
-    try {
-      setM(await api<Member>(`/api/staff/${id}`));
-    } catch (e) {
-      setError(e);
-    }
+  const read = useCallback(async () => {
+    setM(await api<Member>(`/api/staff/${id}`));
   }, [id]);
-  useEffect(() => {
-    void load();
-  }, [load]);
+  const load = useCallback(() => read().catch(setError), [read]);
+  useEffect(() => untilLoaded(read, setError), [read]);
 
   const run = async (fn: () => Promise<void>): Promise<void> => {
     setError(null);
@@ -459,7 +457,7 @@ function MemberPanel({
           <p className="muted">
             {[
               m.phone,
-              `${t("staff.hiredOn")} : ${m.hiredOn}`,
+              `${t("staff.hiredOn")} : ${showDay(m.hiredOn ?? "")}`,
               m.userId && `${t("staff.linked")} : ${m.userId}`,
             ]
               .filter(Boolean)
@@ -473,7 +471,7 @@ function MemberPanel({
                   <strong>{t(`staff.qualification.kind.${x.kind}`)}</strong> {x.title} {x.number}{" "}
                   {x.expiresOn && (
                     <span className="muted">
-                      · {t("staff.qualification.expires")} {x.expiresOn}
+                      · {t("staff.qualification.expires")} {showDay(x.expiresOn)}
                     </span>
                   )}
                 </span>
@@ -630,9 +628,9 @@ function Roster(): ReactNode {
   const departments = useDepartments();
   const [dept, setDept] = useState("CONS");
   const [from, setFrom] = useState(new Date().toISOString().slice(0, 10));
-  const [shifts, setShifts] = useState<Shift[]>([]);
+  const [shifts, setShifts] = useState<Shift[] | null>(null);
   const [members, setMembers] = useState<Member[]>([]);
-  const [duty, setDuty] = useState<Shift[]>([]);
+  const [duty, setDuty] = useState<Shift[] | null>(null);
   const [f, setF] = useState({
     memberId: "",
     kind: "day",
@@ -643,30 +641,30 @@ function Roster(): ReactNode {
   const [error, setError] = useState<unknown>(null);
   const [notice, setNotice] = useState("");
 
-  const load = useCallback(async () => {
-    try {
-      const to = new Date(Date.parse(`${from}T00:00:00Z`) + 7 * 86_400_000)
-        .toISOString()
-        .slice(0, 10);
-      const [s, o] = await Promise.all([
-        api<{ shifts: Shift[] }>(
-          `/api/staff/shifts?from=${encodeURIComponent(instant(from, "0"))}&to=${encodeURIComponent(instant(to, "0"))}&department=${dept}`,
-        ),
-        api<{ onDuty: Shift[] }>(`/api/staff/on-duty?department=${dept}`),
-      ]);
-      setShifts(s.shifts);
-      setDuty(o.onDuty);
-    } catch (e) {
-      setError(e);
-    }
+  const read = useCallback(async () => {
+    const to = new Date(Date.parse(`${from}T00:00:00Z`) + 7 * 86_400_000)
+      .toISOString()
+      .slice(0, 10);
+    const [s, o] = await Promise.all([
+      api<{ shifts: Shift[] }>(
+        `/api/staff/shifts?from=${encodeURIComponent(instant(from, "0"))}&to=${encodeURIComponent(instant(to, "0"))}&department=${dept}`,
+      ),
+      api<{ onDuty: Shift[] }>(`/api/staff/on-duty?department=${dept}`),
+    ]);
+    setShifts(s.shifts);
+    setDuty(o.onDuty);
   }, [from, dept]);
+  const load = useCallback(() => read().catch(setError), [read]);
   useEffect(() => {
-    void load();
-  }, [load]);
+    // Les gardes d'une autre semaine ou d'un autre service ne restent jamais sous le nouveau titre.
+    setShifts(null);
+    setDuty(null);
+    return untilLoaded(read, setError);
+  }, [read]);
   useEffect(() => {
-    api<{ staff: Member[] }>("/api/staff?status=active")
-      .then((r) => setMembers(r.staff))
-      .catch(() => setMembers([]));
+    return untilLoaded(() =>
+      api<{ staff: Member[] }>("/api/staff?status=active").then((r) => setMembers(r.staff)),
+    );
   }, []);
 
   const add = async (): Promise<void> => {
@@ -733,18 +731,18 @@ function Roster(): ReactNode {
         </div>
         <h2>{t("staff.roster.onDuty")}</h2>
         <ul className="chips" data-onduty>
-          {duty.map((d) => (
+          {duty?.map((d) => (
             <li key={d.id} className="badge go">
               {d.name}
             </li>
           ))}
         </ul>
-        {duty.length === 0 && <p className="muted">{t("staff.roster.nobody")}</p>}
+        {duty?.length === 0 && <p className="muted">{t("staff.roster.nobody")}</p>}
         <h2>{t("staff.roster.week")}</h2>
-        {shifts.length === 0 && <Empty icon="mySpace">{t("staff.roster.empty")}</Empty>}
+        {shifts?.length === 0 && <Empty icon="mySpace">{t("staff.roster.empty")}</Empty>}
         <ScrollTable>
           <table className="table" data-roster>
-            {shifts.length > 0 && (
+            {shifts && shifts.length > 0 && (
               <thead>
                 <tr>
                   <th>{t("staff.roster.date")}</th>
@@ -756,9 +754,9 @@ function Roster(): ReactNode {
               </thead>
             )}
             <tbody>
-              {shifts.map((s) => (
+              {shifts?.map((s) => (
                 <tr key={s.id} data-shift={s.name}>
-                  <td className="nowrap">{localDay(s.startsAt)}</td>
+                  <td className="nowrap">{showDay(localDay(s.startsAt))}</td>
                   <td className="nowrap">
                     {localHour(s.startsAt)}–{localHour(s.endsAt)}
                   </td>
@@ -876,7 +874,7 @@ function Leaves(): ReactNode {
             <strong>{l.name}</strong> · {t(`staff.leave.kind.${l.kind}`)}
             <br />
             <span className="muted">
-              {t("common.period", { from: l.startsOn, to: l.endsOn })}
+              {t("common.period", { from: showDay(l.startsOn), to: showDay(l.endsOn) })}
               {l.reason && ` · ${l.reason}`}
             </span>
           </p>

@@ -106,7 +106,7 @@ try {
     await list.locator("xpath=following-sibling::div[1]//input[@type='date']").fill("2031-05-01");
     await written(page, list.locator("xpath=following-sibling::div[1]//button"));
     const mine = list.locator(`[data-qualification='Diplôme ${suffix}']`);
-    await mine.getByText("2031-05-01").waitFor();
+    await mine.getByText("01/05/2031").waitFor();
     await written(page, mine.locator("button"));
     await mine.locator(".flag.critical").waitFor();
     await page.context().close();

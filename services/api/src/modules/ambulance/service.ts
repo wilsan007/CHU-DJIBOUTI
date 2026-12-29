@@ -3,7 +3,7 @@ import { toCsv } from "../../common/csv.ts";
 import { formatLocal, localDays } from "../../common/time.ts";
 import { withTransaction, type Db, type Tx } from "../../db.ts";
 import { DomainError, notFound } from "../../errors.ts";
-import { patientSummaries, requireActivePatient } from "../identity/interface.ts";
+import { patientSummaries, requirePatientFile } from "../identity/interface.ts";
 import { availability } from "../staff/service.ts";
 import {
   ACTIVE,
@@ -394,7 +394,7 @@ export async function updateMission(db: Db, ctx: RequestContext, id: string, inp
         409,
       );
     if (input.patientId && input.patientId !== before.patient_id)
-      await requireActivePatient(tx, input.patientId);
+      await requirePatientFile(tx, input.patientId);
     const res = await tx.query<MissionRow>(
       `update ambulance.missions set kind = $2, urgent = $3, planned_for = $4, place = $5, to_emergency = $6, destination = $7,
          reason = $8, caller_name = $9, caller_phone = $10, patient_id = $11, sex = $12, estimated_age = $13, person_note = $14,

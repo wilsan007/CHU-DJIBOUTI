@@ -17,11 +17,16 @@ export const ROLES = [
   "storekeeper",
   "biomedical",
   "quality",
+  "mortuary",
+  "kitchen",
   "hr",
   "direction",
   "admin",
 ] as const;
-export type Role = (typeof ROLES)[number];
+type AgentRole = (typeof ROLES)[number];
+/** Comptes de service, jamais donnés à une personne : `fhir` lit l'export FHIR (P7-03) et n'a aucun autre droit. */
+export const SERVICE_ROLES = ["fhir"] as const;
+export type Role = AgentRole | (typeof SERVICE_ROLES)[number];
 
 export const PERMISSIONS = [
   "patient:read",
@@ -76,9 +81,31 @@ export const PERMISSIONS = [
   "biomedical:report",
   "biomedical:manage",
   "ambulance:manage",
+  "session:read",
+  "session:prescribe",
+  "session:plan",
+  "session:run",
   "incident:report",
   "quality:manage",
   "infection:write",
+  "mortuary:manage",
+  "death:read",
+  "death:cause",
+  "death:void",
+  "blood:read",
+  "blood:prescribe",
+  "blood:work",
+  "blood:release",
+  "blood:transfuse",
+  "blood:configure",
+  "inpatient:prescribe",
+  "inpatient:administer",
+  "theatre:read",
+  "theatre:manage",
+  "theatre:configure",
+  "sterilization:manage",
+  "meals:order",
+  "meals:manage",
   "stock:read",
   "stock:manage",
   "stock:consume",
@@ -96,10 +123,13 @@ export const PERMISSIONS = [
   "staff:roster",
   "leave:approve",
   "admin:manage",
+  "fhir:read",
+  "downtime:use",
+  "downtime:manage",
 ] as const;
 export type Permission = (typeof PERMISSIONS)[number];
 
-const BASE_ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
+const BASE_ROLE_PERMISSIONS: Record<AgentRole, readonly Permission[]> = {
   reception: [
     "patient:read",
     "patient:create",
@@ -114,6 +144,7 @@ const BASE_ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
     "queue:manage",
     // L'appel arrive au standard ou aux urgences : la réception, l'infirmier et le médecin suivent les ambulances.
     "ambulance:manage",
+    "downtime:use",
   ],
   // La caisse encaisse, valide les paiements, remet le bon de prestations et corrige par avoir.
   cashier: [
@@ -127,6 +158,8 @@ const BASE_ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
     "billing:claims",
     "order:read",
     "voucher:print",
+    // Panne : fiches vierges et ressaisie de ce que chacun a le droit de faire en temps normal, rien de plus.
+    "downtime:use",
   ],
   doctor: [
     "patient:read",
@@ -153,12 +186,31 @@ const BASE_ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
     "stay:read",
     "stay:manage",
     "stay:discharge",
+    // Traitements, notes de tournée, compte rendu, comptes rendus opératoires : actes du médecin.
+    "inpatient:prescribe",
+    "inpatient:administer",
+    "theatre:read",
+    "theatre:manage",
     "appointment:read",
     "appointment:book",
     "queue:read",
     "queue:manage",
     "ambulance:manage",
     "infection:write",
+    // Cause d'un décès : les médecins seuls (Q42).
+    "death:read",
+    "death:cause",
+    // Banque du sang : demander, décider une urgence vitale sans épreuve, vérifier au lit.
+    "blood:read",
+    "blood:prescribe",
+    "blood:transfuse",
+    // Régime, jeûne, commande et distribution des repas ; la préparation est à la cuisine.
+    "meals:order",
+    "downtime:use",
+    // Dialyse et chimiothérapie : le médecin décide le programme ; l'infirmier installe, surveille et termine la séance.
+    "session:read",
+    "session:prescribe",
+    "session:plan",
   ],
   nurse: [
     "patient:read",
@@ -180,10 +232,21 @@ const BASE_ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
     "stay:read",
     "stay:manage",
     "stay:admit",
+    "inpatient:administer",
+    "theatre:read",
+    "theatre:manage",
+    "sterilization:manage",
     "queue:read",
     "queue:manage",
     "ambulance:manage",
     "infection:write",
+    "blood:read",
+    "blood:transfuse",
+    "meals:order",
+    "downtime:use",
+    "session:read",
+    "session:plan",
+    "session:run",
   ],
   lab: [
     "patient:read",
@@ -192,6 +255,8 @@ const BASE_ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
     "lab:validate-tech",
     "ticket:work",
     "stock:consume",
+    "blood:read",
+    "blood:work",
   ],
   biologist: [
     "patient:read",
@@ -201,6 +266,10 @@ const BASE_ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
     "lab:configure",
     "ticket:work",
     "stock:consume",
+    // Le biologiste seul sort une poche de quarantaine, annule un résultat, clôt un rappel et lève un blocage.
+    "blood:read",
+    "blood:work",
+    "blood:release",
   ],
   imaging: ["patient:read", "imaging:read", "imaging:write", "ticket:work", "stock:consume"],
   pharmacy: [
@@ -229,6 +298,10 @@ const BASE_ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
   biomedical: ["catalog:read", "biomedical:manage"],
   // La cellule qualité lit les déclarations et les infections (nom et lit du patient concerné), jamais un dossier de soins.
   quality: ["catalog:read", "quality:manage"],
+  // La morgue voit le nom, la date, le lieu et la place des corps ; jamais la cause du décès ni un dossier de soins.
+  mortuary: ["catalog:read", "mortuary:manage", "death:read"],
+  // La cuisine voit le lit, le régime et les allergies alimentaires, jamais un dossier ni un diagnostic (décision D-15).
+  kitchen: ["meals:manage"],
   // La direction ne voit que des chiffres agrégés, jamais un dossier. Sur les créances : des montants et des numéros de facture.
   // Elle relit les accès d'urgence aux analyses : le motif et le numéro de dossier, sans nom ni résultat (Q40).
   direction: [
@@ -255,11 +328,19 @@ const BASE_ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
     "order:read",
     "appointment:read",
     "schedule:manage",
+    "theatre:configure",
     "audit:read",
     "security:alerts",
     "stock:recipes",
     "asset:manage",
+    // Déclaration de décès faite par erreur : annulée par l'administration seule, avec un motif.
+    "death:read",
+    "death:void",
     "admin:manage",
+    // Réglages et mise en service de la banque du sang ; aucun accès aux demandes ni aux poches.
+    "blood:configure",
+    "downtime:use",
+    "downtime:manage",
   ],
 };
 
@@ -269,8 +350,9 @@ const BASE_ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
  * Tout le monde, direction comprise, peut déclarer un événement indésirable.
  * Les données personnelles des agents restent aux ressources humaines (`staff:manage`).
  */
-export const ROLE_PERMISSIONS = Object.fromEntries(
-  ROLES.map((role): [Role, readonly Permission[]] => [
+export const ROLE_PERMISSIONS = Object.fromEntries([
+  ["fhir", ["fhir:read"]],
+  ...ROLES.map((role): [Role, readonly Permission[]] => [
     role,
     role === "direction"
       ? [...BASE_ROLE_PERMISSIONS[role], "incident:report"]
@@ -284,7 +366,7 @@ export const ROLE_PERMISSIONS = Object.fromEntries(
           "incident:report",
         ],
   ]),
-) as Record<Role, readonly Permission[]>;
+]) as Record<Role, readonly Permission[]>;
 
 /**
  * Services qu'un rôle peut servir : un technicien de laboratoire ne voit pas les tickets de l'imagerie.
@@ -295,6 +377,8 @@ export const DEPARTMENT_ACCESS: Partial<Record<Role, readonly string[]>> = {
   biologist: ["LAB"],
   imaging: ["IMG"],
   nurse: ["HOSP"],
+  // Le chirurgien commence et termine l'intervention depuis l'écran du bloc.
+  doctor: ["BLOC"],
   pharmacy: ["PHARM"],
 };
 
@@ -306,7 +390,7 @@ export const DEPARTMENT_ACCESS: Partial<Record<Role, readonly string[]>> = {
 const SPECIALIST_DEPARTMENTS: readonly string[] = ["LAB", "IMG", "PHARM"];
 
 export function isRole(value: string): value is Role {
-  return (ROLES as readonly string[]).includes(value);
+  return [...ROLES, ...SERVICE_ROLES].some((role) => role === value);
 }
 
 export function can(roles: readonly Role[], permission: Permission): boolean {

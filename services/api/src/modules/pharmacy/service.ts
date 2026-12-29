@@ -3,6 +3,7 @@ import { nextNumber } from "../../common/numbering.ts";
 import { withTransaction, type Db, type Tx } from "../../db.ts";
 import { DomainError, notFound } from "../../errors.ts";
 import { appendEvent } from "../../events/outbox.ts";
+import { isDeceased } from "../identity/interface.ts";
 import { checkThreshold, requireDepot, today, usableTotal, move } from "../stock/service.ts";
 
 const person = (ctx: RequestContext) => ({ userId: ctx.user.id, name: ctx.user.name });
@@ -124,6 +125,12 @@ export async function dispense(db: Db, ctx: RequestContext, input: DispenseInput
       throw new DomainError(
         "already_dispensed",
         "Cette ordonnance a déjà été entièrement servie.",
+        409,
+      );
+    if (await isDeceased(tx, rx.patient_id))
+      throw new DomainError(
+        "patient_deceased",
+        "Ce patient est déclaré décédé : ses médicaments ne sont plus à délivrer.",
         409,
       );
 

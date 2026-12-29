@@ -9,14 +9,15 @@
 import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
-import { chromium, login, PORTAL } from "./lib.mjs";
+import { chromium, login, PORTAL, settled } from "./lib.mjs";
 
 const require = createRequire(import.meta.url);
 const AXE = readFileSync(require.resolve("axe-core/axe.min.js"), "utf8");
 /** Une partie seulement (ONLY=dev-nurse MODES=bureau-fr), pour lancer plusieurs parties en même temps. */
 const pick = (name) => process.env[name]?.split(",");
 const OUT = process.env.AUDIT_OUT ?? "/tmp/audit-ui.json";
-const USERS = [
+// ONLY=dev-doctor,dev-nurse limite la passe : un processus par groupe de rôles va plus vite.
+const USERS = process.env.ONLY?.split(",") ?? [
   "dev-reception",
   "dev-cashier",
   "dev-doctor",
@@ -29,6 +30,8 @@ const USERS = [
   "dev-hr",
   "dev-biomedical",
   "dev-quality",
+  "dev-mortuary",
+  "dev-kitchen",
   "dev-direction",
   "dev-admin",
 ];
@@ -47,6 +50,7 @@ const add = (f) => findings.push(f);
 
 async function auditPage(page, ctx, collected) {
   await page.addScriptTag({ content: AXE }).catch(() => {});
+  await settled(page).catch(() => {});
   const violations = await page
     .evaluate(async () => {
       const r = await axe.run(document, {
@@ -176,7 +180,8 @@ try {
         await page.waitForTimeout(900);
         const screen = (await nav.nth(i).textContent())?.trim();
         await auditView(page, { mode: mode.name, role: user, screen }, collected);
-        const tabs = page.locator(".subtabs button");
+        // Onglets de l'écran ; ceux d'un dossier ouvert ont leur propre contrôle (onglets-sejour.mjs).
+        const tabs = page.locator(".subtabs:not(.detail-pane .subtabs) button");
         const tc = await tabs.count();
         for (let j = 0; j < tc; j += 1) {
           await tabs.nth(j).click();

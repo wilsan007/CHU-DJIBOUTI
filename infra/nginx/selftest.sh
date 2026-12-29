@@ -27,6 +27,8 @@ grep -qi "cache-control: no-cache" <<<"$H" && ok "page d'entrée jamais mise en 
 asset="$(ls apps/portal/dist/assets | grep '\.js$' | head -1)"
 A="$($C -D - -o /dev/null "https://localhost:8443/assets/$asset")"
 grep -qi "cache-control: max-age=315360000" <<<"$A" && ok "fichiers à empreinte mis en cache longtemps" || fail "fichiers à empreinte non mis en cache"
+Z="$($C -H 'Accept-Encoding: gzip' -D - -o /dev/null "https://localhost:8443/assets/$asset")"
+grep -qi "content-encoding: gzip" <<<"$Z" && ok "fichiers du portail compressés" || fail "fichiers du portail non compressés"
 grep -qi "x-content-type-options: nosniff" <<<"$A" && grep -qi "strict-transport" <<<"$A" || fail "en-têtes de sécurité perdus sur /assets"; ok "en-têtes de sécurité conservés sur les fichiers statiques"
 [ "$($C -o /dev/null -w '%{http_code}' https://localhost:8443/une/route/du/portail)" = "200" ] && ok "routes du portail servies (repli sur index.html)" || fail "routes du portail non servies"
 [ "$($C -o /dev/null -w '%{http_code}' https://localhost:8443/api/me)" = "401" ] && ok "API atteinte à travers le proxy (401 sans jeton)" || fail "API non atteinte à travers le proxy"

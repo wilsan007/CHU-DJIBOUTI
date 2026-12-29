@@ -144,6 +144,13 @@ patient actif ; dossier du bébé retrouvé depuis la mère ; 403 pour `receptio
 
 **Migration** : `0037_blood_bank.sql`. Module `blood`. Décision D-09. **Relecture obligatoire par le responsable de la transfusion avant tout usage.**
 
+> **Fait, livré éteint.** Écran « Banque du sang », onglet « Transfusion » du séjour, réglages dans « Catalogues ». En plus du texte ci-dessous : examens du don et
+> sortie de quarantaine par le biologiste, retour et élimination d'une poche, rappel d'un don, blocage et déblocage d'une demande, histoire de chaque poche.
+> Choix faits : les deux déterminations du groupe viennent de **deux prélèvements** ; la première reste cachée ; l'épreuve est exigée pour tous les produits ; la
+> seconde personne confirme avec **son propre compte** ; l'urgence vitale lève l'épreuve **et rien d'autre** ; deux dossiers aux groupes différents ne se fusionnent
+> pas ; un groupe déclaré ailleurs (maternité) n'est jamais utilisé. Les globules rouges suivent la règle ABO et rhésus, écrite dans la base ; le plasma et les
+> plaquettes attendent une table validée. Aucune durée, aucun délai, aucun examen n'est fourni : sans eux, l'action bloque et le dit. Questions : Q44 et Q45.
+
 | Table                  | Contenu                                                                                                                                                        |
 | ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `blood.units`          | numéro de poche **unique**, produit, groupe et rhésus, date de péremption, statut (`quarantine`, `available`, `reserved`, `issued`, `transfused`, `discarded`) |
@@ -167,6 +174,11 @@ poche au patient et du patient aux poches.
 ## P4-06 : réanimation
 
 Prérequis : P2-02, P2-04. **Migration** : `0038_icu.sql`. Décision D-10.
+
+> **Fait.** Onglet « Surveillance 24 h » du séjour. En plus du texte ci-dessous : liste de surveillance réglable (`catalog.icu_items`), livrée avec des
+> noms seulement, sans borne ni score, « à valider » ; dispositifs posés et retirés (`nursing.device_events`) ; relève à recevoir par une autre personne
+> (`nursing.handovers`). L'entrée et la sortie de réanimation se lisent sur les changements de lit : rien n'est saisi à part. Le niveau d'un lit occupé ne
+> change pas. Une correction est une ligne de plus ; une annulation est une correction sans valeur. Un score éventuel est saisi, jamais calculé.
 
 - Lits : colonne `hosp.beds.level` (`ward`, `intermediate`, `icu`).
 - `nursing.fluid_balance` : entrée ou sortie, type, volume en ml, heure ; ajout seul. Bilan par 24 heures, à partir d'une heure réglable.

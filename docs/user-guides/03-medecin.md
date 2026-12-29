@@ -8,7 +8,8 @@
    comptes rendus d'imagerie, messages du laboratoire.
 2. **Commencer la consultation** : motif, examen clinique, notes. « Enregistrer le brouillon » à tout moment. Si un collègue a
    modifié le dossier en même temps, l'écran affiche les deux versions : comparez puis « Garder ma version » ou « Reprendre la version enregistrée ».
-3. **Constantes** : mesure + valeur. Une valeur inhabituelle demande « je confirme la mesure » ; une valeur impossible est refusée.
+3. **Constantes** : mesure + valeur. Une valeur inhabituelle demande « je confirme la mesure » et montre les valeurs
+   habituelles **pour l'âge du patient**, si le CHU les a validées ; une valeur impossible est refusée.
 4. **Diagnostics** : cherchez par code ou mot (sans accents), le premier est le diagnostic **principal**.
 5. **Ordonnance** : médicament, **voie** (à choisir chaque fois), dose, jours. Le système vérifie **allergies et interactions** ; une alerte demande une
    **justification écrite** pour continuer. « Signer » : l'ordonnance reçoit un code QR pour la pharmacie.
@@ -35,6 +36,24 @@ enregistré à votre nom.
 **Hospitaliser** : écran « Hospitalisation » → « Nouveau séjour » (voir fiche infirmier).
 
 **Maternité, enfant et vaccins** : écrans « Maternité » et « Carnet de l'enfant » (fiche 13).
+
+**Suivre un hospitalisé** (écran « Hospitalisation »)
+
+- **« Tournées »** → « Planifier une tournée » : unité, heures, médecin, infirmier. Une personne prise ailleurs est grisée, avec
+  la raison. Puis, patient par patient : **« Écrire la note de visite »**, qui le marque « vu ».
+- **« Séjours »** → le patient → onglets **Notes du médecin**, **Traitements** (les traitements en cours d'abord ; **« Prescrire »** ouvre
+  la saisie : médicament ou soin, heures ou « Si besoin » ; arrêt avec motif), **Rééducation** (payée d'abord), **Résultats**, **Compte rendu** (brouillon, puis signature définitive et impression).
+
+**Opérer** (écran « Bloc opératoire »)
+
+1. L'acte du bloc est demandé puis payé : l'opération apparaît dans **« À programmer »**.
+2. Choisissez la salle, les heures, l'équipe et les plateaux (ou « Opération sans plateau », avec la raison), puis
+   **« Enregistrer le programme »**.
+3. Onglet **« Contrôles »** : signez « Avant l'anesthésie » et « Avant l'incision », puis **« Démarrer l'opération »**. Un plateau non stérile
+   ou périmé bloque le départ.
+4. Onglet **« Matériel »** : ajoutez **chaque médicament et chaque matériel utilisés** : ils sortent du stock tout de suite.
+5. Onglet **« Contrôles »** : signez le contrôle de sortie, puis **« Terminer l'opération »**. Le compte rendu s'écrit dans
+   l'onglet **« Comptes rendus »**.
 
 ## العربية
 
@@ -65,6 +84,15 @@ enregistré à votre nom.
 **الإيواء**: شاشة «الاستشفاء» ← «إقامة جديدة» (انظر بطاقة الممرض).
 
 **الأمومة والطفل واللقاحات**: شاشتا «الأمومة» و«دفتر الطفل» (البطاقة ١٣).
+
+**متابعة المريض المقيم** (شاشة «الإيواء»)
+
+- **«الجولات»** ← «برمجة جولة»: الوحدة والساعات والطبيب والممرض. الشخص المشغول يظهر معطّلًا مع السبب. ثم لكل مريض:
+  **«كتابة ملاحظة الزيارة»**.
+- **الإقامات** ← المريض ← تبويبات **ملاحظات الطبيب** و**العلاجات** و**إعادة التأهيل** (تُدفع أولًا) و**النتائج** و**التقرير** (مسودة ثم توقيع نهائي).
+
+**العمليات** (شاشة «غرفة العمليات»): برمج القاعة والساعات والفريق والصواني، وقّع التحقق قبل التخدير وقبل الشق، ثم **«بدء العملية»**.
+الصينية غير المعقمة تمنع البدء. أضف **كل دواء ومادة مستعملة**: تخرج من المخزون فورًا. وقّع تحقق الخروج ثم أنهِ العملية ووقّع التقرير.
 
 ## Pièces jointes
 

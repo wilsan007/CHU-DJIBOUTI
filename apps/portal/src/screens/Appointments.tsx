@@ -12,7 +12,7 @@ import {
   type Practitioner,
   type Slot,
 } from "../agenda.tsx";
-import { api } from "../api.ts";
+import { api, untilLoaded } from "../api.ts";
 import { PatientSearch, showDate, showTime, todayLocal } from "../care.tsx";
 import { label, t } from "../i18n.ts";
 import {
@@ -26,6 +26,7 @@ import {
   Tabs,
   confirmAction,
   useLiveFor,
+  Deceased,
 } from "../ui.tsx";
 
 interface Department {
@@ -45,7 +46,7 @@ interface Waiting {
   offeredSlot: string | null;
   offeredPractitionerId: string | null;
   expired: boolean;
-  patient: { name: string; identifier: string } | null;
+  patient: { name: string; identifier: string; deceasedAt?: string | null } | null;
 }
 interface Picked {
   id: string;
@@ -63,9 +64,11 @@ export function Appointments(): ReactNode {
   const [departments, setDepartments] = useState<Department[]>([]);
   const people = usePractitioners();
   useEffect(() => {
-    api<Department[]>("/api/catalog/departments")
-      .then((d) => setDepartments(d.filter((x) => x.active)))
-      .catch(() => undefined);
+    return untilLoaded(() =>
+      api<Department[]>("/api/catalog/departments").then((d) =>
+        setDepartments(d.filter((x) => x.active)),
+      ),
+    );
   }, []);
   const doctorName = (id: string | null): string =>
     people.list?.find((p) => p.id === id)?.displayName ?? t("agenda.former");
@@ -158,7 +161,7 @@ function PatientChoice({
           </button>
         </p>
       ) : (
-        <PatientSearch label={t("reception.search")} onPick={(id) => void load(id)} />
+        <PatientSearch label={t("reception.search")} living onPick={(id) => void load(id)} />
       )}
     </>
   );
@@ -289,6 +292,7 @@ function Day({ departments, people, doctorName, onNotice }: Shared): ReactNode {
           .map((a) => (
             <button key={a.id} className="row" onClick={() => setOpen(a)}>
               <strong>{hour(a.startsAt)}</strong> {a.patient?.name}{" "}
+              <Deceased at={a.patient?.deceasedAt} />{" "}
               <span className="flag abnormal">{t("appt.outside")}</span>
             </button>
           ))}
@@ -699,6 +703,7 @@ function Waitlist({ departments, people, doctorName, onNotice }: Shared): ReactN
           <li key={w.id} className="request" data-wait={w.expired ? "expired" : w.status}>
             <span className="row-top">
               <strong>{w.patient?.name}</strong>
+              <Deceased at={w.patient?.deceasedAt} />
               <span className="code">{w.patient?.identifier}</span>
             </span>
             <span className="muted">
