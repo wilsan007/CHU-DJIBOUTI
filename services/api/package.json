@@ -12,8 +12,8 @@
   "dependencies": {
     "@chu/events": "workspace:*",
     "@chu/fhir-types": "workspace:*",
-    "fastify": "^5.12.8",
-    "jose": "^6.2.15",
+    "fastify": "^5.12.10",
+    "jose": "^6.3.1",
     "pg": "^8.23.1",
     "qrcode-generator": "^2.0.4",
     "zod": "^4.6.7"
