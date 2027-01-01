@@ -35,9 +35,9 @@ jobs:
       # Les tests lisent cette variable ; sans elle ils démarrent leur propre PostgreSQL temporaire.
       TEST_DATABASE_ADMIN_URL: postgres://postgres:ci-only-password@localhost:5432/postgres
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
         with:
           node-version: ${{ matrix.node }}
           cache: pnpm
@@ -50,17 +50,17 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
         with:
           node-version: "22"
           cache: pnpm
-      - uses: actions/setup-java@v5
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: "21"
-      - uses: actions/cache@v4
+      - uses: actions/cache@v6
         with:
           path: ~/keycloak-26.8.1
           key: keycloak-${{ hashFiles('tools/dev-stack/keycloak.sh') }}
@@ -91,17 +91,17 @@ jobs:
       # Les groupes d'écrans prendraient des milliers de captures : leur journal nomme déjà l'écran et l'élément en cause.
       SHOTS_DIR: ${{ !startsWith(matrix.groupe, 'ecrans') && '/tmp/chu-resultats/captures' || '' }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
         with:
           node-version: "22"
           cache: pnpm
-      - uses: actions/setup-java@v5
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: "21"
-      - uses: actions/cache@v4
+      - uses: actions/cache@v6
         with:
           path: ~/keycloak-26.8.1
           key: keycloak-${{ hashFiles('tools/dev-stack/keycloak.sh') }}
@@ -113,7 +113,7 @@ jobs:
       - name: Journaux des services
         if: failure()
         run: cp /tmp/chu-essais/*.log /tmp/chu-resultats/journaux/ || true
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: failure()
         with:
           name: navigateur-${{ matrix.groupe }}
@@ -123,5 +123,5 @@ jobs:
   supervision:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: infra/monitoring/selftest.sh
